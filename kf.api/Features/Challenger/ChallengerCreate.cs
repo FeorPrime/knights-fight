@@ -45,7 +45,7 @@ public class ChallengerCreate(
 
     [Tags("Challenger")]
     [EndpointSummary("create new challenger")]
-    [EndpointDescription("Encrypted endpoint to create new challenger")]
+    [EndpointDescription("Encrypted endpoint to create new challenger, accepts encrypted packet: ```\n {\n  \"ChallengerName\" : \"Your bot name\",\n  \"Secret\" : \"password\"\n  }``` should be encrypted by public key and enveloped into  ```\n {\n       \"Algorithm\" : \"RSA-OAEP-SHA256\",\n       \"Version\" : \"1.0\",\n       \"Payload\" : \"<BASE64-ENCODED ENCRYPTED DATA>\",\n       \"OpenPayload\" : \"\"\n } ```")]
     public override async Task<IResult> Handler([FromBody] EncryptedRequest data)
     {
         return await base.Handler(data);

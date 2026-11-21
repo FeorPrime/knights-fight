@@ -7,3 +7,13 @@ public record EncryptedRequest
     public string? Payload { get; init; }  // base64-encoded encrypted data
     public string? OpenPayload { get; init; } // not encrypted data
 }
+
+/*
+ * {
+ *      "Algorithm" : "RSA-OAEP-SHA256",
+ *      "Version" : "1.0",
+ *      "Payload" : "<BASE64-ENCODED ENCRYPTED DATA>",
+ *      "OpenPayload" : ""
+ * }
+ * 
+ */

@@ -1,5 +1,8 @@
 include(FetchContent)
 
+# Turn off quiet mode so you can see download progress
+set(FETCHCONTENT_QUIET OFF)
+
 FetchContent_Declare(
         cpr
         GIT_REPOSITORY https://github.com/libcpr/cpr.git
@@ -24,7 +27,4 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(cpr nlohmann_json)
 
-include(FetchContent)
 
-# Turn off quiet mode so you can see download progress
-set(FETCHCONTENT_QUIET OFF)
