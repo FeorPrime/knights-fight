@@ -8,12 +8,16 @@ KnightFight — a turn-based tactics game: two challengers fight on a shrinking 
 # Database (dev) — POSTGRES_PW must be present in the shell environment
 docker compose -f dev.compose.yaml up -d
 
-# API — HTTP API listens on 8080
-dotnet run --project kf.api/kf.api.csproj --urls http://localhost:8080
+# API — HTTP API listens on 5000 in development
+# The --urls flag is explicit on purpose: it overrides launchSettings.json,
+# and the Vite dev proxy targets 5000. Drop it and launchSettings applies the
+# same value, so either way the dev API must be on 5000.
+dotnet run --project kf.api/kf.api.csproj --urls http://localhost:5000
 
 # API build / test
-dotnet build kf.api/kf.api.csproj
+dotnet build knights_fight.slnx
 dotnet test kf.api.Tests
+dotnet test kf.game.Tests
 
 # Web UI — http://localhost:5173 — Bun is the package manager and script runner
 cd kf.web_ui
@@ -35,65 +39,101 @@ cd kf.client && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build 
 
 - `kf.api/` — ASP.NET Core 10 minimal API (EF Core + Npgsql, JWT bearer, RSA/AES-GCM crypto, UDP game protocol)
 - `kf.game/` — the game engine (fighters, weapons, bonuses, shrinking board) plus `GameManager` and the `Matchmaker`; `kf.api` references it
-- `kf.game.Tests/` — xUnit tests for the engine
-- `kf.api.Tests/` — xUnit test project (unit tests + `EndpointContractTests.cs`)
+- `kf.game.Tests/` — xUnit tests for the engine (28 tests)
+- `kf.api.Tests/` — xUnit test project (unit tests + `EndpointContractTests.cs`); 225 tests
 - `kf.web_ui/` — React 19 + Vite 8 + Tailwind 4 + Zustand + React Query SPA (Bun, Vitest)
 - `kf.client/` — C++23 desktop client (CMake, OpenSSL, cpr, nlohmann-json)
 - `compose-modules/` — nginx + postgres compose fragments; `compose.yaml` — full stack
-- `readme.md` — **game design spec** (rules, weapons) and the project overview
-- `.junie/plans/` — implementation plans (e.g. `force-bearer-token-check.md`)
+- `readme.md` — project overview and endpoint table; `dev.readme.md` — local workflow; `kf.client/readme.md` — desktop client
+- `docs/superpowers/` — implementation plans and design specs (tracked in git)
+- `knights_fight.slnx` — the solution: `kf.api`, `kf.game`, `kf.api.Tests`, `kf.game.Tests`
 
 ## Architecture: three sources of truth — keep them aligned
 
-The API surface is described in **three** places. They now agree; keep it that way:
+The API surface is described in **three** places. They are supposed to agree; keep it that way:
 
-1. **`readme.md`** — the design spec: rules, weapons, and the original endpoint list (`POST /auth`, `POST /signin`, `GET /leaderboard`, `POST /lobby`, `GET /matches`).
+1. **`readme.md`** — the project overview and the endpoint table.
 2. **`kf.api/Infrastructure/ApiMap.cs`** — the **implemented** HTTP contract. The single source of truth for what actually exists.
 3. **`kf.web_ui/src/entities/*/api.ts`** — the client's expectations.
 
 **When adding or changing an endpoint, update `ApiMap.cs` first, then the client — and never invent URLs in the frontend that aren't in `ApiMap.cs`.** `kf.api.Tests/EndpointContractTests.cs` asserts the live route table and response shapes; run it after any contract change.
 
+### The routes are singular
+
+`ApiMap.cs` defines every collection route in the **singular**. The prose tables in `readme.md` and `dev.readme.md` were written against an earlier, plural scheme and have not caught up. The code is authoritative:
+
+| Documented as | Actually served |
+|---|---|
+| `api/challengers` | `api/challenger` |
+| `api/challengers/stream` | `api/challenger/stream` |
+| `api/challengers/{id}/avatar` | `api/challenger/{id}/avatar` |
+| `api/matches`, `api/matches/{id}` | `api/match`, `api/match/{id}` |
+| `GET api/lobby` | `GET api/lobby/status` (the POST is `api/lobby`) |
+| `GET /api/test` | `GET /api/test/auth` |
+| `GET /api/test-otp` | `GET /api/test/otp` |
+
+There is **one** challenger collection route, not two — `ApiMap.Challenger.GET_ALL` and `ApiMap.Challenger.CREATE` are the same path (`api/challenger`), differing only by method. No `GET_ALL_LEGACY` constant exists.
+
+Routing is case-insensitive, so `api/Auth` vs `api/auth` does not matter — but singular vs plural does.
+
+### Remaining drift between the docs and the code
+
+Two client-side problems are still open. Both are reachable only from `kf.client`; the web UI is clean.
+
+- **`kf.client/src/cfg/ConfigLoader.cpp:41`** sets the default `challenger-avatar-url` to `/challengers/{id}/avatar` (plural). The API serves `/api/challenger/{id}/avatar` (singular), so the client's avatar upload gets a 404. `ConfigLoader` applies this path unconditionally at startup (`app.baseUrl + key.urlPath`), so it **overrides** the correct singular default in `kf.client/include/cfg/AppConfig.h:25` — fixing `AppConfig.h` alone would change nothing.
+- **`kf.client`'s default base URL is `http://localhost:8080/api`** (`AppConfig.h:15`, and the same value in `kf.client/readme.md`). That port serves nothing today: the dev API is on 5000, and `compose.yaml` publishes only `5050:5050/udp` for `kf-api` — the API's HTTP port is not published to the host at all, so in the compose stack HTTP is reachable only through nginx on 80/443. The client therefore needs `--base-url http://localhost:5000/api` against a dev API, or `http://localhost/api` through the reverse proxy.
+
+`readme.md` and `dev.readme.md` also still say the dev API is on 8080 and still use the plural route names in their examples.
+
 ### Ports
 
 | Port | Protocol | Owner |
 |---|---|---|
-| 8080 | HTTP | ASP.NET API — `Properties/launchSettings.json`, Dockerfile EXPOSE, `kf.client/include/cfg/AppConfig.h`, nginx → `kf-api:8080` |
-| 8081 | HTTP | Web UI container (`compose.yaml`, `WEB_PORT`) |
+| 5000 | HTTP | ASP.NET API **in development** — `Properties/launchSettings.json` (`applicationUrl`); the Vite dev proxy and `API_ORIGIN` both target it |
+| 8080 | HTTP | ASP.NET API **inside the container** — `ASPNETCORE_HTTP_PORTS=8080` from the `mcr.microsoft.com/dotnet/aspnet:10.0` base image, the Dockerfile's `EXPOSE`, and nginx's `proxy_pass http://kf-api:8080`. Not published to the host by `compose.yaml` |
+| 8081 | HTTP | Web UI container (`compose.yaml`, `WEB_PORT` — currently commented out) |
 | 5050 | UDP | Game command protocol — `UdpCommandService`, `UdpSettings:Port` in `appsettings.json`; **5051 in development** (`appsettings.Development.json`) because a UDP port has one global namespace and a Windows system service (`svchost`) or a second API instance can already own 5050 — the bind failure now fails startup rather than being logged and swallowed |
 | 5173 | HTTP | Vite dev server (`kf.web_ui`) |
 | 80 / 443 | HTTP(S) | nginx reverse proxy — routes `/api/` to the API, `/` to the web UI |
 
-HTTP never runs on 5050. `kf.web_ui/vite.config.ts` proxies `/api` → `http://localhost:8080`.
+HTTP never runs on 5050.
 
 ## API contract as implemented
 
+Every route comes from `ApiMap.cs`.
+
 | Method | URL | Defined in | Auth |
 |---|---|---|---|
-| GET | `api/Auth/public-key` | `ApiMap.Auth.GET_PUBLIC_KEY` | none |
-| POST | `api/Auth/login` | `ApiMap.Auth.LOGIN` | none (RSA-OAEP-SHA256 envelope) |
+| GET | `api/auth/public-key` | `ApiMap.Auth.GET_PUBLIC_KEY` | none |
+| POST | `api/auth/login` | `ApiMap.Auth.LOGIN` | none (RSA-OAEP-SHA256 envelope) |
 | POST | `api/challenger` | `ApiMap.Challenger.CREATE` | none (RSA-OAEP-SHA256 envelope) |
-| GET | `api/challengers` | `ApiMap.Challenger.GET_ALL` | none |
-| GET | `api/challenger` | `ApiMap.Challenger.GET_ALL_LEGACY` | none (alias of `GET_ALL`) |
-| GET | `api/challengers/stream` | `ApiMap.Challenger.STREAM` | none (SSE) |
-| GET | `api/challengers/{id}/avatar` | `ApiMap.Challenger.AVATAR` | none |
-| POST | `api/challengers/{id}/avatar` | `ApiMap.Challenger.AVATAR` | `[Authorize]` (Bearer JWT) |
-| GET | `api/leaderboard` | `ApiMap.Leaderboard.GET_TOP` | none |
-| GET | `api/matches` | `ApiMap.Match.GET_ALL` | none |
-| GET | `api/matches/{id}` | `ApiMap.Match.GET_BY_ID` | none |
+| GET | `api/challenger` | `ApiMap.Challenger.GET_ALL` | none (paged: `page`, `page_size`) |
+| GET | `api/challenger/stream` | `ApiMap.Challenger.STREAM` | none (SSE) |
+| GET | `api/challenger/{id}/avatar` | `ApiMap.Challenger.AVATAR` | none |
+| POST | `api/challenger/{id}/avatar` | `ApiMap.Challenger.AVATAR` | `[Authorize]` (Bearer JWT) |
+| GET | `api/leaderboard` | `ApiMap.Leaderboard.GET_TOP` | none (`limit`, clamped 1–100, default 20) |
+| GET | `api/match` | `ApiMap.Match.GET_ALL` | none |
+| GET | `api/match/{id}` | `ApiMap.Match.GET_BY_ID` | none |
 | POST | `api/lobby` | `ApiMap.Lobby.JOIN` | `[Authorize]` (Bearer JWT) |
-| GET | `api/lobby` | `ApiMap.Lobby.STATUS` | none |
-| GET | `/api/test` | literal, `Features/Test/Test.cs` | `[Authorize]` |
-| GET | `/api/test-otp` | literal, `Features/Test/TestOtp.cs` | none |
+| GET | `api/lobby/status` | `ApiMap.Lobby.STATUS` | none |
+| GET | `/api/test/auth` | literal, `Features/Test/Test.cs` | `[Authorize]` |
+| GET | `/api/test/otp` | literal, `Features/Test/TestOtp.cs` | none |
 
-Endpoints are registered by reflection: `ApiMapper.RegisterApiEndpoints()` scans for `IApiMethod` implementations, and `MapApiEndpoints()` maps each via `UriPattern`. **Adding a feature = add a class implementing `IApiMethod` and give it an `ApiMap` constant.** Routing is case-insensitive, so `api/Auth` vs `api/auth` does not matter — but singular vs plural does.
+Docs are served from `Program.cs`: `/api/openapi/{documentName}.json`, `/api/scalar`, and Swagger UI at `/api/swagger`.
 
-**Authorization:** `[Authorize]` appears on `/api/test`, `POST /api/lobby`, and `POST api/challengers/{id}/avatar` (where the JWT's `sub` claim must match the route `{id}`). There is no `FallbackPolicy` and no global auth filter, so all other endpoints are anonymous — **including the ones the web UI calls**. The web UI needs no auth flow; the encrypted login/create flow and avatar uploads belong to `kf.client`.
+Endpoints are registered by reflection: `ApiMapper.RegisterApiEndpoints()` scans for `IApiMethod` implementations, and `MapApiEndpoints()` maps each via `UriPattern`. **Adding a feature = add a class implementing `IApiMethod` and give it an `ApiMap` constant.**
+
+**Authorization:** `[Authorize]` appears on `/api/test/auth`, `POST /api/lobby`, and `POST api/challenger/{id}/avatar` (where the JWT's `sub` claim must match the route `{id}`). There is no `FallbackPolicy` and no global auth filter, so all other endpoints are anonymous — **including the ones the web UI calls**. The web UI needs no auth flow; the encrypted login/create flow and avatar uploads belong to `kf.client`.
 
 ### Leaderboard scoring lives in the API
 
 `Features/Leaderboard/LeaderboardGet.cs` scores **3 points per win, 1 per draw**, then orders by score, then wins, then id. Challengers who have never fought are included (0 points, at the bottom). `limit` is clamped to 1–100, default 20.
 
 **Do not re-implement this in the client.** An earlier revision of the web UI ranked challengers in the browser; it was removed once the API endpoint landed, because two implementations of the same rule are exactly how this repo's contracts drifted apart before. The web UI only renders what `GET /api/leaderboard` returns.
+
+### Avatar URLs are generated by the API
+
+`ApiMap.Challenger.AVATAR` is the single source for avatar paths: `AvatarUrl.For(id)` (`Models/Mappers/AvatarUrl.cs`) builds `/api/challenger/{id}/avatar` and is embedded in the paged-challenger, leaderboard and lobby responses. Never hardcode an avatar path in a client.
 
 ## Web UI: what is already fixed — don't reintroduce these
 
@@ -103,14 +143,15 @@ Endpoints are registered by reflection: `ApiMapper.RegisterApiEndpoints()` scans
 - The ky `beforeError` hook returns `state.error` (an `Error`), not the `BeforeErrorState` it receives. ky 2.x renamed `prefixUrl` → `prefix` — the client uses `prefix: '/api'`.
 - The entry point is `src/app/App.tsx`, and `src/index.css` carries the single `@import "tailwindcss"`. The Vite template (`src/App.tsx`, `src/App.css`, `src/assets/*`, `public/icons.svg`) is deleted.
 - Vitest is pinned to **v5** — Vitest 3 bundles its own rollup-based Vite and cannot type-check Vite 8's rolldown plugins.
-- The Vite dev proxy targets `http://localhost:8080` (the HTTP API), not 5050 (the UDP game port).
 - `vite.config.ts` uses `import.meta.dirname`, not `__dirname` — Vite 8's native config loader has no CommonJS globals.
+- TypeScript 7 defaults `strict` to on even though `tsconfig.app.json` never sets it — do not assume the compiler is lenient.
+- The newcomers SSE URL is `api/challenger/stream`, matching `ApiMap.Challenger.STREAM`.
 
 ### The dev proxy buffers SSE — the client works around it
 
-The Vite dev proxy **buffers streaming responses**, so an `EventSource` on `/api/...` never receives frames in development. `API_ORIGIN` in `src/shared/api/client.ts` points the stream straight at the API (`http://<host>:8080`) when `import.meta.env.DEV`, and is empty in production where the SPA and API share an origin.
+The Vite dev proxy **buffers streaming responses**, so an `EventSource` on `/api/...` never receives frames in development. `API_ORIGIN` in `src/shared/api/client.ts` points the stream straight at the API when `import.meta.env.DEV`, and is empty in production where the SPA and API share an origin.
 
-nginx has the same problem — `proxy_buffering off;` is required on the `/api/` location in `compose-modules/nginx/configs/*.template`, or it buffers the stream too.
+nginx has the same problem — `proxy_buffering off;` is required on the `/api/` location in `compose-modules/nginx/configs/*.template`, or it buffers the stream too. The web UI's own `kf.web_ui/nginx.conf` does not proxy `/api` at all — the outer reverse proxy in `compose-modules/nginx` owns that location.
 
 The newcomers panel polls every 5 s as a fallback, so a dead stream degrades to polling rather than an empty panel.
 
@@ -119,7 +160,7 @@ The newcomers panel polls every 5 s as a fallback, so a dead stream degrades to 
 ```bash
 cd kf.web_ui
 bun install            # package manager + script runner
-bun run dev            # dev server on :5173, proxies /api → :8080
+bun run dev            # dev server on :5173, proxies /api → :5000
 bun run build          # tsc -b && vite build → dist/
 bun run test           # vitest run (jsdom)
 bun run lint           # oxlint
@@ -131,23 +172,25 @@ The container is two-stage: `oven/bun:1-alpine` installs with `--frozen-lockfile
 
 **Why Bun:** it was benchmarked against Deno on this project — install 5.1s vs 8.3s, `vitest run` 1.5s vs 2.2s — and it keeps `package.json` as the only manifest. Deno's `deno fmt` would reformat the whole codebase and `deno check`/`deno lint` duplicate `tsc` and oxlint.
 
+Note: `kf.web_ui/` contains a stale `package-lock.json` alongside `bun.lock`. Bun is the package manager — don't regenerate the npm lockfile.
+
 ## Manual verification
 
 ```bash
 # 1. DB
 docker compose -f dev.compose.yaml up -d
 
-# 2. API on 8080
-dotnet run --project kf.api/kf.api.csproj --urls http://localhost:8080
+# 2. API on 5000
+dotnet run --project kf.api/kf.api.csproj --urls http://localhost:5000
 
 # 3. Every route the web UI calls
-curl -s "http://localhost:8080/api/leaderboard?limit=20" | jq
-curl -s "http://localhost:8080/api/challengers?page=0&page_size=5" | jq
-curl -s "http://localhost:8080/api/matches" | jq
-curl -s "http://localhost:8080/api/lobby" | jq
+curl -s "http://localhost:5000/api/leaderboard?limit=20" | jq
+curl -s "http://localhost:5000/api/challenger?page=0&page_size=5" | jq
+curl -s "http://localhost:5000/api/match" | jq
+curl -s "http://localhost:5000/api/lobby/status" | jq
 
 # 4. The SSE stream stays open (headers only, no body until an event fires)
-curl -sN --max-time 3 -i "http://localhost:8080/api/challengers/stream" | head -8
+curl -sN --max-time 3 -i "http://localhost:5000/api/challenger/stream" | head -8
 
 # 5. UI
 cd kf.web_ui && bun install && bun run dev
@@ -155,7 +198,7 @@ cd kf.web_ui && bun install && bun run dev
 
 Browser check: DevTools → Network → Fetch/XHR. The leaderboard shows **Top Fighters** with rank badges and points, and a *"Updated HH:MM:SS"* stamp that changes every 5 seconds — that is the auto-refresh working. The newcomers panel lists the newest challengers with their registration time, and the Current Matches / Lobby tabs show live counts.
 
-The encrypted POST flows (`POST /api/challenger`, `POST /api/Auth/login`) need an RSA-OAEP-SHA256 encrypted body and are only exercised by `kf.client` — plain `curl` will not do. Note the API deserializes those bodies with **default** `JsonSerializerOptions` (no camelCase policy), so the JSON property names must be PascalCase: `{"ChallengerName":"...","Secret":"..."}`.
+The encrypted POST flows (`POST /api/challenger`, `POST /api/auth/login`) need an RSA-OAEP-SHA256 encrypted body and are only exercised by `kf.client` — plain `curl` will not do. Note the API deserializes those bodies with **default** `JsonSerializerOptions` (no camelCase policy), so the JSON property names must be PascalCase: `{"ChallengerName":"...","Secret":"..."}`.
 
 ## Code style
 
@@ -164,13 +207,15 @@ The encrypted POST flows (`POST /api/challenger`, `POST /api/Auth/login`) need a
 - **Endpoints:** inherit from a base in `Infrastructure/EndpointsMethods/` (`GetEndpoint`, `GetFilteredEndpoint`, `PostEndpoint`, `EncryptedPostEndpoint`, `StreamEndpoint`); put the URL in `ApiMap`, never inline it.
 - **Binding attributes belong on the override.** The framework binds the most-derived override and does not inherit binding attributes from the base — `[AsParameters]` / `[FromBody]` must sit on the override. This is called out in comments in `GetFilteredEndpoint.cs` and `EncryptedPostEndpoint.cs`; follow it.
 - **JSON:** camelCase for responses, source-generated via `AppJsonContext` (`JsonSourceGenerationOptions` with `PropertyNamingPolicy = CamelCase`). Request bodies decrypted from the envelope are deserialized with default options — PascalCase property names.
-- **Web UI:** TypeScript strict, `verbatimModuleSyntax`, `noUnusedLocals`/`noUnusedParameters` on; 4-space indent, single quotes; Tailwind utility classes inline; `cn()` helper for conditional classes; feature-first folders `entities / widgets / pages / shared / app`; barrel `index.ts` per feature folder.
+- **Web UI:** TypeScript strict, `verbatimModuleSyntax`, `noUnusedLocals`/`noUnusedParameters` on; 4-space indent, single quotes; Tailwind utility classes inline; `cn()` helper for conditional classes; feature-first folders `entities / widgets / pages / shared / app`; barrel `index.ts` per entity and widget folder (the `shared/` folders have no barrels).
+- **Client:** the endpoint path defaults live in **two** places — `include/cfg/AppConfig.h` and the `CONFIG_KEYS` table in `src/cfg/ConfigLoader.cpp`. `AppConfig.h` says so in a comment. **Fix both or neither**: `ConfigLoader` rewrites every endpoint URL from its own table at startup, so `AppConfig.h` alone has no effect.
 - **Crypto:** never roll your own — `CryptoService` (RSA-OAEP-SHA256 + AES-256-GCM), `OtpService`, `Base32` are the sanctioned primitives.
 
 ## Testing instructions
 
+- Engine unit tests: `dotnet test kf.game.Tests` (xUnit — combat, movement, bonuses, shrinking board, matchmaker).
 - API unit tests: `dotnet test kf.api.Tests` (xUnit; OTP RFC, Base32, auth service, OTP seed provider, command processor).
-- API contract tests: `kf.api.Tests/EndpointContractTests.cs` asserts the live route table, the leaderboard ordering, the SSE stream and the paged challenger shape via `WebApplicationFactory`.
+- API contract tests: `kf.api.Tests/EndpointContractTests.cs` asserts the live route table, the leaderboard ordering, the SSE stream and the paged challenger shape via `WebApplicationFactory`. It runs against an in-memory database and binds UDP to an ephemeral port, so it needs no Postgres.
 - Web UI: `cd kf.web_ui && bun run test` (Vitest, jsdom). Tests sit next to the code as `*.test.ts`.
 - `kf.client/tests/test_otp.cpp` is a **separate CMake target** (`test_otp`, a standalone executable with its own `main()`) — but it is not registered with CTest, so `ctest` finds nothing. Run it directly: `./build/test_otp`.
 - All tests must pass before opening a PR.
@@ -187,6 +232,6 @@ The encrypted POST flows (`POST /api/challenger`, `POST /api/Auth/login`) need a
 - **Never read, write, or modify `.env`.** It holds `POSTGRES_PW` and is excluded from the Docker build via `.dockerignore`. Agents must leave it alone entirely — set the variable in the shell environment instead. Do not `cat`, `grep`, `source`, or echo its contents to inspect it.
 - `.env` is correctly ignored by `*.env` in the repo-root `.gitignore`. Keep it that way — do not commit it or add a negation rule.
 - Never commit secrets. `CryptoService.STATIC_KEY` is generated per-process at startup and must not be hardcoded; the same applies to `CryptoService`'s in-memory RSA key.
-- `POST /api/challenger` and `POST /api/Auth/login` accept RSA-OAEP-SHA256 encrypted payloads; the plaintext secret is hashed with SHA3-512 before storage (`CryptoService.GetHash`). Never log secrets or decrypted payloads.
+- `POST /api/challenger` and `POST /api/auth/login` accept RSA-OAEP-SHA256 encrypted payloads; the plaintext secret is hashed with SHA3-512 before storage (`CryptoService.GetHash`). Never log secrets or decrypted payloads.
 - The web UI requires no authorization — it calls only anonymous endpoints. Do not add auth to the frontend speculatively; the authenticated client is `kf.client`.
 - UDP commands authenticate with a per-challenger TOTP (`CommandProcessor.ValidateAuthenticationAsync`) and are rate-limited per challenger — keep both when extending the protocol.

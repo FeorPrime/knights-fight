@@ -38,7 +38,7 @@ namespace cfg {
             {"test-otp-url", "/test/otp"},
             {"lobby-url", "/lobby"},
             {"lobby-status-url", "/lobby/status"},
-            {"challenger-avatar-url", "/challengers/{id}/avatar"},
+            {"challenger-avatar-url", "/challenger/{id}/avatar"},
             {CONFIG_FILE_KEY, {}},
             {"udp-host", {}},
             {"udp-port", {}},

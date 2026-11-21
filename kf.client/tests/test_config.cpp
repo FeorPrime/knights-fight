@@ -40,8 +40,9 @@ void test_argument_keys() {
 void test_development_defaults() {
     const auto app = cfg::resolve(cfg::ConfigValues{});
     assert(app.has_value());
-    assert(app->baseUrl == "http://localhost:8080/api");
-    assert(app->loginUrl == "http://localhost:8080/api/auth/login");
+    assert(app->baseUrl == "http://localhost:5000/api");
+    assert(app->loginUrl == "http://localhost:5000/api/auth/login");
+    assert(app->challengerAvatarUrl == "http://localhost:5000/api/challenger/{id}/avatar");
     assert(app->udpHost == "127.0.0.1");
     assert(app->udpPort == 5050);
 

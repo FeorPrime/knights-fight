@@ -31,7 +31,7 @@ function NewcomersWidgetInner() {
     // SSE subscription — merges real-time arrivals into the cache
     useEffect(() => {
         const unsubscribe = createSSE<Challenger>(
-            `${API_ORIGIN}/api/challengers/stream`,
+            `${API_ORIGIN}/api/challenger/stream`,
             (newcomer) => {
                 queryClient.setQueryData<ChallengersPage>(QUERY_KEY, (old) => {
                     if (!old) return old;

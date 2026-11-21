@@ -7,12 +7,12 @@
 #include <string>
 
 namespace cfg {
-    // The development defaults: the local HTTP API on 8080, the UDP game
+    // The development defaults: the local HTTP API on 5000, the UDP game
     // protocol on 5050. ConfigLoader overrides any of them from command-line
     // keys, a configuration file or KF_CLIENT_* environment variables. The
     // endpoint paths are listed a second time in cfg/ConfigLoader.cpp (the
     // keys the command line and the configuration file accept) — change both.
-    const std::string BASE_URL {"http://localhost:8080/api"};
+    const std::string BASE_URL {"http://localhost:5000/api"};
     struct AppConfig {
         std::string baseUrl = BASE_URL;
         std::string publicKeyUrl = baseUrl + "/auth/public-key";

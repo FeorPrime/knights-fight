@@ -119,7 +119,7 @@ Four executables are produced:
 
 - `create [challenger_name] [secret] [image_file]` — Register a challenger, optionally with an avatar (defaults: `Examinator`, `s3cret`)
 - `avatar [challenger_name] [secret] <image_file>` — Replace a challenger's avatar (PNG or JPG)
-- `login [challenger_name] [secret]` — Authenticate, decrypt JWT, and exercise `/test` & `/test-otp`
+- `login [challenger_name] [secret]` — Authenticate, decrypt JWT, and exercise `/test/auth` & `/test/otp`
 - `ready [challenger_name] [secret|jwt] [true|false]` — Set the challenger's ready status in the lobby (JWT protected)
 - `lobby` (alias `lobby-status`) — Show the current lobby status and fighters
 - `send-cmd <challenger_name> <secret|otp_seed> <command> [--host <host>] [--port <port>] [--seq <number>]` (aliases `cmd`, `udp`) — Send a game command UDP packet to the game server (port 5050)
@@ -142,8 +142,8 @@ Fetches the server's public key, encrypts the name and secret with it (RSA-OAEP-
 1. Generates a client RSA keypair
 2. Posts an encrypted login envelope to `POST /api/Auth/login`
 3. Decrypts the response with the client private key, yielding a JWT and an OTP seed
-4. Calls `GET /api/test` with `Authorization: Bearer <jwt>`
-5. Generates a TOTP code from the seed and calls `GET /api/test-otp`
+4. Calls `GET /api/test/auth` with `Authorization: Bearer <jwt>`
+5. Generates a TOTP code from the seed and calls `GET /api/test/otp`
 
 ### `send-cmd` (aliases: `cmd`, `udp`) — send game command UDP packet
 
@@ -170,19 +170,19 @@ The endpoints and the UDP target are resolved at startup by `cfg::ConfigLoader` 
 1. **Argument keys** — `--<key> <value>` or `--<key>=<value>`, accepted anywhere in the command line, before or after the command. The keys a command owns itself (`--host`, `--port`, `--seq`) are untouched.
 2. **Environment** — `KF_CLIENT_<KEY>`, the key upper-cased with `-` replaced by `_` (`KF_CLIENT_BASE_URL`, `KF_CLIENT_UDP_PORT`, `KF_CLIENT_CONFIG`).
 3. **Configuration file** — a flat JSON object of the same keys, read from `--config <file>`, from `KF_CLIENT_CONFIG`, or from `kf_client.config.json` in the working directory. The implicit file is skipped silently when absent; an explicit path that cannot be read is an error.
-4. **Defaults** — `http://localhost:8080/api` and UDP `127.0.0.1:5050`.
+4. **Defaults** — `http://localhost:5000/api` and UDP `127.0.0.1:5050`.
 
 | Key | Default value / path under `base-url` |
 |---|---|
-| `base-url` | `http://localhost:8080/api` — the root every endpoint below is derived from |
+| `base-url` | `http://localhost:5000/api` — the root every endpoint below is derived from |
 | `public-key-url` | `/auth/public-key` |
 | `create-challenger-url` | `/challenger` |
 | `login-url` | `/auth/login` |
-| `test-url` | `/test` |
-| `test-otp-url` | `/test-otp` |
+| `test-url` | `/test/auth` |
+| `test-otp-url` | `/test/otp` |
 | `lobby-url` | `/lobby` |
 | `lobby-status-url` | `/lobby/status` |
-| `challenger-avatar-url` | `/challengers/{id}/avatar` — the literal `{id}` is where the client substitutes the challenger id |
+| `challenger-avatar-url` | `/challenger/{id}/avatar` — the literal `{id}` is where the client substitutes the challenger id |
 | `udp-host` | `127.0.0.1` |
 | `udp-port` | `5050` (1–65535) |
 | `config` | Configuration file path — given through arguments or the environment; a `config` entry inside the file itself is ignored |
@@ -198,7 +198,7 @@ KF_CLIENT_UDP_PORT=6001 ./build/kf_client send-cmd Alice s3cret "hit_main"
 # A file the whole team shares:
 cat > kf_client.config.json <<'JSON'
 {
-  "base-url": "http://10.0.0.2:8080/api",
+  "base-url": "http://10.0.0.2:5000/api",
   "udp-port": 5051
 }
 JSON
@@ -207,7 +207,7 @@ JSON
 
 An endpoint key given literally always wins over `base-url` derivation. Unknown keys, empty values, and a non-numeric or out-of-range `udp-port` are reported (`Error: …`, exit code 1) rather than silently ignored — the full key list is printed by `--help` too.
 
-Note the HTTP API listens on **8080**; 5050 is the UDP game protocol port. HTTP never runs on 5050.
+Note the HTTP API listens on **5000** in development; 5050 is the UDP game protocol port. HTTP never runs on 5050.
 
 ## Tests
 
