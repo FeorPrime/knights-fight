@@ -1,0 +1,62 @@
+/**
+ * The board is 20x20 and shrinks from every side - the renderer always draws the
+ * full field and dims what is out of bounds.
+ */
+export const BOARD_SIZE = 20;
+
+export type Position = {
+    x: number;
+    y: number;
+};
+
+export type FighterState = {
+    id: string;
+    name: string;
+    position: Position;
+    direction: string;
+    hitPoints: number;
+    maxHitPoints: number;
+    isAlive: boolean;
+    isShieldActive: boolean;
+    mainWeapon: string;
+    offhandItem: string;
+    activeBonuses: string[];
+    bufferedMovesCount: number;
+};
+
+export type BonusState = {
+    id: string;
+    type: string;
+    position: Position;
+    hitPoints: number;
+    isCollected: boolean;
+    isDestroyed: boolean;
+};
+
+export type MatchState = {
+    matchId: string;
+    status: string;
+    winner: string;
+    turnNumber: number;
+    boundsMin: Position;
+    boundsMax: Position;
+    fighter1: FighterState;
+    fighter2: FighterState;
+    bonuses: BonusState[];
+};
+
+export type MatchEvent = {
+    eventType: string;
+    description: string;
+    subjectId?: string | null;
+    position?: Position | null;
+    value?: number | null;
+};
+
+export type MatchEventFrame = {
+    matchId: string;
+    kind: 'state' | 'turn';
+    turnNumber: number;
+    events: MatchEvent[];
+    state: MatchState;
+};

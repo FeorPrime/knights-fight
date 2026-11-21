@@ -1,29 +1,30 @@
-// import { Providers } from './providers';
-// import { DashboardPage } from '@/pages/dashboard/DashboardPage';
-// import { NewcomersWidget } from '@/widgets/newcomers';
-//
-// export default function App() {
-//     return (
-//         <Providers>
-//             <DashboardPage />
-//             <NewcomersWidget /> {/* floating top-right */}
-//         </Providers>
-//     );
-// }
-
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Providers } from './providers';
 import { AppHeader } from './AppHeader';
 import { MainPage } from '@/pages/main/MainPage';
+import { MatchPage } from '@/pages/match/MatchPage';
 import { NewcomersWidget } from '@/widgets/newcomers';
 
 export default function App() {
     return (
         <Providers>
-            <div className="min-h-screen bg-slate-50">
-                <AppHeader />
-                <MainPage />
-                <NewcomersWidget /> {/* persistent floating indicator */}
-            </div>
+            <BrowserRouter>
+                <div className="min-h-screen bg-slate-50">
+                    <Routes>
+                        <Route path="/match/:matchId" element={<MatchPage />} />
+                        <Route
+                            path="*"
+                            element={
+                                <>
+                                    <AppHeader />
+                                    <MainPage />
+                                    <NewcomersWidget />
+                                </>
+                            }
+                        />
+                    </Routes>
+                </div>
+            </BrowserRouter>
         </Providers>
     );
 }

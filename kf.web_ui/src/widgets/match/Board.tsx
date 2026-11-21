@@ -1,0 +1,121 @@
+import { BOARD_SIZE, type BonusState, type FighterState, type MatchState } from '@/entities/match';
+import { cn } from '@/shared/lib/cn';
+
+type BoardProps = {
+    state: MatchState;
+};
+
+/**
+ * The battlefield: a 20x20 grid. The squares outside the current bounds stay
+ * visible but dimmed - the shrinking field is the point of the game.
+ */
+export function Board({ state }: BoardProps) {
+    const { boundsMin, boundsMax } = state;
+
+    const isInside = (x: number, y: number) =>
+        x >= boundsMin.x && x <= boundsMax.x && y >= boundsMin.y && y <= boundsMax.y;
+
+    const fighters: { fighter: FighterState; label: string; tone: string }[] = [
+        { fighter: state.fighter1, label: 'A', tone: 'bg-rose-600' },
+        { fighter: state.fighter2, label: 'B', tone: 'bg-sky-600' },
+    ];
+
+    // Every bonus is drawn. A collected or destroyed one stays visible but
+    // dimmed - the history of the field is part of the picture.
+
+    return (
+        <div className="inline-block rounded-lg border border-slate-200 bg-white p-3">
+            <div
+                className="grid gap-px"
+                style={{ gridTemplateColumns: `repeat(${BOARD_SIZE}, minmax(0, 1fr))` }}
+                role="grid"
+                aria-label="Battlefield"
+            >
+                {Array.from({ length: BOARD_SIZE * BOARD_SIZE }, (_, index) => {
+                    const x = index % BOARD_SIZE;
+                    const y = Math.floor(index / BOARD_SIZE);
+                    const inside = isInside(x, y);
+
+                    const fighter = fighters.find((entry) => entry.fighter.position.x === x && entry.fighter.position.y === y);
+                    const bonus = state.bonuses.find((entry) => entry.position.x === x && entry.position.y === y);
+                    const dimmed = bonus !== undefined && (bonus.isCollected || bonus.isDestroyed);
+
+                    return (
+                        <div
+                            key={`${x},${y}`}
+                            data-cell={`${x},${y}`}
+                            data-outside={inside ? 'false' : 'true'}
+                            className={cn(
+                                'aspect-square w-5 flex items-center justify-center text-[10px] font-bold',
+                                inside ? 'bg-slate-100 text-slate-700' : 'bg-slate-50/60 text-slate-300',
+                            )}
+                        >
+                            {fighter ? (
+                                <span
+                                    data-token={fighter.fighter.id}
+                                    data-direction={fighter.fighter.direction}
+                                    className={cn(
+                                        'inline-flex h-4 items-center justify-center gap-0.5 rounded-full px-0.5 text-[9px] font-bold text-white',
+                                        fighter.tone,
+                                    )}
+                                >
+                                    {fighter.label}
+                                    <span aria-hidden="true">{directionArrow(fighter.fighter.direction)}</span>
+                                </span>
+                            ) : bonus ? (
+                                <span
+                                    title={bonus.type}
+                                    data-bonus={bonus.type}
+                                    data-dimmed={dimmed ? 'true' : 'false'}
+                                    className={cn(dimmed && 'opacity-40')}
+                                >
+                                    {bonusGlyph(bonus)}
+                                </span>
+                            ) : null}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+/**
+ * The direction the fighter is facing, as an arrow. The engine's directions are
+ * `North | South | East | West`.
+ */
+function directionArrow(direction: string): string {
+    switch (direction) {
+        case 'North':
+            return '↑';
+        case 'South':
+            return '↓';
+        case 'East':
+            return '→';
+        case 'West':
+            return '←';
+        default:
+            return '•';
+    }
+}
+
+function bonusGlyph(bonus: BonusState): string {
+    switch (bonus.type) {
+        case 'Heart':
+            return '♥';
+        case 'Horse':
+            return '♞';
+        case 'Ring':
+            return '○';
+        case 'Reverse':
+            return '↺';
+        case 'Tp':
+            return '⇄';
+        case 'Bolt':
+            return '⚡';
+        case 'Storm':
+            return '☁';
+        default:
+            return '•';
+    }
+}
