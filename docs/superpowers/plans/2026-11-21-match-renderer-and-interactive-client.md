@@ -2344,35 +2344,54 @@ export function MatchPage() {
                 : 2_000,
     });
 
-    const [frame, setFrame] = useState<MatchEventFrame | null>(null);
+    // The live frame and the feed both belong to one match. Tagging them with the
+    // match id lets a route change drop the old match's data during render, instead
+    // of through a state reset inside the effect (which oxlint rightly flags).
+    const [live, setLive] = useState<{ matchId: string; frame: MatchEventFrame | null }>({
+        matchId: '',
+        frame: null,
+    });
     // The feed keeps the events of every turn, newest first. A turn resolves every
     // 500 ms, so a feed that only held the latest turn would be unreadable.
-    const [events, setEvents] = useState<MatchFeedEntry[]>([]);
+    const [feed, setFeed] = useState<{ matchId: string; entries: MatchFeedEntry[] }>({
+        matchId: '',
+        entries: [],
+    });
+
+    const frame = live.matchId === matchId ? live.frame : null;
+    const events = feed.matchId === matchId ? feed.entries : [];
 
     useEffect(() => {
         if (!matchId) return;
-
-        // A different match is a different story - the old events must not linger.
-        setEvents([]);
 
         // The dev proxy buffers the response, so the stream goes straight to the API.
         const unsubscribe = createSSE<MatchEventFrame>(
             `${API_ORIGIN}${matchApi.streamUrl(matchId)}`,
             (next) => {
-                setFrame(next);
-                setEvents((previous) =>
-                    [
-                        ...next.events.map((event) => ({ turnNumber: next.turnNumber, event })),
-                        ...previous,
+                setLive({ matchId, frame: next });
+                setFeed((previous) => ({
+                    matchId,
+                    entries: [
+                        ...next.events
+                            .map((event, index) => ({
+                                id: `${next.turnNumber}-${index}`,
+                                turnNumber: next.turnNumber,
+                                event,
+                            }))
+                            .reverse(),
+                        ...(previous.matchId === matchId ? previous.entries : []),
                     ].slice(0, MATCH_FEED_LIMIT),
-                );
+                }));
             },
         );
 
         return unsubscribe;
     }, [matchId]);
 
-    const state: MatchState | undefined = frame?.state ?? data;
+    // The stream is the live source and the poll is the fallback. The newer snapshot
+    // wins, so a stream that stops delivering hands the board back to the poll
+    // instead of freezing it on the last frame.
+    const state: MatchState | undefined = newerState(frame?.state, data);
 
     if (isLoading && !state) {
         return <p className="text-sm text-slate-500">Loading the match…</p>;
@@ -2415,6 +2434,22 @@ export function MatchPage() {
         </main>
     );
 }
+
+/**
+ * The snapshot the board shows: whichever source is further along. The stream
+ * usually wins, but when it stops delivering the poll takes over.
+ */
+function newerState(live: MatchState | undefined, polled: MatchState | undefined): MatchState | undefined {
+    if (!live) {
+        return polled;
+    }
+
+    if (!polled) {
+        return live;
+    }
+
+    return polled.turnNumber > live.turnNumber ? polled : live;
+}
 ```
 
 - [ ] **Step 3b: Revise the event feed so it is a feed**
@@ -2430,6 +2465,9 @@ In `kf.web_ui/src/widgets/match/EventFeed.tsx`:
 import type { MatchEvent } from '@/entities/match';
 
 export type MatchFeedEntry = {
+    // A stable id: the feed prepends, so an index-based key would change on
+    // every frame and React would remount the whole list.
+    id: string;
     turnNumber: number;
     event: MatchEvent;
 };
@@ -2447,8 +2485,8 @@ export function EventFeed({ events }: EventFeedProps) {
                 <p className="mt-2 text-xs text-slate-500">No events yet.</p>
             ) : (
                 <ul className="mt-2 space-y-1">
-                    {events.map((entry, index) => (
-                        <li key={`${entry.turnNumber}-${entry.event.eventType}-${index}`} className="text-xs text-slate-600">
+                    {events.map((entry) => (
+                        <li key={entry.id} className="text-xs text-slate-600">
                             <span className="font-medium text-slate-800">Turn {entry.turnNumber}</span>
                             {' — '}
                             <span className="font-medium text-slate-800">{entry.event.eventType}</span>
@@ -2478,6 +2516,8 @@ In `kf.web_ui/src/widgets/match/Board.tsx`:
   `East → →`, `West → ←`.
 - Draw **every** bonus, not only the live ones - a collected or destroyed bonus is drawn dimmed
   (the glyph stays visible, the cell is muted) instead of disappearing.
+- A bonus under a fighter is still drawn: the glyph sits under the fighter's token, so
+  stepping onto a bonus does not make it vanish from the board.
 
 The engine's direction values are `North | South | East | West`
 (`kf.game/Engine/GameConfig.cs`). Extend `kf.web_ui/src/widgets/match/Board.test.tsx` with the
