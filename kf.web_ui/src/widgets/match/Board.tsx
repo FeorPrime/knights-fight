@@ -51,16 +51,34 @@ export function Board({ state }: BoardProps) {
                             )}
                         >
                             {fighter ? (
-                                <span
-                                    data-token={fighter.fighter.id}
-                                    data-direction={fighter.fighter.direction}
-                                    className={cn(
-                                        'inline-flex h-4 items-center justify-center gap-0.5 rounded-full px-0.5 text-[9px] font-bold text-white',
-                                        fighter.tone,
+                                // A bonus under the fighter stays on the board: the glyph
+                                // sits under the token, so stepping onto it does not make
+                                // it disappear.
+                                <span className="relative inline-flex items-center justify-center">
+                                    {bonus && (
+                                        <span
+                                            title={bonus.type}
+                                            data-bonus={bonus.type}
+                                            data-dimmed={dimmed ? 'true' : 'false'}
+                                            className={cn(
+                                                'absolute text-[11px] leading-none',
+                                                dimmed && 'opacity-40',
+                                            )}
+                                        >
+                                            {bonusGlyph(bonus)}
+                                        </span>
                                     )}
-                                >
-                                    {fighter.label}
-                                    <span aria-hidden="true">{directionArrow(fighter.fighter.direction)}</span>
+                                    <span
+                                        data-token={fighter.fighter.id}
+                                        data-direction={fighter.fighter.direction}
+                                        className={cn(
+                                            'relative inline-flex h-4 items-center justify-center gap-0.5 rounded-full px-0.5 text-[9px] font-bold text-white',
+                                            fighter.tone,
+                                        )}
+                                    >
+                                        {fighter.label}
+                                        <span aria-hidden="true">{directionArrow(fighter.fighter.direction)}</span>
+                                    </span>
                                 </span>
                             ) : bonus ? (
                                 <span

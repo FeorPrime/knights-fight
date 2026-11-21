@@ -75,11 +75,24 @@ async function renderPage(path: string) {
     return { container, root };
 }
 
-function fighter(name: string) {
+/**
+ * Unmounts a page and takes it out of the list, so the cleanup in `afterEach`
+ * does not unmount it a second time.
+ */
+async function unmountPage(root: ReturnType<typeof createRoot>) {
+    await act(async () => {
+        root.unmount();
+    });
+
+    const index = mountedRoots.indexOf(root);
+    if (index >= 0) mountedRoots.splice(index, 1);
+}
+
+function fighter(name: string, x: number, y: number) {
     return {
         id: name,
         name,
-        position: { x: 1, y: 1 },
+        position: { x, y },
         direction: 'East',
         hitPoints: 3,
         maxHitPoints: 3,
@@ -100,10 +113,71 @@ function baseState(): MatchState {
         turnNumber: 7,
         boundsMin: { x: 0, y: 0 },
         boundsMax: { x: 19, y: 19 },
-        fighter1: fighter('Alice'),
-        fighter2: fighter('Bob'),
+        // The two fighters stand on different squares, so the board is really drawn.
+        fighter1: fighter('Alice', 1, 1),
+        fighter2: fighter('Bob', 18, 18),
         bonuses: [],
     };
+}
+
+/**
+ * The state of a match, with the fighters of the match id. Two matches have
+ * different fighters, so a test can tell them apart on the board.
+ */
+function stateOf(matchId: string): MatchState {
+    if (matchId === 'match-2') {
+        return {
+            ...baseState(),
+            matchId,
+            turnNumber: 11,
+            fighter1: fighter('Carol', 2, 2),
+            fighter2: fighter('Dave', 17, 17),
+        };
+    }
+
+    return { ...baseState(), matchId };
+}
+
+type TestEvent = {
+    eventType: string;
+    description: string;
+};
+
+/**
+ * A frame of the stream: the events of one turn plus the snapshot after it.
+ */
+function frameOf(
+    matchId: string,
+    turnNumber: number,
+    events: TestEvent[] = [],
+    state: MatchState = stateOf(matchId),
+) {
+    return {
+        matchId,
+        kind: 'turn' as const,
+        turnNumber,
+        events: events.map((event) => ({ ...event, subjectId: null, position: null, value: null })),
+        state: { ...state, turnNumber },
+    };
+}
+
+/**
+ * Hands out the delivery callback of every stream the page opens.
+ */
+function trackStreams() {
+    const deliveries = new Map<string, (data: unknown) => void>();
+    const unsubscribes: Array<ReturnType<typeof vi.fn>> = [];
+
+    createSSE.mockImplementation((url: string, onMessage: (data: unknown) => void) => {
+        const matchId = /\/api\/match\/([^/]+)\/stream/.exec(url)?.[1];
+        if (matchId) deliveries.set(matchId, onMessage);
+
+        const unsubscribe = vi.fn();
+        unsubscribes.push(unsubscribe);
+        return unsubscribe;
+    });
+
+    return { deliveries, unsubscribes };
 }
 
 describe('MatchPage', () => {
@@ -140,6 +214,10 @@ describe('MatchPage', () => {
         expect(getState).toHaveBeenCalledWith('match-1');
         expect(container.textContent).toContain('Alice');
         expect(container.textContent).toContain('Bob');
+
+        // Both fighters are on the board, each on its own square.
+        expect(container.querySelector('[data-cell="1,1"] [data-token="Alice"]')).not.toBeNull();
+        expect(container.querySelector('[data-cell="18,18"] [data-token="Bob"]')).not.toBeNull();
     });
 
     it('stops polling once the match state cannot be loaded', async () => {
@@ -188,21 +266,9 @@ describe('MatchPage', () => {
     it('renders the frame the stream delivers', async () => {
         getState.mockResolvedValue(baseState());
 
-        const frame = {
-            matchId: 'match-1',
-            kind: 'turn',
-            turnNumber: 42,
-            events: [
-                {
-                    eventType: 'Moved',
-                    description: 'Alice moved to (2, 1)',
-                    subjectId: 'Alice',
-                    position: { x: 2, y: 1 },
-                    value: 1,
-                },
-            ],
-            state: { ...baseState(), turnNumber: 42 },
-        };
+        const frame = frameOf('match-1', 42, [
+            { eventType: 'Moved', description: 'Alice moved to (2, 1)' },
+        ]);
 
         let deliver: ((data: unknown) => void) | undefined;
         createSSE.mockImplementation((_url: string, onMessage: (data: unknown) => void) => {
@@ -226,34 +292,134 @@ describe('MatchPage', () => {
         );
     });
 
-    it('drops the story of the previous match when the route changes', async () => {
-        getState.mockImplementation((id: string) =>
-            Promise.resolve({ ...baseState(), matchId: id }),
-        );
+    it('renders the stream snapshot while the stream is ahead of the poll', async () => {
+        // The poll is behind: it reports turn 7.
+        getState.mockResolvedValue(baseState());
 
-        // Every stream of every match keeps its own delivery callback.
-        const deliveries = new Map<string, (data: unknown) => void>();
-        createSSE.mockImplementation((url: string, onMessage: (data: unknown) => void) => {
-            const matchId = /\/api\/match\/([^/]+)\/stream/.exec(url)?.[1];
-            if (matchId) deliveries.set(matchId, onMessage);
-            return () => undefined;
-        });
-
-        const frameFor = (matchId: string, description: string) => ({
-            matchId,
-            kind: 'turn',
-            turnNumber: 42,
-            events: [{ eventType: 'Moved', description, subjectId: 'Alice', position: null, value: 1 }],
-            state: { ...baseState(), matchId, turnNumber: 42 },
-        });
+        const { deliveries } = trackStreams();
 
         const { container } = await renderPage('/match/match-1');
 
         await act(async () => {
-            deliveries.get('match-1')?.(frameFor('match-1', 'Alice moved to (2, 1)'));
+            deliveries.get('match-1')?.(frameOf('match-1', 42));
         });
 
+        expect(container.textContent).toContain('Turn 42');
+    });
+
+    it('falls back to the polled snapshot when the stream stops delivering', async () => {
+        // The poll is ahead of the last frame the stream delivered.
+        getState.mockResolvedValue({ ...baseState(), turnNumber: 20 });
+
+        const { deliveries } = trackStreams();
+
+        const { container } = await renderPage('/match/match-1');
+
+        await act(async () => {
+            deliveries.get('match-1')?.(frameOf('match-1', 5));
+        });
+
+        // The stream froze on turn 5, the poll is further along: the board follows
+        // the poll instead of staying frozen.
+        expect(container.textContent).toContain('Turn 20');
+    });
+
+    it('keeps the events of every turn, newest first', async () => {
+        getState.mockResolvedValue(baseState());
+
+        const { deliveries } = trackStreams();
+
+        const { container } = await renderPage('/match/match-1');
+
+        await act(async () => {
+            deliveries.get('match-1')?.(
+                frameOf('match-1', 41, [{ eventType: 'Moved', description: 'Alice moved to (2, 1)' }]),
+            );
+        });
+
+        await act(async () => {
+            deliveries.get('match-1')?.(
+                frameOf('match-1', 42, [{ eventType: 'Moved', description: 'Bob moved to (3, 3)' }]),
+            );
+        });
+
+        // Both turns are still in the feed...
         expect(container.textContent).toContain('Alice moved to (2, 1)');
+        expect(container.textContent).toContain('Bob moved to (3, 3)');
+
+        // ...and the newer one comes first.
+        const newer = container.textContent?.indexOf('Bob moved to (3, 3)') ?? -1;
+        const older = container.textContent?.indexOf('Alice moved to (2, 1)') ?? -1;
+
+        expect(newer).toBeGreaterThanOrEqual(0);
+        expect(older).toBeGreaterThan(newer);
+    });
+
+    it('lists the events of one turn newest first', async () => {
+        getState.mockResolvedValue(baseState());
+
+        const { deliveries } = trackStreams();
+
+        const { container } = await renderPage('/match/match-1');
+
+        // The engine reports the events of a turn in chronological order.
+        await act(async () => {
+            deliveries.get('match-1')?.(
+                frameOf('match-1', 42, [
+                    { eventType: 'Moved', description: 'Alice moved to (2, 1)' },
+                    { eventType: 'FighterDamaged', description: 'Bob took 1 damage' },
+                ]),
+            );
+        });
+
+        const newer = container.textContent?.indexOf('Bob took 1 damage') ?? -1;
+        const older = container.textContent?.indexOf('Alice moved to (2, 1)') ?? -1;
+
+        expect(newer).toBeGreaterThanOrEqual(0);
+        expect(older).toBeGreaterThan(newer);
+    });
+
+    it('caps the feed at the limit', async () => {
+        getState.mockResolvedValue(baseState());
+
+        const { deliveries } = trackStreams();
+
+        const { container } = await renderPage('/match/match-1');
+
+        // More events than the feed keeps.
+        const events = Array.from({ length: 150 }, (_, index) => ({
+            eventType: 'Moved',
+            description: `event ${index}`,
+        }));
+
+        await act(async () => {
+            deliveries.get('match-1')?.(frameOf('match-1', 42, events));
+        });
+
+        const items = container.querySelectorAll('li');
+
+        expect(items).toHaveLength(100);
+
+        // The newest events are the ones that are kept.
+        expect(items[0].textContent).toContain('event 149');
+        expect(items[99].textContent).toContain('event 50');
+    });
+
+    it('drops the story of the previous match when the route changes', async () => {
+        getState.mockImplementation((id: string) => Promise.resolve(stateOf(id)));
+
+        const { deliveries } = trackStreams();
+
+        const { container } = await renderPage('/match/match-1');
+
+        await act(async () => {
+            deliveries.get('match-1')?.(
+                frameOf('match-1', 42, [{ eventType: 'Moved', description: 'the first match moved' }]),
+            );
+        });
+
+        expect(container.textContent).toContain('the first match moved');
+        expect(container.textContent).toContain('Alice');
 
         // React Router keeps the component alive when only the parameter changes.
         await act(async () => {
@@ -261,10 +427,43 @@ describe('MatchPage', () => {
         });
 
         await act(async () => {
-            deliveries.get('match-2')?.(frameFor('match-2', 'Bob moved to (3, 3)'));
+            deliveries.get('match-2')?.(
+                frameOf('match-2', 50, [{ eventType: 'Moved', description: 'the second match moved' }]),
+            );
         });
 
-        expect(container.textContent).not.toContain('Alice moved to (2, 1)');
-        expect(container.textContent).toContain('Bob moved to (3, 3)');
+        // The events of the previous match are gone...
+        expect(container.textContent).not.toContain('the first match moved');
+        expect(container.textContent).toContain('the second match moved');
+
+        // ...and so is everything the previous match put on the board.
+        expect(container.textContent).not.toContain('Alice');
+        expect(container.textContent).not.toContain('Turn 42');
+        expect(container.textContent).toContain('Carol');
+        expect(container.textContent).toContain('Turn 50');
+    });
+
+    it('closes the stream when the match changes and when the page unmounts', async () => {
+        getState.mockImplementation((id: string) => Promise.resolve(stateOf(id)));
+
+        const { unsubscribes } = trackStreams();
+
+        const { container, root } = await renderPage('/match/match-1');
+
+        expect(unsubscribes).toHaveLength(1);
+
+        // A different match closes the stream of the old one and opens a new one.
+        await act(async () => {
+            container.querySelector<HTMLAnchorElement>(OTHER_MATCH_LINK)?.click();
+        });
+
+        expect(unsubscribes).toHaveLength(2);
+        expect(unsubscribes[0]).toHaveBeenCalledTimes(1);
+        expect(unsubscribes[1]).not.toHaveBeenCalled();
+
+        // Unmounting the page closes the stream that is still open.
+        await unmountPage(root);
+
+        expect(unsubscribes[1]).toHaveBeenCalledTimes(1);
     });
 });

@@ -1,10 +1,9 @@
 import type { MatchEvent } from '@/entities/match';
 
-/**
- * One line of the feed: the event itself plus the turn it happened in. The
- * turn number is on the frame, not on the event, so the feed carries it.
- */
 export type MatchFeedEntry = {
+    // A stable id: the feed prepends, so an index-based key would change on
+    // every frame and React would remount the whole list.
+    id: string;
     turnNumber: number;
     event: MatchEvent;
 };
@@ -22,8 +21,8 @@ export function EventFeed({ events }: EventFeedProps) {
                 <p className="mt-2 text-xs text-slate-500">No events yet.</p>
             ) : (
                 <ul className="mt-2 space-y-1">
-                    {events.map((entry, index) => (
-                        <li key={`${entry.turnNumber}-${entry.event.eventType}-${index}`} className="text-xs text-slate-600">
+                    {events.map((entry) => (
+                        <li key={entry.id} data-entry-id={entry.id} className="text-xs text-slate-600">
                             <span className="font-medium text-slate-800">Turn {entry.turnNumber}</span>
                             {' — '}
                             <span className="font-medium text-slate-800">{entry.event.eventType}</span>

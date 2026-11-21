@@ -41,6 +41,7 @@ describe('EventFeed', () => {
     it('lists the events with their turn number and description', async () => {
         const container = await renderFeed([
             {
+                id: '12-0',
                 turnNumber: 12,
                 event: {
                     eventType: 'Moved',
@@ -51,6 +52,7 @@ describe('EventFeed', () => {
                 },
             },
             {
+                id: '11-0',
                 turnNumber: 11,
                 event: {
                     eventType: 'FighterDamaged',
@@ -71,10 +73,12 @@ describe('EventFeed', () => {
     it('lists the newest event first', async () => {
         const container = await renderFeed([
             {
+                id: '12-0',
                 turnNumber: 12,
                 event: { eventType: 'Moved', description: 'Alice moved to (2, 1)' },
             },
             {
+                id: '11-0',
                 turnNumber: 11,
                 event: { eventType: 'FighterDamaged', description: 'Bob took 1 damage from Alice' },
             },
@@ -85,6 +89,19 @@ describe('EventFeed', () => {
 
         expect(newest).toBeGreaterThanOrEqual(0);
         expect(oldest).toBeGreaterThan(newest);
+    });
+
+    it('keys the rows by their id, so a prepended event does not remount the list', async () => {
+        const container = await renderFeed([
+            { id: '12-0', turnNumber: 12, event: { eventType: 'Moved', description: 'Alice moved' } },
+            { id: '11-0', turnNumber: 11, event: { eventType: 'Moved', description: 'Bob moved' } },
+        ]);
+
+        const rows = container.querySelectorAll('li');
+
+        expect(rows).toHaveLength(2);
+        // The id of an entry is its key - not the position in the list.
+        expect(rows[0].getAttribute('data-entry-id')).toBe('12-0');
     });
 
     it('says so when nothing happened yet', async () => {

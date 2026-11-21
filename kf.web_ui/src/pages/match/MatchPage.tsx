@@ -29,38 +29,54 @@ export function MatchPage() {
                 : 2_000,
     });
 
-    const [frame, setFrame] = useState<MatchEventFrame | null>(null);
+    // The live frame and the feed both belong to one match. Tagging them with the
+    // match id lets a route change drop the old match's data during render, instead
+    // of through a state reset inside the effect (which oxlint rightly flags).
+    const [live, setLive] = useState<{ matchId: string; frame: MatchEventFrame | null }>({
+        matchId: '',
+        frame: null,
+    });
     // The feed keeps the events of every turn, newest first. A turn resolves every
     // 500 ms, so a feed that only held the latest turn would be unreadable.
-    const [events, setEvents] = useState<MatchFeedEntry[]>([]);
+    const [feed, setFeed] = useState<{ matchId: string; entries: MatchFeedEntry[] }>({
+        matchId: '',
+        entries: [],
+    });
+
+    const frame = live.matchId === matchId ? live.frame : null;
+    const events = feed.matchId === matchId ? feed.entries : [];
 
     useEffect(() => {
         if (!matchId) return;
-
-        // A different match is a different story - the old events must not linger.
-        setEvents([]);
-        // The board follows the same rule: the snapshot of the previous match
-        // must not stay on the field while the new one is still loading.
-        setFrame(null);
 
         // The dev proxy buffers the response, so the stream goes straight to the API.
         const unsubscribe = createSSE<MatchEventFrame>(
             `${API_ORIGIN}${matchApi.streamUrl(matchId)}`,
             (next) => {
-                setFrame(next);
-                setEvents((previous) =>
-                    [
-                        ...next.events.map((event) => ({ turnNumber: next.turnNumber, event })),
-                        ...previous,
+                setLive({ matchId, frame: next });
+                setFeed((previous) => ({
+                    matchId,
+                    entries: [
+                        ...next.events
+                            .map((event, index) => ({
+                                id: `${next.turnNumber}-${index}`,
+                                turnNumber: next.turnNumber,
+                                event,
+                            }))
+                            .reverse(),
+                        ...(previous.matchId === matchId ? previous.entries : []),
                     ].slice(0, MATCH_FEED_LIMIT),
-                );
+                }));
             },
         );
 
         return unsubscribe;
     }, [matchId]);
 
-    const state: MatchState | undefined = frame?.state ?? data;
+    // The stream is the live source and the poll is the fallback. The newer snapshot
+    // wins, so a stream that stops delivering hands the board back to the poll
+    // instead of freezing it on the last frame.
+    const state: MatchState | undefined = newerState(frame?.state, data);
 
     if (isLoading && !state) {
         return <p className="text-sm text-slate-500">Loading the match…</p>;
@@ -102,4 +118,20 @@ export function MatchPage() {
             </div>
         </main>
     );
+}
+
+/**
+ * The snapshot the board shows: whichever source is further along. The stream
+ * usually wins, but when it stops delivering the poll takes over.
+ */
+function newerState(live: MatchState | undefined, polled: MatchState | undefined): MatchState | undefined {
+    if (!live) {
+        return polled;
+    }
+
+    if (!polled) {
+        return live;
+    }
+
+    return polled.turnNumber > live.turnNumber ? polled : live;
 }

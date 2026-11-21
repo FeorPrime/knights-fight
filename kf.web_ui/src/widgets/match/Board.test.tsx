@@ -142,4 +142,32 @@ describe('Board', () => {
         expect(live?.textContent).toContain('⚡');
         expect(live?.getAttribute('data-dimmed')).toBe('false');
     });
+
+    it('keeps a bonus visible under a fighter', async () => {
+        const container = await renderBoard(
+            state({
+                bonuses: [
+                    {
+                        id: 'bonus-1',
+                        type: 'Heart',
+                        // The bonus lies under Alice.
+                        position: { x: 1, y: 1 },
+                        hitPoints: 1,
+                        isCollected: true,
+                        isDestroyed: false,
+                    },
+                ],
+            }),
+        );
+
+        const cell = container.querySelector('[data-cell="1,1"]');
+
+        // The fighter is drawn...
+        expect(cell?.querySelector('[data-token="Alice"]')).not.toBeNull();
+
+        // ...and the bonus it stands on does not vanish.
+        const bonus = cell?.querySelector('[data-bonus="Heart"]');
+        expect(bonus?.textContent).toContain('♥');
+        expect(bonus?.getAttribute('data-dimmed')).toBe('true');
+    });
 });
