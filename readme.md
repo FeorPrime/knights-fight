@@ -49,8 +49,8 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 | GET | `api/leaderboard` | Ranked challengers (`limit`, 1–100) | none |
 | GET | `api/matches` | Live matches | none |
 | GET | `api/matches/{id}` | A single live match | none |
-| POST | `api/lobby` | Join the waiting list; returns the match id when a match starts | **Bearer JWT** |
-| GET | `api/lobby` | Lobby status — waiting count and queue | none |
+| POST | `api/lobby` | Join the waiting list; holds the request until a match starts, `408` when none does | **Bearer JWT** |
+| GET | `api/lobby` | Lobby status — waiting count, queue, and the live match of every fighter | none |
 | GET | `/api/test` | Bearer-token check endpoint | **Bearer JWT** |
 | GET | `/api/test-otp` | Validate a TOTP code | none |
 
@@ -115,12 +115,19 @@ The web UI therefore needs **no** auth flow. The full login flow (client keypair
 
 ### Matchmaking
 
-- A challenger declares themselves ready with `POST api/lobby`.
-- As soon as **two or more** challengers are ready, they are paired and a match starts.
-  Four ready challengers start two matches at once.
+- A challenger declares themselves ready with `POST api/lobby`. The caller is identified by
+  the JWT — the `ChallengerName` in the body may only repeat it, never name somebody else.
+- The request is held until an opponent shows up. As soon as **two or more** challengers are
+  ready, they are paired and a match starts. Four ready challengers start two matches at once.
 - The challengers that have been ready the longest are paired first. An odd challenger out
   keeps waiting and is picked up by the next round.
 - The pair is taken out of the ready queue as soon as the match starts.
+- A challenger who is already in a live match cannot press *ready* again — the request is
+  refused with `409 Conflict`.
+- If no opponent shows up within 60 seconds, the request ends with `408 Request Timeout` and
+  the challenger stays in the ready queue.
+- `GET api/lobby` reports the match id and the opponent of every challenger who is fighting,
+  so a challenger who was paired by somebody else's request can still find their match.
 - Matches live in memory on the API instance and are lost when it restarts.
 
 ### Weapons

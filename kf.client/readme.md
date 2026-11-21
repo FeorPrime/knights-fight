@@ -120,7 +120,7 @@ Four executables are produced:
 - `create [challenger_name] [secret] [image_file]` — Register a challenger, optionally with an avatar (defaults: `Examinator`, `s3cret`)
 - `avatar [challenger_name] [secret] <image_file>` — Replace a challenger's avatar (PNG or JPG)
 - `login [challenger_name] [secret]` — Authenticate, decrypt JWT, and exercise `/test/auth` & `/test/otp`
-- `ready [challenger_name] [secret|jwt] [true|false]` — Set the challenger's ready status in the lobby (JWT protected)
+- `ready [challenger_name] [secret|jwt] [true|false]` — Set the challenger's ready status in the lobby (JWT protected). The server holds the request until an opponent shows up (up to 60 s) and answers with the match id, or with `408` when nobody opposed in time.
 - `lobby` (alias `lobby-status`) — Show the current lobby status and fighters
 - `send-cmd <challenger_name> <secret|otp_seed> <command> [--host <host>] [--port <port>] [--seq <number>]` (aliases `cmd`, `udp`) — Send a game command UDP packet to the game server (port 5050)
 - `--help` — Print the commands, the game-command grammar, and every configuration key
