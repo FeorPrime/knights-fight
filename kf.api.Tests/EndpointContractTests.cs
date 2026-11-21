@@ -28,6 +28,11 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["UdpSettings:Port"] = "0",
+
+                // The lobby holds a ready request until an opponent shows up. A test that
+                // readies a lone challenger would otherwise block for the full minute.
+                ["Lobby:WaitSeconds"] = "1",
+                ["Lobby:PollIntervalMs"] = "25",
             });
         });
 
@@ -215,6 +220,61 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task GetLobby_AliasOnTheJoinRoute_ReturnsTheSameStatus()
+    {
+        // The desktop client's "lobby" command reads /api/lobby.
+        var alias = await _client.GetAsync("/api/lobby");
+        Assert.Equal(HttpStatusCode.OK, alias.StatusCode);
+
+        var status = await _client.GetAsync("/api/lobby/status");
+        Assert.Equal(HttpStatusCode.OK, status.StatusCode);
+
+        var aliasBody = await alias.Content.ReadFromJsonAsync<LobbyStatusResponse>(JsonOptions);
+        var statusBody = await status.Content.ReadFromJsonAsync<LobbyStatusResponse>(JsonOptions);
+        Assert.NotNull(aliasBody);
+        Assert.NotNull(statusBody);
+        Assert.Equal(statusBody.WaitingCount, aliasBody.WaitingCount);
+    }
+
+    [Fact]
+    public async Task Lobby_ReportsTheMatchIdAndOpponentForAMatchedPlayer()
+    {
+        var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        var matchService = _factory.Services.GetRequiredService<ILobbyMatchService>();
+
+        await ClearReadyFlagsAsync();
+
+        await seedsProvider.ForceAdd("LobbyMatchA", "SEED-A");
+        await seedsProvider.ForceAdd("LobbyMatchB", "SEED-B");
+        await seedsProvider.ForceAdd("LobbyMatchC", "SEED-C");
+        await seedsProvider.SetReady("LobbyMatchA", true);
+        await seedsProvider.SetReady("LobbyMatchB", true);
+
+        var outcome = await matchService.TryStartMatchesAsync();
+        var match = Assert.Single(outcome.StartedMatches);
+
+        var response = await _client.GetAsync("/api/lobby/status");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var content = await response.Content.ReadFromJsonAsync<LobbyStatusResponse>(JsonOptions);
+        Assert.NotNull(content);
+
+        // Both challengers of the match see it.
+        var a = Assert.Single(content.Players, p => p.Name == "LobbyMatchA");
+        Assert.Equal(match.Id, a.MatchId!.Value);
+        Assert.Equal("LobbyMatchB", a.Opponent);
+
+        var b = Assert.Single(content.Players, p => p.Name == "LobbyMatchB");
+        Assert.Equal(match.Id, b.MatchId!.Value);
+        Assert.Equal("LobbyMatchA", b.Opponent);
+
+        // A challenger who is not fighting has no match.
+        var c = Assert.Single(content.Players, p => p.Name == "LobbyMatchC");
+        Assert.Null(c.MatchId);
+        Assert.Null(c.Opponent);
+    }
+
+    [Fact]
     public async Task Lobby_LoggedInUserAppearsUnready_AndCanBeMarkedReadyViaPost()
     {
         var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
@@ -241,14 +301,15 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
         var unauthResponse = await _client.PostAsJsonAsync("/api/lobby", joinReq);
         Assert.Equal(HttpStatusCode.Unauthorized, unauthResponse.StatusCode);
 
-        // 3. Authenticated POST /api/lobby marks challenger ready
+        // 3. Authenticated POST /api/lobby marks challenger ready. Nobody opposes, so the
+        //    request waits and finally gives up with 408.
         var authRequest = new HttpRequestMessage(HttpMethod.Post, "/api/lobby")
         {
             Content = JsonContent.Create(joinReq)
         };
         authRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var postResponse = await _client.SendAsync(authRequest);
-        Assert.Equal(HttpStatusCode.OK, postResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.RequestTimeout, postResponse.StatusCode);
 
         // 4. Get lobby: challenger appears with isReady = true / ready
         var response2 = await _client.GetAsync("/api/lobby/status");
@@ -258,15 +319,24 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
         Assert.NotNull(content2);
         Assert.Contains(content2.Players, p => p.Name == "LobbyKnight" && p.IsReady && p.Status == "ready");
 
-        // 5. Authenticated POST packet for non-logged-in challenger returns 404
+        // 5. A challenger with no session returns 404 - the token must name that challenger.
+        var strangerToken = authService.GenerateToken(new ChallengerModel
+        {
+            Id = 43,
+            ChallengerName = "NonExistentKnight",
+            Secret = "secret"
+        });
+
         var badReq = new LobbyJoinRequest("NonExistentKnight", true);
         var badAuthRequest = new HttpRequestMessage(HttpMethod.Post, "/api/lobby")
         {
             Content = JsonContent.Create(badReq)
         };
-        badAuthRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        badAuthRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", strangerToken);
         var badPostResponse = await _client.SendAsync(badAuthRequest);
         Assert.Equal(HttpStatusCode.NotFound, badPostResponse.StatusCode);
+
+        await seedsProvider.SetReady("LobbyKnight", false);
     }
 
     [Fact]
@@ -275,33 +345,213 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
         var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
         var authService = _factory.Services.GetRequiredService<IAuthService>();
 
+        await ClearReadyFlagsAsync();
+
         await seedsProvider.ForceAdd("MatchKnightA", "SEED-A");
         await seedsProvider.ForceAdd("MatchKnightB", "SEED-B");
 
-        var token = authService.GenerateToken(new ChallengerModel
+        var tokenA = authService.GenerateToken(new ChallengerModel
         {
             Id = 101,
             ChallengerName = "MatchKnightA",
             Secret = "secret"
         });
 
-        // 1. The first challenger becomes ready - nobody to play against yet.
-        var firstResponse = await PostLobbyAsync(token, "MatchKnightA", true);
-        Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
-        var firstBody = await firstResponse.Content.ReadFromJsonAsync<LobbyJoinResponse>(JsonOptions);
-        Assert.NotNull(firstBody);
-        Assert.True(firstBody.Success);
-        Assert.Null(firstBody.MatchId);
+        var tokenB = authService.GenerateToken(new ChallengerModel
+        {
+            Id = 102,
+            ChallengerName = "MatchKnightB",
+            Secret = "secret"
+        });
 
-        // 2. The second challenger becomes ready - a match starts.
-        var secondResponse = await PostLobbyAsync(token, "MatchKnightB", true);
-        Assert.Equal(HttpStatusCode.OK, secondResponse.StatusCode);
-        var secondBody = await secondResponse.Content.ReadFromJsonAsync<LobbyJoinResponse>(JsonOptions);
-        Assert.NotNull(secondBody);
-        Assert.True(secondBody.Success);
-        Assert.NotNull(secondBody.MatchId);
-        Assert.NotNull(secondBody.Opponent);
-        Assert.Equal("MatchKnightA", secondBody.Opponent);
+        // Both challengers press ready. The first one waits for an opponent, the second
+        // one completes the pair - and the first one learns about the match it joined.
+        var firstRequest = PostLobbyAsync(tokenA, "MatchKnightA", true);
+        var secondRequest = PostLobbyAsync(tokenB, "MatchKnightB", true);
+
+        var responses = await Task.WhenAll(firstRequest, secondRequest);
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+
+        var bodies = new List<LobbyJoinResponse>();
+        foreach (var response in responses)
+        {
+            var body = await response.Content.ReadFromJsonAsync<LobbyJoinResponse>(JsonOptions);
+            Assert.NotNull(body);
+            Assert.True(body.Success);
+            Assert.NotNull(body.MatchId);
+            Assert.NotNull(body.Opponent);
+            bodies.Add(body);
+        }
+
+        // Both challengers are told about the same match.
+        Assert.Equal(bodies[0].MatchId, bodies[1].MatchId);
+        Assert.Equal("MatchKnightB", bodies[0].Opponent);
+        Assert.Equal("MatchKnightA", bodies[1].Opponent);
+    }
+
+    [Fact]
+    public async Task Lobby_RejectsABodyThatNamesAnotherChallenger()
+    {
+        var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        var authService = _factory.Services.GetRequiredService<IAuthService>();
+
+        await seedsProvider.ForceAdd("OwnerKnight", "SEED-OWNER");
+        await seedsProvider.ForceAdd("VictimKnight", "SEED-VICTIM");
+
+        var ownerToken = authService.GenerateToken(new ChallengerModel
+        {
+            Id = 301,
+            ChallengerName = "OwnerKnight",
+            Secret = "secret"
+        });
+
+        // The caller tries to ready somebody else.
+        var response = await PostLobbyAsync(ownerToken, "VictimKnight", true);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        // The victim's ready flag was not touched.
+        var lobby = await seedsProvider.GetLobbyUsers();
+        var victim = Assert.Single(lobby, u => u.Name == "VictimKnight");
+        Assert.False(victim.IsReady);
+    }
+
+    [Fact]
+    public async Task Lobby_AcceptsAPostThatOmitsTheChallengerName()
+    {
+        var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        var authService = _factory.Services.GetRequiredService<IAuthService>();
+
+        await seedsProvider.ForceAdd("SilentKnight", "SEED-SILENT");
+
+        var token = authService.GenerateToken(new ChallengerModel
+        {
+            Id = 302,
+            ChallengerName = "SilentKnight",
+            Secret = "secret"
+        });
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/lobby")
+        {
+            Content = JsonContent.Create(new LobbyJoinRequest(null, true))
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        // The token identifies the caller, so the request is accepted. Nobody opposes,
+        // so it waits and gives up with 408.
+        var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.RequestTimeout, response.StatusCode);
+
+        var lobby = await seedsProvider.GetLobbyUsers();
+        var knight = Assert.Single(lobby, u => u.Name == "SilentKnight");
+        Assert.True(knight.IsReady);
+
+        await seedsProvider.SetReady("SilentKnight", false);
+    }
+
+    [Fact]
+    public async Task Lobby_RejectsATokenThatDoesNotIdentifyAChallenger()
+    {
+        var authService = _factory.Services.GetRequiredService<IAuthService>();
+
+        // A token without a usable name claim - the caller cannot be identified.
+        var token = authService.GenerateToken(new ChallengerModel
+        {
+            Id = 303,
+            ChallengerName = "",
+            Secret = "secret"
+        });
+
+        var response = await PostLobbyAsync(token, "Anyone", true);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Lobby_WaitsForAnOpponentBeforeItGivesUp()
+    {
+        var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        var authService = _factory.Services.GetRequiredService<IAuthService>();
+
+        await ClearReadyFlagsAsync();
+
+        await seedsProvider.ForceAdd("WaitingKnight", "SEED-WAIT");
+
+        var token = authService.GenerateToken(new ChallengerModel
+        {
+            Id = 304,
+            ChallengerName = "WaitingKnight",
+            Secret = "secret"
+        });
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var response = await PostLobbyAsync(token, "WaitingKnight", true);
+        clock.Stop();
+
+        // No opponent showed up: the request waits for the lobby timeout and answers 408.
+        Assert.Equal(HttpStatusCode.RequestTimeout, response.StatusCode);
+        Assert.True(clock.ElapsedMilliseconds >= 500, $"the request returned after {clock.ElapsedMilliseconds} ms");
+
+        var body = await response.Content.ReadFromJsonAsync<LobbyJoinResponse>(JsonOptions);
+        Assert.NotNull(body);
+        Assert.False(body.Success);
+        Assert.Null(body.MatchId);
+
+        await seedsProvider.SetReady("WaitingKnight", false);
+    }
+
+    [Fact]
+    public async Task Lobby_RefusesToReadyAChallengerWhoIsAlreadyFighting()
+    {
+        var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        var authService = _factory.Services.GetRequiredService<IAuthService>();
+
+        await ClearReadyFlagsAsync();
+
+        await seedsProvider.ForceAdd("BusyKnightA", "SEED-A");
+        await seedsProvider.ForceAdd("BusyKnightB", "SEED-B");
+
+        var tokenA = authService.GenerateToken(new ChallengerModel
+        {
+            Id = 401,
+            ChallengerName = "BusyKnightA",
+            Secret = "secret"
+        });
+
+        var tokenB = authService.GenerateToken(new ChallengerModel
+        {
+            Id = 402,
+            ChallengerName = "BusyKnightB",
+            Secret = "secret"
+        });
+
+        // Both challengers press ready - a match starts.
+        var started = await Task.WhenAll(
+            PostLobbyAsync(tokenA, "BusyKnightA", true),
+            PostLobbyAsync(tokenB, "BusyKnightB", true));
+
+        Assert.All(started, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+
+        // The first challenger is now in a match and must not be matched again.
+        var conflict = await PostLobbyAsync(tokenA, "BusyKnightA", true);
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+
+        var body = await conflict.Content.ReadFromJsonAsync<LobbyJoinResponse>(JsonOptions);
+        Assert.NotNull(body);
+        Assert.False(body.Success);
+        Assert.Contains("already in match", body.Message);
+    }
+
+    /// <summary>
+    /// The lobby is shared by every test in this class - a challenger left ready by an
+    /// earlier test would be paired instead of the challenger a test means to pair.
+    /// </summary>
+    private async Task ClearReadyFlagsAsync()
+    {
+        var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        var lobby = await seedsProvider.GetLobbyUsers();
+        foreach (var user in lobby.Where(u => u.IsReady))
+        {
+            await seedsProvider.SetReady(user.Name, false);
+        }
     }
 
     private async Task<HttpResponseMessage> PostLobbyAsync(string token, string challengerName, bool isReady)

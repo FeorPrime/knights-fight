@@ -119,6 +119,11 @@ function LobbyPlayerRow({ player }: { player: LobbyPlayer }) {
                             Ready since {new Date(player.readySince).toLocaleTimeString()}
                         </p>
                     )}
+                    {player.matchId && player.opponent && (
+                        <p className="text-xs text-slate-600">
+                            ⚔ Fighting {player.opponent} · match {player.matchId.slice(0, 8)}
+                        </p>
+                    )}
                 </div>
             </div>
 

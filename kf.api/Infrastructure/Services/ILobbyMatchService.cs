@@ -8,7 +8,16 @@ public sealed record StartedMatch(
     string Challenger1,
     string Challenger2,
     string Status,
-    DateTime StartedAt);
+    DateTime StartedAt)
+{
+    /// <summary>
+    /// The opponent of the given player, or null when they are not part of this match.
+    /// </summary>
+    public string? OpponentFor(string playerName) =>
+        string.Equals(Challenger1, playerName, StringComparison.OrdinalIgnoreCase) ? Challenger2
+        : string.Equals(Challenger2, playerName, StringComparison.OrdinalIgnoreCase) ? Challenger1
+        : null;
+}
 
 /// <summary>
 /// The result of a match-start attempt.
@@ -26,13 +35,7 @@ public sealed record MatchStartOutcome(IReadOnlyList<StartedMatch> StartedMatche
     /// <summary>
     /// The opponent of the given player, or null when they are still waiting.
     /// </summary>
-    public string? OpponentFor(string playerName) => ForPlayer(playerName) switch
-    {
-        null => null,
-        var match when string.Equals(match.Challenger1, playerName, StringComparison.OrdinalIgnoreCase)
-            => match.Challenger2,
-        var match => match.Challenger1
-    };
+    public string? OpponentFor(string playerName) => ForPlayer(playerName)?.OpponentFor(playerName);
 }
 
 /// <summary>
@@ -45,4 +48,10 @@ public interface ILobbyMatchService
     /// partner keep waiting.
     /// </summary>
     Task<MatchStartOutcome> TryStartMatchesAsync();
+
+    /// <summary>
+    /// The match the challenger is currently fighting, or null when they are not in a
+    /// running match. A finished match is over - its challengers are free to fight again.
+    /// </summary>
+    StartedMatch? FindRunningMatch(string challengerName);
 }

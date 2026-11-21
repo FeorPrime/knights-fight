@@ -131,6 +131,28 @@ public class LobbyMatchServiceTests
         Assert.Single(outcomes.SelectMany(o => o.StartedMatches));
     }
 
+    [Fact]
+    public async Task TryStartMatches_SkipsAChallengerWhoIsAlreadyFighting()
+    {
+        // Alice and Bob fight first.
+        await Ready("Alice");
+        await Ready("Bob");
+        await _service.TryStartMatchesAsync();
+
+        // Carol readies, then Alice readies again while still in the first match.
+        await Ready("Carol");
+        await Ready("Alice");
+
+        var outcome = await _service.TryStartMatchesAsync();
+
+        Assert.Empty(outcome.StartedMatches);
+        Assert.Single(_games.GetAllGames());
+
+        var lobby = await _seeds.GetLobbyUsers();
+        Assert.Contains(lobby, u => u.Name == "Carol" && u.IsReady);
+        Assert.Contains(lobby, u => u.Name == "Alice" && !u.IsReady);
+    }
+
     private async Task Ready(string name)
     {
         await _seeds.ForceAdd(name, $"SEED-{name}");

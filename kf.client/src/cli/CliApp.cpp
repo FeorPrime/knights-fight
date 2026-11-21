@@ -360,16 +360,28 @@ namespace cli {
             {"isReady", isReady}
         };
 
+        if (isReady) {
+            // The server holds the request until an opponent shows up or its wait window
+            // runs out, so the client has to wait longer than the default one.
+            std::cout << "   [⏳] Waiting up to 60 seconds for an opponent...\n";
+        }
+
         auto r = cpr::Post(
             cpr::Url{cfg_.lobbyUrl},
             cpr::Header{
                 {"Content-Type", "application/json"},
                 {"Authorization", "Bearer " + jwtToken}
             },
-            cpr::Body{payload.dump()}
+            cpr::Body{payload.dump()},
+            cpr::Timeout{std::chrono::seconds{90}}
         );
 
         if (r.error.code == cpr::ErrorCode::OK) {
+            if (r.status_code == 408) {
+                // The wait window ran out without an opponent - the challenger stays ready.
+                std::cout << "   [⏳] Ready - no opponent yet. Still in the queue, run 'lobby' to check.\n";
+                return 0;
+            }
             if (r.status_code >= 200 && r.status_code < 300) {
                 std::cout << std::format("   [✓] Success (HTTP {}): {}\n", r.status_code, r.text);
 
@@ -380,6 +392,9 @@ namespace cli {
                         std::cout << std::format("   [⚔] Match started! id={} opponent={}\n",
                             body["matchId"].get<std::string>(),
                             body.value("opponent", std::string("unknown")));
+                    } else if (isReady) {
+                        // Ready, but no opponent yet - the match starts with the next challenger.
+                        std::cout << "   [⏳] Ready - waiting for an opponent. Run 'lobby' to check for a match.\n";
                     }
                 } catch (const nlohmann::json::exception&) {
                     // The response was not JSON - the raw text above already told the story.
@@ -415,7 +430,22 @@ namespace cli {
                             std::string pname = p.value("name", "unknown");
                             bool ready = p.value("isReady", false);
                             std::string status = p.value("status", ready ? "ready" : "unready");
-                            std::cout << std::format("   - {} [{}]\n", pname, status);
+                            std::cout << std::format("   - {} [{}]", pname, status);
+
+                            // A challenger in a live match - the id and the opponent are
+                            // reported for both players of the match.
+                            std::string matchId;
+                            std::string opponent;
+                            if (p.contains("matchId") && p["matchId"].is_string()) {
+                                matchId = p["matchId"].get<std::string>();
+                            }
+                            if (p.contains("opponent") && p["opponent"].is_string()) {
+                                opponent = p["opponent"].get<std::string>();
+                            }
+                            if (!matchId.empty() && !opponent.empty()) {
+                                std::cout << std::format(" ⚔ vs {} (match {})", opponent, matchId);
+                            }
+                            std::cout << "\n";
                         }
                     } else if (j.contains("queue") && j["queue"].is_array()) {
                         for (const auto& q : j["queue"]) {

@@ -5,6 +5,8 @@ export type LobbyPlayer = {
     lastActive: string;
     readySince: string | null;
     avatarUrl?: string | null;
+    matchId?: string | null;
+    opponent?: string | null;
 };
 
 export type LobbyStatus = {

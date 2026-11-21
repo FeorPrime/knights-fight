@@ -124,6 +124,36 @@ describe('LobbyWidget', () => {
         expect(img?.getAttribute('src')).toBe('/api/challengers/1/avatar');
     });
 
+    it('renders the live match for a fighting player', async () => {
+        const mockData: LobbyStatus = {
+            waitingCount: 1,
+            queue: ['Alice'],
+            players: [
+                {
+                    name: 'Alice',
+                    isReady: false,
+                    status: 'unready',
+                    lastActive: new Date().toISOString(),
+                    readySince: null,
+                    avatarUrl: null,
+                    matchId: '3f2a1b4c-0000-0000-0000-000000000000',
+                    opponent: 'Bob',
+                },
+            ],
+        };
+
+        getStatus.mockResolvedValue(mockData);
+        const { container } = await renderWidget();
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+        });
+
+        expect(container.textContent).toContain('Alice');
+        expect(container.textContent).toContain('Fighting Bob');
+        expect(container.textContent).toContain('match 3f2a1b4c');
+    });
+
     it('polls lobby status automatically every 3 seconds', async () => {
         getStatus.mockResolvedValue({ waitingCount: 0, queue: [], players: [] } satisfies LobbyStatus);
         await renderWidget();

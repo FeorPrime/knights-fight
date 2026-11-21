@@ -1,3 +1,4 @@
+using KnightFight.Game.Engine;
 using KnightFight.Game.Management;
 
 namespace KnightFight.Api.Infrastructure.Services;
@@ -19,10 +20,26 @@ public sealed class LobbyMatchService(
         {
             var lobby = await seedsProvider.GetLobbyUsers();
 
-            var ready = lobby
-                .Where(u => u.IsReady)
-                .Select(u => new MatchCandidate(u.Name, u.Name, u.ReadySince ?? u.LastActive))
-                .ToList();
+            // A challenger who is already fighting is not eligible for a new match, and their
+            // ready flag is cleared so the queue only ever holds challengers who can start.
+            var ready = new List<MatchCandidate>(lobby.Count);
+            foreach (var user in lobby)
+            {
+                if (!user.IsReady)
+                {
+                    continue;
+                }
+
+                var candidate = new MatchCandidate(user.Name, user.Name, user.ReadySince ?? user.LastActive);
+
+                if (gameManager.GetGameByChallenger(candidate.Id) is { Status: GameStatus.InProgress })
+                {
+                    await seedsProvider.SetReady(candidate.Id, false);
+                    continue;
+                }
+
+                ready.Add(candidate);
+            }
 
             if (ready.Count < 2)
             {
@@ -60,5 +77,34 @@ public sealed class LobbyMatchService(
         {
             _gate.Release();
         }
+    }
+
+    public StartedMatch? FindRunningMatch(string challengerName)
+    {
+        // The fighter id is the challenger name - the lobby store, the OTP check and
+        // the UDP packet all use the name as well.
+        var game = gameManager.GetGameByChallenger(challengerName);
+        if (game is null || game.Status != GameStatus.InProgress)
+        {
+            return null;
+        }
+
+        var opponent = string.Equals(game.Fighter1.Id, challengerName, StringComparison.OrdinalIgnoreCase)
+            ? game.Fighter2.Name
+            : string.Equals(game.Fighter2.Id, challengerName, StringComparison.OrdinalIgnoreCase)
+                ? game.Fighter1.Name
+                : null;
+
+        if (opponent is null)
+        {
+            return null;
+        }
+
+        return new StartedMatch(
+            game.Id,
+            challengerName,
+            opponent,
+            game.Status.ToString(),
+            game.StartedAt);
     }
 }

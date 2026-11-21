@@ -6,7 +6,9 @@ public record LobbyPlayerDto(
     string Status,
     DateTime LastActive,
     DateTime? ReadySince,
-    string? AvatarUrl = null
+    string? AvatarUrl = null,
+    Guid? MatchId = null,
+    string? Opponent = null
 );
 
 public record LobbyStatusResponse(
@@ -16,7 +18,7 @@ public record LobbyStatusResponse(
 );
 
 public record LobbyJoinRequest(
-    string ChallengerName,
+    string? ChallengerName = null,
     bool IsReady = true
 );
 

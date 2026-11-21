@@ -7,11 +7,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KnightFight.Api.Features.Lobby;
 
-public class LobbyStatus(IOtpSeedsProvider seedsProvider, IDbContextFactory<KfContext> factory) : GetEndpoint(ApiMap.Lobby.STATUS)
+public class LobbyStatus(
+    IOtpSeedsProvider seedsProvider,
+    IDbContextFactory<KfContext> factory,
+    ILobbyMatchService matchService) : GetEndpoint(ApiMap.Lobby.STATUS)
 {
     public override void MapEndpoint(WebApplication app)
     {
         app.MapGet(UriPattern, Handler);
+        app.MapGet(ApiMap.Lobby.JOIN, Handler); // alias GET /api/lobby
     }
 
     [Tags("Lobby")]
@@ -29,14 +33,22 @@ public class LobbyStatus(IOtpSeedsProvider seedsProvider, IDbContextFactory<KfCo
             .Select(c => new { c.Id, c.ChallengerName })
             .ToDictionaryAsync(c => c.ChallengerName, c => AvatarUrl.For(c.Id));
 
-        var players = users.Select(u => new LobbyPlayerDto(
-            u.Name,
-            u.IsReady,
-            u.Status,
-            u.LastActive,
-            u.ReadySince,
-            avatars.GetValueOrDefault(u.Name)
-        )).ToList();
+        var players = users.Select(u =>
+        {
+            // A finished match is over: its challengers are free to fight again, so the
+            // lobby only reports a game that is still running.
+            var running = matchService.FindRunningMatch(u.Name);
+
+            return new LobbyPlayerDto(
+                u.Name,
+                u.IsReady,
+                u.Status,
+                u.LastActive,
+                u.ReadySince,
+                avatars.GetValueOrDefault(u.Name),
+                running?.Id,
+                running?.OpponentFor(u.Name));
+        }).ToList();
 
         var queue = players.Select(p => p.Name).ToList();
         var response = new LobbyStatusResponse(players.Count, queue, players);
