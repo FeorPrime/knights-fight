@@ -177,8 +177,7 @@ The encrypted POST flows (`POST /api/challenger`, `POST /api/Auth/login`) need a
 
 ## PR & commit conventions
 
-- **The git repository root is one level above this directory** — `/Users/feor/projects/students/TOPAI/Practice`, a container repo that also holds unrelated sibling projects (`bitmap/`, `idx_lst/`, `ist03_idx_lst/`). The repo-root `.gitignore` (which covers `*.env`, `build/`, `obj/`, `bin/`, `.junie/`) lives there too.
-- `knights_fight/` is one project inside it. All commands in this file are relative to `knights_fight/`; git paths are relative to the repo root, so `git add AGENTS.md` from here stages `knights_fight/AGENTS.md`.
+- **This directory is the git repository root** — `/Users/feor/projects/students/TOPAI/knights_fight`. The project used to live inside the `Practice` container repo next to `bitmap/` and `idx_lst/`, but it was moved out and now has its own repository. All commands in this file are relative to the repository root, so `git add AGENTS.md` from here stages `AGENTS.md`.
 - Branch from `master` (the default branch); never push to it directly.
 - Conventional commits (`feat:` / `fix:` / `docs:` / `refactor:`).
 - No CI is configured in this repo — run the build, test and typecheck commands above locally before opening a PR.
