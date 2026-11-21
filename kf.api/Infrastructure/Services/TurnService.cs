@@ -1,3 +1,5 @@
+using KnightFight.Api.Models.Mappers;
+using KnightFight.Api.Models.Responses;
 using KnightFight.Game.Management;
 using KnightFight.Game.Engine;
 using Microsoft.Extensions.Logging;
@@ -6,11 +8,13 @@ namespace KnightFight.Api.Infrastructure.Services;
 
 /// <summary>
 /// Drives the shared turn clock over every live match.
-/// The turn rules live in the engine; this service only paces them.
+/// The turn rules live in the engine; this service only paces them and hands every
+/// resolved turn to the subscribers of the match it belongs to.
 /// </summary>
 public class TurnService : ITurnService
 {
     private readonly IGameManager _gameManager;
+    private readonly IMatchEventBroker _matchEvents;
     private readonly ILogger<TurnService> _logger;
 
     private CancellationTokenSource? _cts;
@@ -23,9 +27,14 @@ public class TurnService : ITurnService
 
     private int _turnIntervalMs;
 
-    public TurnService(IGameManager gameManager, ILogger<TurnService> logger, IConfiguration configuration)
+    public TurnService(
+        IGameManager gameManager,
+        IMatchEventBroker matchEvents,
+        ILogger<TurnService> logger,
+        IConfiguration configuration)
     {
         _gameManager = gameManager;
+        _matchEvents = matchEvents;
         _logger = logger;
         _turnIntervalMs = Math.Max(
             _minTurnIntervalMs,
@@ -50,8 +59,8 @@ public class TurnService : ITurnService
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                ResolveTurns();
-                Thread.Sleep(_turnIntervalMs);
+                await ResolveTurnsAsync();
+                await Task.Delay(_turnIntervalMs, cancellationToken);
             }
         }
         catch (Exception ex)
@@ -60,12 +69,21 @@ public class TurnService : ITurnService
         }
     }
 
-    private void ResolveTurns()
+    private async Task ResolveTurnsAsync()
     {
         // The manager only ticks in-progress matches; finished ones keep their snapshot
         // so the match endpoints can still report the result.
         foreach (var (gameId, result) in _gameManager.TickAllActiveGames())
         {
+            // The events of a resolved turn are the narration of the match - the stream
+            // hands them to whoever is watching.
+            await _matchEvents.PublishAsync(new MatchEventFrameDto(
+                gameId.ToString(),
+                "turn",
+                result.TurnNumber,
+                result.Events.Select(MatchMapper.ToDto).ToList(),
+                MatchMapper.ToDto(result.StateAfterTurn)));
+
             _logger.LogDebug(
                 "Match {GameId} turn {TurnNumber}: actions {Action1}/{Action2}, events {Events}, status {Status}",
                 gameId,

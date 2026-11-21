@@ -564,6 +564,30 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
         return await _client.SendAsync(request);
     }
 
+    /// <summary>
+    /// Reads the next "data: {json}" frame of a Server-Sent Events response.
+    /// </summary>
+    private static async Task<MatchEventFrameDto> ReadFrameAsync(StreamReader reader, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var line = await reader.ReadLineAsync(cancellationToken);
+            if (line is null)
+            {
+                throw new InvalidOperationException("The event stream ended before a frame arrived.");
+            }
+
+            if (!line.StartsWith("data: ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var json = line["data: ".Length..];
+            return JsonSerializer.Deserialize<MatchEventFrameDto>(json, JsonOptions)
+                   ?? throw new InvalidOperationException("The event frame was not a match frame.");
+        }
+    }
+
     [Fact]
     public async Task GetMatches_ListsTheStartedMatch()
     {
@@ -588,6 +612,126 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
                                       && m.Challenger1 == "ListedKnightA"
                                       && m.Challenger2 == "ListedKnightB"
                                       && m.Status == "InProgress");
+    }
+
+    [Fact]
+    public async Task MatchState_ReturnsTheSnapshotOfALiveMatch()
+    {
+        var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        var matchService = _factory.Services.GetRequiredService<ILobbyMatchService>();
+
+        await seedsProvider.ForceAdd("StateKnightA", "SEED-A");
+        await seedsProvider.ForceAdd("StateKnightB", "SEED-B");
+        await seedsProvider.SetReady("StateKnightA", true);
+        await seedsProvider.SetReady("StateKnightB", true);
+
+        var outcome = await matchService.TryStartMatchesAsync();
+        var match = Assert.Single(outcome.StartedMatches);
+
+        var response = await _client.GetAsync($"/api/match/{match.Id}/state");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var state = await response.Content.ReadFromJsonAsync<MatchStateDto>(JsonOptions);
+        Assert.NotNull(state);
+        Assert.Equal(match.Id.ToString(), state.MatchId);
+        Assert.Equal("InProgress", state.Status);
+        Assert.Equal("StateKnightA", state.Fighter1.Name);
+        Assert.Equal("StateKnightB", state.Fighter2.Name);
+        Assert.Equal(3, state.Fighter1.HitPoints);
+        Assert.Equal(19, state.BoundsMax.X);
+        Assert.Equal(2, state.Bonuses.Count);
+    }
+
+    [Fact]
+    public async Task MatchState_UnknownMatch_ReturnsNotFound()
+    {
+        var response = await _client.GetAsync("/api/match/11111111-2222-3333-4444-555555555555/state");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task MatchStream_FirstFrameIsTheState()
+    {
+        var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        var matchService = _factory.Services.GetRequiredService<ILobbyMatchService>();
+
+        await seedsProvider.ForceAdd("StreamKnightA", "SEED-A");
+        await seedsProvider.ForceAdd("StreamKnightB", "SEED-B");
+        await seedsProvider.SetReady("StreamKnightA", true);
+        await seedsProvider.SetReady("StreamKnightB", true);
+
+        var outcome = await matchService.TryStartMatchesAsync();
+        var match = Assert.Single(outcome.StartedMatches);
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/match/{match.Id}/stream");
+        using var response = await _client.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellation.Token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
+
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellation.Token));
+        var frame = await ReadFrameAsync(reader, cancellation.Token);
+
+        Assert.Equal("state", frame.Kind);
+        Assert.Equal(match.Id.ToString(), frame.MatchId);
+        Assert.Equal("StreamKnightA", frame.State.Fighter1.Name);
+        Assert.Empty(frame.Events);
+    }
+
+    [Fact]
+    public async Task MatchStream_PublishesTheResolvedTurns()
+    {
+        var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        var matchService = _factory.Services.GetRequiredService<ILobbyMatchService>();
+
+        await ClearReadyFlagsAsync();
+
+        await seedsProvider.ForceAdd("TurnKnightA", "SEED-A");
+        await seedsProvider.ForceAdd("TurnKnightB", "SEED-B");
+        await seedsProvider.SetReady("TurnKnightA", true);
+        await seedsProvider.SetReady("TurnKnightB", true);
+
+        var outcome = await matchService.TryStartMatchesAsync();
+        var match = Assert.Single(outcome.StartedMatches);
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/match/{match.Id}/stream");
+        using var response = await _client.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellation.Token);
+
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellation.Token));
+
+        // The first frame is the state, the next ones are the resolved turns.
+        var state = await ReadFrameAsync(reader, cancellation.Token);
+        Assert.Equal("state", state.Kind);
+
+        MatchEventFrameDto? turn = null;
+        for (var attempt = 0; attempt < 40 && turn is null; attempt++)
+        {
+            var frame = await ReadFrameAsync(reader, cancellation.Token);
+            if (frame.Kind == "turn")
+            {
+                turn = frame;
+            }
+        }
+
+        Assert.NotNull(turn);
+        Assert.Equal(match.Id.ToString(), turn.MatchId);
+        Assert.True(turn.TurnNumber > 0);
+        Assert.NotEmpty(turn.Events);
+    }
+
+    [Fact]
+    public async Task MatchStream_UnknownMatch_ReturnsNotFound()
+    {
+        var response = await _client.GetAsync("/api/match/11111111-2222-3333-4444-555555555555/stream");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]

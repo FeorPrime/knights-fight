@@ -24,6 +24,12 @@ namespace KnightFight.Api.Infrastructure;
 [JsonSerializable(typeof(LobbyStatusResponse))]
 [JsonSerializable(typeof(LobbyJoinRequest))]
 [JsonSerializable(typeof(LobbyJoinResponse))]
+[JsonSerializable(typeof(MatchStateDto))]
+[JsonSerializable(typeof(FighterStateDto))]
+[JsonSerializable(typeof(BonusStateDto))]
+[JsonSerializable(typeof(PositionDto))]
+[JsonSerializable(typeof(MatchEventDto))]
+[JsonSerializable(typeof(MatchEventFrameDto))]
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     PropertyNameCaseInsensitive = true,

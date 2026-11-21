@@ -21,6 +21,6 @@ public class ChallengerStream(INewcomerNotificationService notificationService)
     }
 
     
-    protected override IAsyncEnumerable<ChallengerNewcomerEvent> ReadEvents(CancellationToken cancellationToken)
+    protected override IAsyncEnumerable<ChallengerNewcomerEvent> ReadEvents(HttpContext context, CancellationToken cancellationToken)
         => notificationService.SubscribeAsync(cancellationToken);
 }

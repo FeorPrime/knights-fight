@@ -31,8 +31,9 @@ public abstract class StreamEndpoint<TEvent>(string uriPattern) : ApiMethod(uriP
 
     /// <summary>
     /// Produces the events to stream. Implementations must honour the cancellation token.
+    /// The request context is passed in so an implementation can read the route values.
     /// </summary>
-    protected abstract IAsyncEnumerable<TEvent> ReadEvents(CancellationToken cancellationToken);
+    protected abstract IAsyncEnumerable<TEvent> ReadEvents(HttpContext context, CancellationToken cancellationToken);
 
     public override void MapEndpoint(WebApplication app)
         => app.MapGet(UriPattern, Stream);
@@ -51,7 +52,7 @@ public abstract class StreamEndpoint<TEvent>(string uriPattern) : ApiMethod(uriP
 
         try
         {
-            await foreach (var evt in ReadEvents(cancellationToken))
+            await foreach (var evt in ReadEvents(context, cancellationToken))
             {
                 var json = JsonSerializer.Serialize(evt, EventTypeInfo);
                 var frame = EventName is null
