@@ -1,0 +1,48 @@
+cmake_minimum_required(VERSION 3.28)
+project(kf_sdk VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# The static core is linked into the shared C ABI library, so everything it is
+# built from has to be position independent - the fetched cpr included.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+option(KF_SDK_BUILD_TESTS "Build the kf.sdk tests" ON)
+
+find_package(OpenSSL REQUIRED)
+
+include(cmake/FetchDeps.cmake)
+
+# STATIC on purpose: the core is linked into the shared C ABI library, and
+# cpr's own option(BUILD_SHARED_LIBS ... ON) leaks into this directory's
+# cache, so the kind has to be stated here rather than left to the default.
+add_library(kf_sdk STATIC
+        src/Config.cpp
+)
+
+target_include_directories(kf_sdk PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(kf_sdk
+        PUBLIC nlohmann_json::nlohmann_json
+        PRIVATE OpenSSL::SSL OpenSSL::Crypto cpr::cpr
+)
+
+if(MSVC)
+    target_compile_options(kf_sdk PRIVATE /W4 /utf-8)
+else()
+    target_compile_options(kf_sdk PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+if(KF_SDK_BUILD_TESTS)
+    add_executable(test_sdk tests/test_sdk.cpp)
+    target_link_libraries(test_sdk PRIVATE kf_sdk)
+    if(MSVC)
+        target_compile_options(test_sdk PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(test_sdk PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endif()
