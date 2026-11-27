@@ -25,7 +25,10 @@ function FighterCard({ fighter, tone }: { fighter: FighterState; tone: 'rose' | 
             data-defeated={fighter.isAlive ? 'false' : 'true'}
             className={cn(
                 'rounded-xl border border-slate-200 bg-white p-4 shadow-sm',
-                !fighter.isAlive && 'border-slate-300 bg-slate-50 opacity-70',
+                // No background colour of its own: `bg-white` of the card wins over
+                // a `bg-slate-50` in the same class list, so the defeated state is
+                // told by the border, the opacity and the label.
+                !fighter.isAlive && 'border-slate-300 opacity-70',
             )}
         >
             <div className="flex items-baseline justify-between gap-2">

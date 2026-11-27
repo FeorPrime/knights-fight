@@ -170,4 +170,52 @@ describe('Board', () => {
         expect(bonus?.textContent).toContain('♥');
         expect(bonus?.getAttribute('data-dimmed')).toBe('true');
     });
+
+    it('draws the bonus of a square over the fighter that stands on it', async () => {
+        const container = await renderBoard(
+            state({
+                bonuses: [
+                    {
+                        id: 'bonus-1',
+                        type: 'Heart',
+                        // The bonus lies under Alice.
+                        position: { x: 1, y: 1 },
+                        hitPoints: 1,
+                        isCollected: false,
+                        isDestroyed: false,
+                    },
+                ],
+            }),
+        );
+
+        const cell = container.querySelector('[data-cell="1,1"]');
+        const token = cell?.querySelector('[data-token="Alice"]');
+        const bonus = cell?.querySelector('[data-bonus="Heart"]');
+
+        expect(bonus).not.toBeNull();
+
+        // The glyph has to paint over the token. A glyph behind an opaque token
+        // is in the DOM but never seen, so it comes after the token and carries
+        // a stacking order of its own.
+        const position = token!.compareDocumentPosition(bonus!);
+        expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(bonus?.className).toContain('z-10');
+
+        // The tooltip still tells what the bonus is.
+        expect(bonus?.getAttribute('title')).toBe('Heart');
+    });
+
+    it('describes the board as an image instead of an invalid grid', async () => {
+        const container = await renderBoard(state());
+
+        const board = container.querySelector('[role="img"]');
+
+        expect(board).not.toBeNull();
+        expect(board?.getAttribute('aria-label')).toContain('20 by 20 squares');
+
+        // A grid role would need rows and cells - the board has neither, and 400
+        // direct children of a grid role is not a valid grid.
+        expect(container.querySelector('[role="grid"]')).toBeNull();
+        expect(container.querySelectorAll('[data-cell]')).toHaveLength(400);
+    });
 });

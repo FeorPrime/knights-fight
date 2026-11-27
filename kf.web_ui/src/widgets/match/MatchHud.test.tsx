@@ -106,4 +106,20 @@ describe('MatchHud', () => {
         expect(container.querySelector('[data-fighter="Alice"]')?.getAttribute('data-defeated')).toBe('true');
         expect(container.querySelector('[data-fighter="Bob"]')?.getAttribute('data-defeated')).toBe('false');
     });
+
+    it('tells a defeated fighter by the border, the opacity and the label', async () => {
+        const defeated: MatchState = {
+            ...state,
+            fighter1: { ...state.fighter1, isAlive: false, hitPoints: 0 },
+        };
+
+        const container = await renderHud(defeated);
+        const className = container.querySelector('[data-fighter="Alice"]')?.getAttribute('class') ?? '';
+
+        // The card keeps its white background, so a background colour of its own
+        // would never show - the defeated state must not rely on one.
+        expect(className).not.toContain('bg-slate-50');
+        expect(className).toContain('opacity-70');
+        expect(className).toContain('border-slate-300');
+    });
 });

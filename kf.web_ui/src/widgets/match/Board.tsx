@@ -28,8 +28,8 @@ export function Board({ state }: BoardProps) {
             <div
                 className="grid gap-px"
                 style={{ gridTemplateColumns: `repeat(${BOARD_SIZE}, minmax(0, 1fr))` }}
-                role="grid"
-                aria-label="Battlefield"
+                role="img"
+                aria-label={`Battlefield: ${BOARD_SIZE} by ${BOARD_SIZE} squares, the two fighters and the bonuses`}
             >
                 {Array.from({ length: BOARD_SIZE * BOARD_SIZE }, (_, index) => {
                     const x = index % BOARD_SIZE;
@@ -52,22 +52,9 @@ export function Board({ state }: BoardProps) {
                         >
                             {fighter ? (
                                 // A bonus under the fighter stays on the board: the glyph
-                                // sits under the token, so stepping onto it does not make
-                                // it disappear.
+                                // is drawn on top of the token, so stepping onto it does
+                                // not make it disappear - and it is still seen.
                                 <span className="relative inline-flex items-center justify-center">
-                                    {bonus && (
-                                        <span
-                                            title={bonus.type}
-                                            data-bonus={bonus.type}
-                                            data-dimmed={dimmed ? 'true' : 'false'}
-                                            className={cn(
-                                                'absolute text-[11px] leading-none',
-                                                dimmed && 'opacity-40',
-                                            )}
-                                        >
-                                            {bonusGlyph(bonus)}
-                                        </span>
-                                    )}
                                     <span
                                         data-token={fighter.fighter.id}
                                         data-direction={fighter.fighter.direction}
@@ -79,6 +66,22 @@ export function Board({ state }: BoardProps) {
                                         {fighter.label}
                                         <span aria-hidden="true">{directionArrow(fighter.fighter.direction)}</span>
                                     </span>
+                                    {bonus && (
+                                        // The glyph sits on the corner of the token and
+                                        // paints over it - a glyph behind an opaque
+                                        // token is a glyph nobody ever sees.
+                                        <span
+                                            title={bonus.type}
+                                            data-bonus={bonus.type}
+                                            data-dimmed={dimmed ? 'true' : 'false'}
+                                            className={cn(
+                                                'absolute -right-0.5 -top-0.5 z-10 rounded-full bg-white/90 px-px text-[10px] leading-none',
+                                                dimmed && 'opacity-40',
+                                            )}
+                                        >
+                                            {bonusGlyph(bonus)}
+                                        </span>
+                                    )}
                                 </span>
                             ) : bonus ? (
                                 <span

@@ -426,6 +426,17 @@ describe('MatchPage', () => {
             container.querySelector<HTMLAnchorElement>(OTHER_MATCH_LINK)?.click();
         });
 
+        // The board follows the route immediately: the previous match's fighters
+        // are gone before the new match's first frame arrives.
+        await act(async () => {
+            await vi.waitFor(() => {
+                expect(container.textContent).toContain('Carol');
+            });
+        });
+
+        expect(container.textContent).not.toContain('Alice');
+        expect(container.textContent).not.toContain('the first match moved');
+
         await act(async () => {
             deliveries.get('match-2')?.(
                 frameOf('match-2', 50, [{ eventType: 'Moved', description: 'the second match moved' }]),

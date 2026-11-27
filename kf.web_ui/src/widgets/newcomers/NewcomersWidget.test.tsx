@@ -42,6 +42,22 @@ function makePage(items: Challenger[]): ChallengersPage {
     };
 }
 
+/**
+ * The names of the rendered list items.
+ *
+ * The name of an item is read from the name element itself and never from the
+ * concatenated text of the panel: the item renders the name and the time in two
+ * sibling elements, so the text of the item named `Knight_1` is `Knight_1`
+ * followed by the time — and in the 5 o'clock hour the time starts with a `5`,
+ * which makes the text read `Knight_15:38:09 AM`. A test that looks at the
+ * concatenated text sees the name of a challenger that is not there.
+ */
+function namesOf(container: HTMLElement): string[] {
+    return Array.from(container.querySelectorAll('[data-name]')).map((element) =>
+        (element.textContent ?? '').trim(),
+    );
+}
+
 async function renderWidget() {
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -153,9 +169,7 @@ describe('NewcomersWidget', () => {
 
         const listItems = container.querySelectorAll('li');
         expect(listItems).toHaveLength(2);
-        expect(container.textContent).toContain('Knight_1');
-        expect(container.textContent).toContain('Knight_2');
-        expect(container.textContent).not.toContain('Knight_3');
+        expect(namesOf(container)).toEqual(['Knight_1', 'Knight_2']);
     });
 
     it('shows "No newcomers yet." when all challengers are older than 15 minutes', async () => {
@@ -198,7 +212,7 @@ describe('NewcomersWidget', () => {
         });
 
         expect(container.querySelectorAll('li')).toHaveLength(15);
-        expect(container.textContent).toContain('Knight_1');
+        expect(namesOf(container)).toContain('Knight_1');
 
         // New challenger arrives via SSE
         const realTimeNewcomer = makeChallenger(99, 0);
@@ -209,8 +223,9 @@ describe('NewcomersWidget', () => {
 
         const listItems = container.querySelectorAll('li');
         expect(listItems).toHaveLength(15);
-        expect(container.textContent).toContain('Knight_99');
+        const names = namesOf(container);
+        expect(names).toContain('Knight_99');
         // The 15th old challenger should have been pushed out
-        expect(container.textContent).not.toContain('Knight_15');
+        expect(names).not.toContain('Knight_15');
     });
 });
