@@ -28,6 +28,7 @@ builder.Services.AddSingleton<IMatchmaker, Matchmaker>();
 builder.Services.AddSingleton<IGameManager>(_ => new GameManager());
 builder.Services.AddSingleton<ILobbyMatchService, LobbyMatchService>();
 builder.Services.AddSingleton<IMatchEventBroker, MatchEventBroker>();
+builder.Services.AddSingleton<MatchHistoryStore>();
 
 // Command processing services
 builder.Services.AddSingleton<ICommandProcessor, CommandProcessor>();

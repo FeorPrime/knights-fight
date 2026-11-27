@@ -6,10 +6,12 @@ namespace KnightFight.Api.Infrastructure;
 public class KfContext(DbContextOptions<KfContext> options) : DbContext(options)
 {
     public DbSet<ChallengerModel> Challengers => Set<ChallengerModel>();
+    public DbSet<StoredMatchTurn> StoredMatchTurns => Set<StoredMatchTurn>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<StoredMatchTurn>().HasKey(t => new { t.MatchId, t.TurnNumber });
         
         modelBuilder.Entity<ChallengerModel>()
             .ToTable("Challengers", table => table.HasCheckConstraint(

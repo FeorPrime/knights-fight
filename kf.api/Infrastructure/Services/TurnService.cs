@@ -15,6 +15,9 @@ public class TurnService : ITurnService
 {
     private readonly IGameManager _gameManager;
     private readonly IMatchEventBroker _matchEvents;
+    private readonly MatchHistoryStore _history;
+    private readonly Queue<(MatchEventFrameDto Frame, DateTime StartedAt)> _pending = new();
+    private readonly SemaphoreSlim _turnGate = new(1, 1);
     private readonly ILogger<TurnService> _logger;
 
     private CancellationTokenSource? _cts;
@@ -30,11 +33,13 @@ public class TurnService : ITurnService
     public TurnService(
         IGameManager gameManager,
         IMatchEventBroker matchEvents,
+        MatchHistoryStore history,
         ILogger<TurnService> logger,
         IConfiguration configuration)
     {
         _gameManager = gameManager;
         _matchEvents = matchEvents;
+        _history = history;
         _logger = logger;
         _turnIntervalMs = Math.Max(
             _minTurnIntervalMs,
@@ -59,7 +64,13 @@ public class TurnService : ITurnService
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                await ResolveTurnsAsync();
+                try
+                {
+                    await _turnGate.WaitAsync(cancellationToken);
+                    try { await ResolveTurnsAsync(); }
+                    finally { _turnGate.Release(); }
+                }
+                catch (Exception ex) { _logger.LogError(ex, "Error resolving match turns"); }
                 await Task.Delay(_turnIntervalMs, cancellationToken);
             }
         }
@@ -71,18 +82,25 @@ public class TurnService : ITurnService
 
     private async Task ResolveTurnsAsync()
     {
+        await FlushPendingAsync();
+        var starts = _gameManager.GetActiveGames().ToDictionary(g => g.Id, g => g.StartedAt);
         // The manager only ticks in-progress matches; finished ones keep their snapshot
         // so the match endpoints can still report the result.
         foreach (var (gameId, result) in _gameManager.TickAllActiveGames())
         {
             // The events of a resolved turn are the narration of the match - the stream
             // hands them to whoever is watching.
-            await _matchEvents.PublishAsync(new MatchEventFrameDto(
+            var frame = new MatchEventFrameDto(
                 gameId.ToString(),
                 "turn",
                 result.TurnNumber,
                 result.Events.Select(MatchMapper.ToDto).ToList(),
-                MatchMapper.ToDto(result.StateAfterTurn)));
+                MatchMapper.ToDto(result.StateAfterTurn));
+            var startedAt = starts.TryGetValue(gameId, out var start)
+                ? start : _gameManager.GetGame(gameId)?.StartedAt ?? DateTime.UtcNow;
+            _pending.Enqueue((frame, startedAt));
+            try { await _matchEvents.PublishAsync(frame); }
+            catch (Exception ex) { _logger.LogError(ex, "Failed to publish match {MatchId} turn {TurnNumber}", gameId, frame.TurnNumber); }
 
             _logger.LogDebug(
                 "Match {GameId} turn {TurnNumber}: actions {Action1}/{Action2}, events {Events}, status {Status}",
@@ -92,6 +110,21 @@ public class TurnService : ITurnService
                 result.Fighter2Action,
                 result.Events.Count,
                 result.StateAfterTurn.Status);
+        }
+        await FlushPendingAsync();
+    }
+
+    private async Task FlushPendingAsync()
+    {
+        while (_pending.TryPeek(out var item))
+        {
+            try { await _history.SaveTurnAsync(item.Frame, item.StartedAt); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to persist match {MatchId} turn {TurnNumber}; will retry", item.Frame.MatchId, item.Frame.TurnNumber);
+                return;
+            }
+            _pending.Dequeue();
         }
     }
 

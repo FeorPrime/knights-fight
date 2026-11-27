@@ -1,11 +1,12 @@
 using KnightFight.Api.Infrastructure;
 using KnightFight.Api.Infrastructure.ApiMethods;
+using KnightFight.Api.Infrastructure.Services;
 using KnightFight.Api.Models.Responses;
 using KnightFight.Game.Management;
 
 namespace KnightFight.Api.Features.Matches;
 
-public class MatchGetById(IGameManager gameManager) : ApiMethod(ApiMap.Match.GET_BY_ID)
+public class MatchGetById(IGameManager gameManager, MatchHistoryStore history) : ApiMethod(ApiMap.Match.GET_BY_ID)
 {
     public override void MapEndpoint(WebApplication app)
     {
@@ -15,7 +16,7 @@ public class MatchGetById(IGameManager gameManager) : ApiMethod(ApiMap.Match.GET
     [Tags("Match")]
     [EndpointSummary("Get Match data")]
     [EndpointDescription("Provides match data by match ID")]
-    private IResult GetMatch(string id)
+    private async Task<IResult> GetMatch(string id)
     {
         if (!Guid.TryParse(id, out var gameId))
         {
@@ -25,7 +26,8 @@ public class MatchGetById(IGameManager gameManager) : ApiMethod(ApiMap.Match.GET
         var game = gameManager.GetGame(gameId);
         if (game is null)
         {
-            return Results.NotFound(new { message = $"Match {id} not found." });
+            var stored = await history.GetMatchAsync(gameId);
+            return stored is null ? Results.NotFound(new { message = $"Match {id} not found." }) : Results.Ok(stored);
         }
 
         return Results.Ok(new MatchDto(

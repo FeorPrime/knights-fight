@@ -5,7 +5,10 @@ using System.Text.Json;
 using KnightFight.Api.Infrastructure;
 using KnightFight.Api.Infrastructure.Services;
 using KnightFight.Api.Models.Entities;
+using KnightFight.Api.Models.Mappers;
 using KnightFight.Api.Models.Responses;
+using KnightFight.Game.Management;
+using KnightFight.Game.Engine;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -261,15 +264,18 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
 
         // Both challengers of the match see it.
         var a = Assert.Single(content.Players, p => p.Name == "LobbyMatchA");
+        Assert.Equal("in_game", a.Status);
         Assert.Equal(match.Id, a.MatchId!.Value);
         Assert.Equal("LobbyMatchB", a.Opponent);
 
         var b = Assert.Single(content.Players, p => p.Name == "LobbyMatchB");
+        Assert.Equal("in_game", b.Status);
         Assert.Equal(match.Id, b.MatchId!.Value);
         Assert.Equal("LobbyMatchA", b.Opponent);
 
         // A challenger who is not fighting has no match.
         var c = Assert.Single(content.Players, p => p.Name == "LobbyMatchC");
+        Assert.NotEqual("in_game", c.Status);
         Assert.Null(c.MatchId);
         Assert.Null(c.Opponent);
     }
@@ -651,6 +657,35 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(3, state.Fighter1.HitPoints);
         Assert.Equal(19, state.BoundsMax.X);
         Assert.Equal(2, state.Bonuses.Count);
+    }
+
+    [Fact]
+    public async Task FinishedMatch_IsAvailableFromHistoryWithoutAnInMemoryGame()
+    {
+        var manager = new GameManager();
+        var game = manager.CreateGame("HistoryA", "HistoryB");
+        var store = _factory.Services.GetRequiredService<MatchHistoryStore>();
+        var count = 0;
+        while (game.Status == GameStatus.InProgress && count++ < 200)
+        {
+            var turn = game.CalculateTurn();
+            await store.SaveTurnAsync(new MatchEventFrameDto(game.Id.ToString(), "turn", turn.TurnNumber,
+                turn.Events.Select(MatchMapper.ToDto).ToList(), MatchMapper.ToDto(turn.StateAfterTurn)), game.StartedAt);
+        }
+        Assert.NotEqual(GameStatus.InProgress, game.Status);
+
+        var frames = await _client.GetFromJsonAsync<List<MatchEventFrameDto>>($"/api/match/{game.Id}/history", JsonOptions);
+        Assert.NotNull(frames);
+        Assert.Equal(count, frames.Count);
+        Assert.Equal(Enumerable.Range(1, count), frames.Select(f => f.TurnNumber));
+        Assert.Equal(game.Status.ToString(), frames[^1].State.Status);
+        var state = await _client.GetFromJsonAsync<MatchStateDto>($"/api/match/{game.Id}/state", JsonOptions);
+        Assert.Equal(frames[^1].State.Status, state!.Status);
+        var detail = await _client.GetFromJsonAsync<MatchDto>($"/api/match/{game.Id}", JsonOptions);
+        Assert.Equal(game.Id.ToString(), detail!.Id);
+        var matches = await _client.GetFromJsonAsync<List<MatchDto>>("/api/match", JsonOptions);
+        Assert.Contains(matches!, m => m.Id == game.Id.ToString());
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"/api/match/{Guid.NewGuid()}/history")).StatusCode);
     }
 
     [Fact]

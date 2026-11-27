@@ -1,6 +1,6 @@
 import { useViewStore } from '@/app/model/viewStore';
 import { LeaderboardWidget } from '@/widgets/leaderboard';
-import { CurrentMatchesWidget } from '@/widgets/current-matches';
+import { CurrentMatchesWidget, LiveMatchesWidget } from '@/widgets/current-matches';
 import { LobbyWidget } from '@/widgets/lobby';
 
 export function MainPage() {
@@ -10,6 +10,8 @@ export function MainPage() {
         <main className="max-w-7xl mx-auto px-6 py-8 pr-[22rem]">
             {activeView === 'leaderboard' && <LeaderboardWidget />}
             {activeView === 'matches' && <CurrentMatchesWidget />}
+            {activeView === 'live' && <LiveMatchesWidget />}
+            {activeView === 'random' && <LiveMatchesWidget random />}
             {activeView === 'lobby' && <LobbyWidget />}
             {activeView === 'docs' && (
                 <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">

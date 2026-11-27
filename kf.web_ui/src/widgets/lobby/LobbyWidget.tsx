@@ -24,8 +24,9 @@ function LobbyWidgetInner() {
     });
 
     const players = data?.players ?? [];
-    const readyCount = players.filter((p) => p.isReady).length;
-    const unreadyCount = players.filter((p) => !p.isReady).length;
+    const readyCount = players.filter((p) => p.status !== 'in_game' && p.isReady).length;
+    const unreadyCount = players.filter((p) => p.status !== 'in_game' && !p.isReady).length;
+    const inGameCount = players.filter((p) => p.status === 'in_game').length;
 
     return (
         <section className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -54,7 +55,7 @@ function LobbyWidgetInner() {
             </header>
 
             {/* Metrics cards */}
-            <div className="grid grid-cols-3 divide-x divide-slate-100 border-b border-slate-100 bg-slate-50/50">
+            <div className="grid grid-cols-4 divide-x divide-slate-100 border-b border-slate-100 bg-slate-50/50">
                 <div className="p-4 text-center">
                     <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total in Lobby</p>
                     <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">{players.length}</p>
@@ -66,6 +67,10 @@ function LobbyWidgetInner() {
                 <div className="p-4 text-center">
                     <p className="text-xs font-medium text-amber-600 uppercase tracking-wider">Unready</p>
                     <p className="text-xl font-bold text-amber-600 mt-1 tabular-nums">{unreadyCount}</p>
+                </div>
+                <div className="p-4 text-center">
+                    <p className="text-xs font-medium text-blue-600 uppercase tracking-wider">In Game</p>
+                    <p className="text-xl font-bold text-blue-600 mt-1 tabular-nums">{inGameCount}</p>
                 </div>
             </div>
 
@@ -114,7 +119,7 @@ function LobbyPlayerRow({ player }: { player: LobbyPlayer }) {
                     <p className="text-xs text-slate-400">
                         Active: {new Date(player.lastActive).toLocaleTimeString()}
                     </p>
-                    {player.isReady && player.readySince && (
+                    {player.status !== 'in_game' && player.isReady && player.readySince && (
                         <p className="text-xs text-emerald-600">
                             Ready since {new Date(player.readySince).toLocaleTimeString()}
                         </p>
@@ -131,7 +136,7 @@ function LobbyPlayerRow({ player }: { player: LobbyPlayer }) {
                 <span
                     className={cn(
                         'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border',
-                        player.isReady
+                        player.status === 'in_game' ? 'bg-blue-50 text-blue-700 border-blue-200' : player.isReady
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : 'bg-amber-50 text-amber-700 border-amber-200',
                     )}
@@ -139,10 +144,10 @@ function LobbyPlayerRow({ player }: { player: LobbyPlayer }) {
                     <span
                         className={cn(
                             'h-1.5 w-1.5 rounded-full',
-                            player.isReady ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500',
+                            player.status === 'in_game' ? 'bg-blue-500' : player.isReady ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500',
                         )}
                     />
-                    {player.isReady ? 'Ready' : 'Unready'}
+                    {player.status === 'in_game' ? 'In Game' : player.isReady ? 'Ready' : 'Unready'}
                 </span>
             </div>
         </li>

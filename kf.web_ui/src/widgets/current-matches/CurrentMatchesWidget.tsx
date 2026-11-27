@@ -1,27 +1,64 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiClient } from '@/shared/api/client';
-
-export type Match = {
-    id: string;
-    challenger1: string;
-    challenger2: string;
-    status: string;
-    startedAt: string;
-};
+import { matchApi, type MatchSummary } from '@/entities/match';
+import { API_ORIGIN } from '@/shared/api/client';
+import { createSSE } from '@/shared/lib/sse';
+import { MatchView } from '@/widgets/match';
 
 export function CurrentMatchesWidget() {
-    const { data: matches } = useQuery({
+    const [page, setPage] = useState(0);
+    const { data: matches, isLoading, isError } = useQuery({
         queryKey: ['matches'],
-        queryFn: () => apiClient.get('match').json<Match[]>(),
+        queryFn: matchApi.getAll,
         staleTime: 10_000,
     });
+    const completed = (matches ?? []).filter((match) => match.status === 'Finished');
+    const pages = Math.max(1, Math.ceil(completed.length / 10));
+    const currentPage = Math.min(page, pages - 1);
 
     return (
         <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 text-center">
-            <div className="text-4xl mb-3">⚔️</div>
-            <h2 className="text-lg font-semibold text-slate-900">Current Matches</h2>
-            {matches && matches.length > 0 ? (
+            <h2 className="text-lg font-semibold text-slate-900">Match History</h2>
+            {isLoading ? <p>Loading matches…</p> : isError ? <p>Couldn't load matches.</p> : <MatchList matches={completed.slice(currentPage * 10, (currentPage + 1) * 10)} empty="No completed matches yet." />}
+            <div className="mt-4 flex justify-center gap-4">
+                <button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button>
+                <span>Page {currentPage + 1} of {pages}</span>
+                <button disabled={currentPage >= pages - 1} onClick={() => setPage(currentPage + 1)}>Next</button>
+            </div>
+        </section>
+    );
+}
+
+export function LiveMatchesWidget({ random = false }: { random?: boolean }) {
+    const [matches, setMatches] = useState<MatchSummary[] | null>(null);
+    const [selected, setSelected] = useState<string | null>(null);
+    const [error, setError] = useState(false);
+
+    useEffect(() => createSSE<MatchSummary[]>(`${API_ORIGIN}${matchApi.liveStreamUrl()}`, (snapshot) => {
+        setMatches(snapshot);
+        setError(false);
+        setSelected((previous) => snapshot.some((m) => m.id === previous)
+            ? previous : snapshot[Math.floor(Math.random() * snapshot.length)]?.id ?? null);
+    }, () => setError(true)), []);
+
+    return (
+        <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 text-center">
+            <h2 className="text-lg font-semibold text-slate-900">{random ? 'Random Live Match' : 'Live Matches'}</h2>
+            {error && <p>Live connection interrupted. Reconnecting…</p>}
+            {matches === null ? <p>Waiting for live matches…</p> : random && selected
+                ? <MatchView matchId={selected} embedded />
+                : <MatchList matches={random ? [] : matches} empty="No live matches." />}
+            {random && matches && matches.length > 1 && <button className="mt-4" onClick={() => {
+                const alternatives = matches.filter((m) => m.id !== selected);
+                setSelected(alternatives[Math.floor(Math.random() * alternatives.length)].id);
+            }}>Pick another match</button>}
+        </section>
+    );
+}
+
+function MatchList({ matches, empty }: { matches: MatchSummary[]; empty: string }) {
+    return matches.length > 0 ? (
                 <div className="mt-4 grid gap-3">
                     {matches.map((m) => (
                         <Link
@@ -36,9 +73,7 @@ export function CurrentMatchesWidget() {
                 </div>
             ) : (
                 <p className="text-sm text-slate-500 mt-1">
-                    No active matches currently in progress.
+                    {empty}
                 </p>
-            )}
-        </section>
-    );
+            );
 }

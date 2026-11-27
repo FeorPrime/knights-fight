@@ -1,1 +1,1 @@
-export { CurrentMatchesWidget } from './CurrentMatchesWidget';
+export { CurrentMatchesWidget, LiveMatchesWidget } from './CurrentMatchesWidget';
