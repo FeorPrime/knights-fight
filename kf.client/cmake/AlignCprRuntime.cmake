@@ -22,31 +22,16 @@ endif()
 
 # The cpr build tree lives either in this project's own build directory or in
 # the kf.sdk build directory: the SDK owns the fetch, so the tree follows it.
-# The first tree that exists wins.
+# Every candidate is searched for a cpr DLL, so a tree that holds none does not
+# hide a tree that holds one.
 set(CPR_DEPS_CANDIDATES "${BUILD_ROOT}/_deps/cpr-build")
 if(KF_SDK_BUILD_ROOT)
   list(APPEND CPR_DEPS_CANDIDATES "${KF_SDK_BUILD_ROOT}/_deps/cpr-build")
 endif()
 
-set(DEPS_DIR "")
-foreach(CANDIDATE IN LISTS CPR_DEPS_CANDIDATES)
-  if(EXISTS "${CANDIDATE}")
-    set(DEPS_DIR "${CANDIDATE}")
-    break()
-  endif()
-endforeach()
-
-if(NOT DEPS_DIR)
-  # Nothing here was built as a cpr DLL (a static build, or a POSIX one where
-  # the same step is harmless); leave the link exactly as it is.
-  return()
-endif()
-
 if(CONFIG)
-  set(LIB_DIR "${DEPS_DIR}/cpr/${CONFIG}")
   set(BIN_DIR "${BUILD_ROOT}/${CONFIG}")
 else()
-  set(LIB_DIR "${DEPS_DIR}")
   set(BIN_DIR "${BUILD_ROOT}")
 endif()
 
@@ -55,14 +40,36 @@ if(NOT EXISTS "${BIN_DIR}")
   return()
 endif()
 
-if(EXISTS "${LIB_DIR}/cpr.dll")
-  set(CPR_LIBRARY "${LIB_DIR}/cpr.dll")
-else()
+set(CPR_LIBRARY "")
+foreach(DEPS_DIR IN LISTS CPR_DEPS_CANDIDATES)
+  if(NOT EXISTS "${DEPS_DIR}")
+    continue()
+  endif()
+
+  if(CONFIG)
+    set(LIB_DIR "${DEPS_DIR}/cpr/${CONFIG}")
+  else()
+    set(LIB_DIR "${DEPS_DIR}")
+  endif()
+
+  if(EXISTS "${LIB_DIR}/cpr.dll")
+    set(CPR_LIBRARY "${LIB_DIR}/cpr.dll")
+    break()
+  endif()
+
   file(GLOB_RECURSE CPR_CANDIDATES "${DEPS_DIR}/cpr.dll")
+  if(NOT CPR_CANDIDATES)
+    # This tree holds no DLL - a static cpr, most likely. The next tree may
+    # still hold one, so keep looking.
+    continue()
+  endif()
   list(GET CPR_CANDIDATES 0 CPR_LIBRARY)
-endif()
+  break()
+endforeach()
 
 if(NOT CPR_LIBRARY)
+  # No cpr DLL anywhere: a static cpr has nothing to align, and on POSIX the
+  # same step is harmless. Leave the link exactly as it is.
   return()
 endif()
 

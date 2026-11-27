@@ -25,13 +25,35 @@ FetchContent_Declare(
         GIT_PROGRESS   TRUE
 )
 
+# Remember what the caller had, both as a normal variable and in the cache.
+set(KF_SDK_SAVED_BUILD_SHARED_LIBS "${BUILD_SHARED_LIBS}")
+if(DEFINED CACHE{BUILD_SHARED_LIBS})
+    set(KF_SDK_SAVED_BUILD_SHARED_LIBS_IN_CACHE TRUE)
+    set(KF_SDK_SAVED_BUILD_SHARED_LIBS_CACHE "$CACHE{BUILD_SHARED_LIBS}")
+else()
+    set(KF_SDK_SAVED_BUILD_SHARED_LIBS_IN_CACHE FALSE)
+endif()
+
 # cpr declares option(BUILD_SHARED_LIBS ... ON), so without this the fetched cpr
 # would be a shared library and the SDK's artifacts would carry it as a runtime
-# dependency instead of holding it inside. The value is restored right after the
-# fetch, so a parent project keeps deciding the linkage of its own targets.
-set(KF_SDK_SAVED_BUILD_SHARED_LIBS "${BUILD_SHARED_LIBS}")
+# dependency instead of holding it inside. Both the normal variable and the
+# cache entry are forced: a normal variable in the caller's scope would
+# otherwise win over the cache entry and build cpr shared.
+set(BUILD_SHARED_LIBS OFF)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
 FetchContent_MakeAvailable(cpr nlohmann_json)
 
-set(BUILD_SHARED_LIBS "${KF_SDK_SAVED_BUILD_SHARED_LIBS}" CACHE BOOL "" FORCE)
+# Restore the caller's state exactly: the cache entry as it was - or none at
+# all, so a later option() in the caller behaves as it would have - and the
+# normal variable as it was.
+if(KF_SDK_SAVED_BUILD_SHARED_LIBS_IN_CACHE)
+    set(BUILD_SHARED_LIBS "${KF_SDK_SAVED_BUILD_SHARED_LIBS_CACHE}" CACHE BOOL "" FORCE)
+else()
+    unset(BUILD_SHARED_LIBS CACHE)
+endif()
+if(KF_SDK_SAVED_BUILD_SHARED_LIBS STREQUAL "")
+    unset(BUILD_SHARED_LIBS)
+else()
+    set(BUILD_SHARED_LIBS "${KF_SDK_SAVED_BUILD_SHARED_LIBS}")
+endif()
