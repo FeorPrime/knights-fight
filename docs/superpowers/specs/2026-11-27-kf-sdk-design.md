@@ -196,6 +196,7 @@ enum class ErrorCode {
     Conflict,         // 409 — e.g. the challenger is already in a live match
     Unauthorised,     // 401 / 403
     NotFound,         // 404
+    OutOfMemory,      // the SDK could not allocate what it needed
 };
 ```
 
@@ -378,6 +379,13 @@ recoverable through `MatchClient::getState`.
 camelCase the API produces, so a frame parses with nlohmann's `get<>()` and no translation
 layer. The models keep the **strings** the server sent; `Enums.hpp` gives the typed view
 over them:
+
+`get<>()` is the **best-effort** path: the `from_json` functions have no error channel, so a
+payload of the wrong shape leaves the fields at their defaults. The **checked** path is
+`parseMatchState` / `parseMatchEventFrame` (and their `…Text` siblings, which own the
+JSON-syntax error): they validate the shape and answer with `ErrorCode::Protocol` when it does
+not fit. One implementation owns the wire shape — the per-struct parsers in `Models.cpp` — so
+the field list cannot drift between the two paths.
 
 | JSON value | Enum |
 |---|---|
@@ -765,7 +773,8 @@ executable would report success while testing nothing.
 ## 9. Error handling
 
 - The C++ API returns `std::expected<T, kf::Error>` — no exceptions across the API surface.
-  The implementation may throw internally; the boundary catches and converts.
+  The implementation may throw internally; the boundary catches and converts. An allocation
+  failure is `ErrorCode::OutOfMemory`, not a protocol error.
 - The `Error` carries a machine-readable `ErrorCode` and a human-readable message. The
   message never contains a secret, a decrypted payload or a seed.
 - The C ABI maps `ErrorCode` to `kf_sdk_status` and copies the message into the fixed buffer,

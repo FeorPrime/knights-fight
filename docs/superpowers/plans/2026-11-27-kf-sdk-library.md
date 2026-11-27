@@ -212,6 +212,7 @@ namespace kf {
         Conflict,         // 409 - the challenger is already in a live match
         Unauthorised,     // 401 / 403
         NotFound,         // 404
+        OutOfMemory,      // the SDK could not allocate what it needed
     };
 
     /// What went wrong. The message is human-readable and safe to log: it
@@ -889,7 +890,7 @@ git commit -m "feat(kf.sdk): add the protocol vocabulary - directions, weapons, 
 
 **Interfaces:**
 - Consumes: nothing.
-- Produces: `kf::Position`, `kf::FighterState`, `kf::BonusState`, `kf::MatchState`, `kf::MatchEvent`, `kf::MatchEventFrame`, `kf::LobbyJoin`, `kf::LobbyPlayer`, `kf::LobbyStatus`, `kf::AuthSession`; `kf::UdpPacket` with `toJson()` / `fromJson()`.
+- Produces: `kf::Position`, `kf::FighterState`, `kf::BonusState`, `kf::MatchState`, `kf::MatchEvent`, `kf::MatchEventFrame`, `kf::LobbyJoin`, `kf::LobbyPlayer`, `kf::LobbyStatus`, `kf::AuthSession`; `kf::UdpPacket` with `toJson()` / `fromJson()`; the checked parsers `kf::parseMatchState`, `kf::parseMatchEventFrame`, `kf::parseMatchStateText`, `kf::parseMatchEventFrameText`.
 
 - [ ] **Step 1: Move the files**
 
@@ -960,14 +961,88 @@ Insert before the closing `} // namespace kf` of `kf.sdk/include/kf/sdk/Models.h
     };
 ```
 
-- [ ] **Step 4: Fix the includes in the moved test**
+- [ ] **Step 4: Make the parsing incapable of throwing**
+
+The SDK promises that no exception crosses a public boundary, and the design spec also wants
+nlohmann's `get<>()` to work on the models. Both hold only if the `from_json` functions cannot
+throw - and they cannot, if one implementation owns the wire shape instead of two copies of it.
+
+**One implementation, in `kf.sdk/src/Models.cpp`.** The per-struct parsers validate the payload
+and fill the struct, and they answer with `ErrorCode::Protocol` when the shape does not fit:
+
+```cpp
+namespace detail {
+    [[nodiscard]] auto parsePosition(const nlohmann::json& json) -> Result<Position>;
+    [[nodiscard]] auto parseFighterState(const nlohmann::json& json) -> Result<FighterState>;
+    [[nodiscard]] auto parseBonusState(const nlohmann::json& json) -> Result<BonusState>;
+    [[nodiscard]] auto parseMatchEvent(const nlohmann::json& json) -> Result<MatchEvent>;
+}
+```
+
+They must not use `.at()` or `get_to` on a possibly-missing key: use `find()` plus a type check
+and report the problem themselves. A missing or mistyped field is a protocol error whose message
+names the field - never a payload body, a secret or a token.
+
+**The public entry points** are the checked way in:
+
+```cpp
+[[nodiscard]] auto parseMatchState(const nlohmann::json& json) -> Result<MatchState>;
+[[nodiscard]] auto parseMatchEventFrame(const nlohmann::json& json) -> Result<MatchEventFrame>;
+[[nodiscard]] auto parseMatchStateText(std::string_view text) -> Result<MatchState>;
+[[nodiscard]] auto parseMatchEventFrameText(std::string_view text) -> Result<MatchEventFrame>;
+```
+
+The `Text` variants carry their own name rather than overloading on the argument type: both
+`std::string_view` and `nlohmann::json` are reachable from a string literal, so an overload
+would be ambiguous. They own the JSON-syntax error, whose message contains the word "JSON".
+
+**The `from_json` functions become thin adapters** that delegate to the parsers and cannot
+throw. `from_json` has no error channel, so it is best-effort: on a mismatch the target keeps
+its defaults, and the caller that needs to know uses the parsers above.
+
+```cpp
+inline void from_json(const nlohmann::json& j, MatchState& s) {
+    if (const auto parsed = parseMatchState(j)) s = *parsed;
+}
+```
+
+The header's leading comment must point at `parseMatchState` / `parseMatchEventFrame`, not at
+`get<>()`, so that a reader is not sent to the best-effort path by accident.
+
+**The exception safety of the public entry points.** No exception may escape:
+
+```cpp
+catch (const std::bad_alloc&)  -> ErrorCode::OutOfMemory
+catch (...)                    -> ErrorCode::Protocol
+```
+
+An allocation failure is not a protocol error, so `ErrorCode::OutOfMemory` is added to the
+vocabulary (at the end of the enum, so the existing values do not move).
+
+The required fields and their JSON types are fixed by the API's own DTOs
+(`kf.api/Models/Responses/MatchStateResponses.cs`, serialized camelCase) and by the fixture in
+`kf.sdk/tests/test_models.cpp`. The test that asserts "a frame without its fields throws" is
+wrong under this design and becomes "a frame without its fields does not throw"; the checked
+path gets its own tests instead.
+
+- [ ] **Step 5: Fix the includes in the moved test**
 
 In `kf.sdk/tests/test_models.cpp`, replace `#include "models/MatchState.h"` with `#include "kf/sdk/Models.hpp"`.
 
-- [ ] **Step 5: Register the sources and the test in CMake**
+- [ ] **Step 6: Register the sources and the test in CMake**
 
-In `kf.sdk/CMakeLists.txt`, the models are header-only (the `from_json` functions live in
-the header), so there is no source to add. Add the test instead:
+The models are no longer header-only: the parsing that validates the payload lives in
+`kf.sdk/src/Models.cpp`, so add it to the library's sources:
+
+```cmake
+add_library(kf_sdk STATIC
+        src/Config.cpp
+        src/Enums.cpp
+        src/Models.cpp
+)
+```
+
+Add the test instead:
 
 ```cmake
     add_executable(test_models tests/test_models.cpp)
@@ -1009,7 +1084,7 @@ replace `models::MatchState` with `kf::MatchState` and `models::MatchEventFrame`
 The client's `kf_client` target keeps compiling `src/services/MatchService.cpp` — the
 models are header-only, so there is no `src/models` to move.
 
-- [ ] **Step 6: Build and run the test**
+- [ ] **Step 7: Build and run the test**
 
 Run:
 
@@ -1021,7 +1096,7 @@ cmake --build kf.sdk/build --parallel
 
 Expected: PASS — the moved checks still pass, unchanged.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add kf.sdk kf.client
@@ -3772,6 +3847,7 @@ typedef enum {
     KF_SDK_ERR_CONFLICT,
     KF_SDK_ERR_UNAUTHORISED,
     KF_SDK_ERR_NOT_FOUND,
+    KF_SDK_ERR_OUT_OF_MEMORY,
 } kf_sdk_status;
 
 typedef struct {
@@ -4131,6 +4207,7 @@ namespace {
             case kf::ErrorCode::Conflict:     return KF_SDK_ERR_CONFLICT;
             case kf::ErrorCode::Unauthorised: return KF_SDK_ERR_UNAUTHORISED;
             case kf::ErrorCode::NotFound:     return KF_SDK_ERR_NOT_FOUND;
+            case kf::ErrorCode::OutOfMemory:  return KF_SDK_ERR_OUT_OF_MEMORY;
         }
         return KF_SDK_ERR_TRANSPORT;
     }
