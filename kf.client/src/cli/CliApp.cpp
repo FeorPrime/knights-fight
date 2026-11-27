@@ -664,8 +664,8 @@ namespace cli {
         struct Prompt {
             std::mutex mutex;
             std::condition_variable changed;
-            models::MatchState state;
-            std::vector<models::MatchEvent> events;
+            kf::MatchState state;
+            std::vector<kf::MatchEvent> events;
             std::queue<std::string> commands;
             std::size_t printedEvents = 0;
             bool updated = false;

@@ -1,15 +1,15 @@
-// The client's mirror of the match state the API streams. The names follow the
-// camelCase the API produces, so a frame can be parsed with nlohmann's
-// get<>() without a translation layer.
+// The mirror of the match state the API streams. The names follow the camelCase the
+// API produces, so a frame can be parsed with nlohmann's get<>() without a
+// translation layer.
 
-#ifndef KF_CLIENT_MATCHSTATE_H
-#define KF_CLIENT_MATCHSTATE_H
+#ifndef KF_SDK_MODELS_HPP
+#define KF_SDK_MODELS_HPP
 
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
-namespace models {
+namespace kf {
 
     /// A square of the battlefield.
     struct Position {
@@ -144,6 +144,43 @@ namespace models {
         j.at("state").get_to(f.state);
     }
 
-} // namespace models
+    /// What the lobby's long poll answers. The server sends the message of its
+    /// own, so a caller can show it as it is.
+    struct LobbyJoin {
+        bool success{};
+        std::string message;
+        std::string matchId;    // empty when no match started
+        std::string opponent;   // empty when no match started
+    };
 
-#endif //KF_CLIENT_MATCHSTATE_H
+    /// One challenger the lobby reports.
+    struct LobbyPlayer {
+        std::string name;
+        bool isReady{};
+        std::string status;
+        std::string lastActive;   // an ISO-8601 timestamp
+        std::string readySince;   // an ISO-8601 timestamp, empty when never
+        std::string avatarUrl;
+        std::string matchId;      // empty when the player is not fighting
+        std::string opponent;     // empty when the player is not fighting
+    };
+
+    /// What `GET /api/lobby/status` reports.
+    struct LobbyStatus {
+        int waitingCount{};
+        std::vector<std::string> queue;
+        std::vector<LobbyPlayer> players;
+    };
+
+    /// What a fight needs: the bearer token for the protected endpoints, the
+    /// OTP seed the game commands are signed with, and the name of the
+    /// challenger the session belongs to.
+    struct AuthSession {
+        std::string name;
+        std::string jwt;
+        std::string otpSeed;
+    };
+
+} // namespace kf
+
+#endif // KF_SDK_MODELS_HPP

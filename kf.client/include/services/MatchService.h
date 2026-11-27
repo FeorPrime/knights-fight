@@ -7,7 +7,7 @@
 
 #include "cfg/AppConfig.h"
 #include "http/IHttpClient.h"
-#include "models/MatchState.h"
+#include "kf/sdk/Models.hpp"
 
 #include <expected>
 #include <memory>
@@ -22,11 +22,11 @@ namespace services {
 
         /// The current state of a match.
         [[nodiscard]] auto getState(const std::string& matchId)
-            -> std::expected<models::MatchState, std::string>;
+            -> std::expected<kf::MatchState, std::string>;
 
         /// Parses one frame of the match event stream.
         [[nodiscard]] static auto parseFrame(const std::string& json)
-            -> std::expected<models::MatchEventFrame, std::string>;
+            -> std::expected<kf::MatchEventFrame, std::string>;
 
         /// The URL of the event stream of a match.
         [[nodiscard]] auto streamUrl(const std::string& matchId) const -> std::string;

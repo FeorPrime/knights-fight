@@ -13,7 +13,18 @@ find_package(OpenSSL REQUIRED)
 get_filename_component(KF_SDK_DEFAULT_BUILD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../kf.sdk/build" ABSOLUTE)
 set(KF_SDK_BUILD_ROOT "${KF_SDK_DEFAULT_BUILD_DIR}" CACHE PATH "The build directory of the kf.sdk project")
 
-include(cmake/FetchDeps.cmake)
+# The protocol lives in the SDK: the client keeps the CLI, the configuration,
+# the board and the avatar upload. The SDK fetches cpr and nlohmann-json, so
+# the client does not fetch them a second time.
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../kf.sdk ${CMAKE_CURRENT_BINARY_DIR}/kf_sdk_build)
+
+# What the client takes from the SDK today are its public headers - the match
+# models are header-only. Linking the SDK's library would put cpr on the link
+# line a second time, because the client still links cpr::cpr itself until the
+# migration rewrites src/http/CprHttpClient.cpp, and the linker warns about
+# the duplicate.
+get_filename_component(KF_SDK_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../kf.sdk/include" ABSOLUTE)
+
 
 add_executable(kf_client main.cpp
         src/cli/CliApp.cpp
@@ -42,6 +53,7 @@ add_executable(kf_client main.cpp
 target_include_directories(kf_client PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/"
+        "${KF_SDK_INCLUDE_DIR}"
 )
 
 target_link_libraries(kf_client PRIVATE
@@ -80,6 +92,7 @@ add_executable(test_udp
 target_include_directories(test_udp PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/"
+        "${KF_SDK_INCLUDE_DIR}"
 )
 
 target_link_libraries(test_udp PRIVATE
@@ -110,22 +123,10 @@ add_executable(test_board
 target_include_directories(test_board PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/"
+        "${KF_SDK_INCLUDE_DIR}"
 )
 
 target_link_libraries(test_board PRIVATE
-        nlohmann_json::nlohmann_json
-)
-
-add_executable(test_models
-        tests/test_models.cpp
-)
-
-target_include_directories(test_models PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/"
-)
-
-target_link_libraries(test_models PRIVATE
         nlohmann_json::nlohmann_json
 )
 
@@ -157,6 +158,7 @@ add_executable(test_match
 target_include_directories(test_match PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/"
+        "${KF_SDK_INCLUDE_DIR}"
 )
 
 target_link_libraries(test_match PRIVATE
@@ -170,7 +172,6 @@ if(MSVC)
     target_compile_options(test_udp PRIVATE /W4 /utf-8)
     target_compile_options(test_config PRIVATE /W4 /utf-8)
     target_compile_options(test_board PRIVATE /W4 /utf-8)
-    target_compile_options(test_models PRIVATE /W4 /utf-8)
     target_compile_options(test_sse PRIVATE /W4 /utf-8)
     target_compile_options(test_match PRIVATE /W4 /utf-8)
 
@@ -192,7 +193,6 @@ else()
     target_compile_options(test_udp PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_config PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_board PRIVATE -Wall -Wextra -Wpedantic)
-    target_compile_options(test_models PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_sse PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_match PRIVATE -Wall -Wextra -Wpedantic)
 endif()

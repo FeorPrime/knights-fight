@@ -1,7 +1,7 @@
-// The client's mirror of the API's match JSON: the field names, the nulls the
+// The SDK's mirror of the API's match JSON: the field names, the nulls the
 // API sends, and the error a frame with missing fields has to raise.
 
-#include "models/MatchState.h"
+#include "kf/sdk/Models.hpp"
 
 #include <iostream>
 #include <string>
@@ -94,7 +94,7 @@ namespace {
 
 int main() {
     const auto json = nlohmann::json::parse(FRAME);
-    const auto frame = json.get<models::MatchEventFrame>();
+    const auto frame = json.get<kf::MatchEventFrame>();
 
     check(frame.matchId == "11111111-2222-3333-4444-555555555555", "the frame carries the match id");
     check(frame.kind == "turn", "the frame carries the kind");
@@ -123,7 +123,7 @@ int main() {
     // A field that is not there at all is an error the caller has to handle.
     bool threw = false;
     try {
-        const auto broken = nlohmann::json::parse(R"({"matchId": "x"})").get<models::MatchEventFrame>();
+        const auto broken = nlohmann::json::parse(R"({"matchId": "x"})").get<kf::MatchEventFrame>();
         (void)broken;
     } catch (const std::exception&) {
         threw = true;

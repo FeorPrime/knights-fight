@@ -9,7 +9,7 @@ namespace services {
         : http_(std::move(http)), cfg_(std::move(cfg)) {}
 
     auto MatchService::getState(const std::string& matchId)
-        -> std::expected<models::MatchState, std::string> {
+        -> std::expected<kf::MatchState, std::string> {
         auto response = http_->get(withId(cfg_.matchStateUrl, matchId));
         if (!response) return std::unexpected(response.error());
 
@@ -20,7 +20,7 @@ namespace services {
 
         try {
             auto parsed = nlohmann::json::parse(response->body);
-            models::MatchState state;
+            kf::MatchState state;
             parsed.get_to(state);
             return state;
         } catch (const std::exception& e) {
@@ -29,10 +29,10 @@ namespace services {
     }
 
     auto MatchService::parseFrame(const std::string& json)
-        -> std::expected<models::MatchEventFrame, std::string> {
+        -> std::expected<kf::MatchEventFrame, std::string> {
         try {
             auto parsed = nlohmann::json::parse(json);
-            models::MatchEventFrame frame;
+            kf::MatchEventFrame frame;
             parsed.get_to(frame);
             return frame;
         } catch (const std::exception& e) {

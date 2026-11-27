@@ -5,7 +5,7 @@
 // would compile the whole file away.
 
 #include "crypto/OtpService.h"
-#include "models/UdpPacket.h"
+#include "kf/sdk/UdpPacket.hpp"
 #include "services/UdpCommandService.h"
 
 #include <chrono>
@@ -28,7 +28,7 @@ namespace {
 } // namespace
 
 void test_packet_json_serialization() {
-    models::UdpPacket packet{
+    kf::UdpPacket packet{
         .protocolVersion = 1,
         .sequenceNumber = 42,
         .timestamp = 1731000000000,
@@ -40,7 +40,7 @@ void test_packet_json_serialization() {
     std::string jsonStr = packet.toJson();
     check(!jsonStr.empty(), "the packet serializes to JSON");
 
-    auto parsed = models::UdpPacket::fromJson(jsonStr);
+    auto parsed = kf::UdpPacket::fromJson(jsonStr);
     check(parsed.has_value(), "the JSON is parsed back into a packet");
     if (!parsed) {
         return;

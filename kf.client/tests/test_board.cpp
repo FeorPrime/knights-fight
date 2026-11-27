@@ -2,7 +2,7 @@
 // and a fighter standing on a bonus keeps its cell.
 
 #include "game/BoardRenderer.h"
-#include "models/MatchState.h"
+#include "kf/sdk/Models.hpp"
 
 #include <iostream>
 #include <sstream>
@@ -45,8 +45,8 @@ namespace {
         return '\0';
     }
 
-    models::FighterState fighter(const std::string& name, int x, int y, const std::string& direction) {
-        models::FighterState f;
+    kf::FighterState fighter(const std::string& name, int x, int y, const std::string& direction) {
+        kf::FighterState f;
         f.id = name;
         f.name = name;
         f.position.x = x;
@@ -60,8 +60,8 @@ namespace {
         return f;
     }
 
-    models::MatchState state() {
-        models::MatchState s;
+    kf::MatchState state() {
+        kf::MatchState s;
         s.matchId = "match-1";
         s.status = "InProgress";
         s.winner = "None";
@@ -111,7 +111,7 @@ int main() {
 
     // A bonus is drawn on its square, and a collected one is drawn dimmed.
     auto withBonus = state();
-    withBonus.bonuses.push_back(models::BonusState{"bonus-1", "Heart", {5, 5}, 1, false, false});
+    withBonus.bonuses.push_back(kf::BonusState{"bonus-1", "Heart", {5, 5}, 1, false, false});
     const auto bonusBoard = game::renderBoard(withBonus);
     check(cellAt(bonusBoard, 5, 5) == 'h', "a live bonus is drawn on its square");
 

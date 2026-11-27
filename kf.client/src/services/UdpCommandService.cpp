@@ -29,7 +29,7 @@ namespace services {
         const std::string& commandText,
         uint32_t sequenceNumber,
         std::optional<int64_t> timestampMs
-    ) -> std::expected<models::UdpPacket, std::string> {
+    ) -> std::expected<kf::UdpPacket, std::string> {
         if (challengerName.empty()) {
             return std::unexpected("Challenger name cannot be empty");
         }
@@ -57,7 +57,7 @@ namespace services {
             ).count()
         );
 
-        models::UdpPacket packet{
+        kf::UdpPacket packet{
             .protocolVersion = 1,
             .sequenceNumber = sequenceNumber,
             .timestamp = ts,
@@ -70,7 +70,7 @@ namespace services {
     }
 
     auto UdpCommandService::sendPacket(
-        const models::UdpPacket& packet,
+        const kf::UdpPacket& packet,
         std::optional<std::string> host,
         std::optional<int> port
     ) -> std::expected<size_t, std::string> {
@@ -92,7 +92,7 @@ namespace services {
         uint32_t sequenceNumber,
         std::optional<std::string> host,
         std::optional<int> port
-    ) -> std::expected<models::UdpPacket, std::string> {
+    ) -> std::expected<kf::UdpPacket, std::string> {
         auto packet = createPacket(challengerName, otpSeedOrCode, commandText, sequenceNumber);
         if (!packet) {
             return std::unexpected(packet.error());

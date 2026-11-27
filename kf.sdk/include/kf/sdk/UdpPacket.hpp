@@ -1,12 +1,12 @@
-#ifndef KF_CLIENT_UDPPACKET_H
-#define KF_CLIENT_UDPPACKET_H
+#ifndef KF_SDK_UDPPACKET_HPP
+#define KF_SDK_UDPPACKET_HPP
 
 #include <cstdint>
 #include <expected>
 #include <nlohmann/json.hpp>
 #include <string>
 
-namespace models {
+namespace kf {
 
     struct UdpPacket {
         uint8_t protocolVersion = 1; // "v"
@@ -58,6 +58,6 @@ namespace models {
         }
     };
 
-} // namespace models
+} // namespace kf
 
-#endif // KF_CLIENT_UDPPACKET_H
+#endif // KF_SDK_UDPPACKET_HPP

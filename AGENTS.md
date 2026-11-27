@@ -251,7 +251,7 @@ The encrypted POST flows (`POST /api/challenger`, `POST /api/auth/login`) need a
 - API unit tests: `dotnet test kf.api.Tests` (xUnit; OTP RFC, Base32, auth service, OTP seed provider, command processor).
 - API contract tests: `kf.api.Tests/EndpointContractTests.cs` asserts the live route table, the leaderboard ordering, the SSE stream and the paged challenger shape via `WebApplicationFactory`. It runs against an in-memory database and binds UDP to an ephemeral port, so it needs no Postgres.
 - Web UI: `cd kf.web_ui && bun run test` (Vitest, jsdom). Tests sit next to the code as `*.test.ts`.
-- The client's tests are **separate CMake targets** — `test_config`, `test_otp`, `test_udp`, `test_board`, `test_models`, `test_sse` and `test_match`, each a standalone executable with its own `main()`. None is registered with CTest, so `ctest` finds nothing. Run them directly: `./build/test_otp`.
+- The client's tests are **separate CMake targets** — `test_config`, `test_otp`, `test_udp`, `test_board`, `test_sse` and `test_match`, each a standalone executable with its own `main()`. None is registered with CTest, so `ctest` finds nothing. Run them directly: `./build/test_otp`. The match models live in the SDK now, so `test_models` belongs to `kf.sdk`, whose tests (`test_sdk`, `test_enums`, `test_models`) follow the same pattern.
 - **The client tests use a counting `check` helper, not `assert`.** A release build defines `NDEBUG`, and `assert` compiles the whole file away — the executable then reports success while testing nothing.
 - All tests must pass before opening a PR.
 

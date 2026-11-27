@@ -3,7 +3,7 @@
 #ifndef KF_CLIENT_BOARDRENDERER_H
 #define KF_CLIENT_BOARDRENDERER_H
 
-#include "models/MatchState.h"
+#include "kf/sdk/Models.hpp"
 
 #include <string>
 
@@ -14,7 +14,7 @@ namespace game {
 
     /// Renders the battlefield as text. A pure function: the same state renders the
     /// same board.
-    std::string renderBoard(const models::MatchState& state);
+    std::string renderBoard(const kf::MatchState& state);
 
     /// The arrow that stands for a direction: North, South, East or West.
     const char* directionArrow(const std::string& direction);

@@ -2,7 +2,7 @@
 #define KF_CLIENT_UDPCOMMANDSERVICE_H
 
 #include "cfg/AppConfig.h"
-#include "models/UdpPacket.h"
+#include "kf/sdk/UdpPacket.hpp"
 #include "udp/IUdpClient.h"
 
 #include <chrono>
@@ -26,11 +26,11 @@ namespace services {
             const std::string& commandText,
             uint32_t sequenceNumber = 1,
             std::optional<int64_t> timestampMs = std::nullopt
-        ) -> std::expected<models::UdpPacket, std::string>;
+        ) -> std::expected<kf::UdpPacket, std::string>;
 
         // Send a prepared packet to configured or custom host/port
         auto sendPacket(
-            const models::UdpPacket& packet,
+            const kf::UdpPacket& packet,
             std::optional<std::string> host = std::nullopt,
             std::optional<int> port = std::nullopt
         ) -> std::expected<size_t, std::string>;
@@ -43,7 +43,7 @@ namespace services {
             uint32_t sequenceNumber = 1,
             std::optional<std::string> host = std::nullopt,
             std::optional<int> port = std::nullopt
-        ) -> std::expected<models::UdpPacket, std::string>;
+        ) -> std::expected<kf::UdpPacket, std::string>;
 
         // Helper to validate whether a command conforms to game server protocol
         [[nodiscard]] static bool isStandardGameCommand(std::string_view commandText);

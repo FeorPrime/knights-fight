@@ -7,14 +7,14 @@ namespace game {
     namespace {
 
         /// Whether the square belongs to the current battlefield.
-        bool inside(const models::MatchState& state, int x, int y) {
+        bool inside(const kf::MatchState& state, int x, int y) {
             return x >= state.boundsMin.x && x <= state.boundsMax.x
                 && y >= state.boundsMin.y && y <= state.boundsMax.y;
         }
 
         /// The letter a bonus is drawn with. A collected or destroyed bonus is
         /// dimmed to a dot - it is still on the field, but it no longer matters.
-        char bonusGlyph(const models::BonusState& bonus) {
+        char bonusGlyph(const kf::BonusState& bonus) {
             if (bonus.isCollected || bonus.isDestroyed) return '.';
             const auto& type = bonus.type;
             if (type == "Heart") return 'h';
@@ -44,7 +44,7 @@ namespace game {
         return "?";
     }
 
-    std::string renderBoard(const models::MatchState& state) {
+    std::string renderBoard(const kf::MatchState& state) {
         std::string out;
 
         out += std::format("  X  {:<16} HP {}/{}  {:<6} {} {}\n",
