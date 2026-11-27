@@ -52,6 +52,7 @@ void test_offhand_names() {
 
     check(kf::parseOffhandItem("GrapplingHook") == kf::OffhandItem::GrapplingHook, "GrapplingHook parses");
     check(kf::parseOffhandItem("grapplinghook") == kf::OffhandItem::GrapplingHook, "the parser ignores the case");
+    check(!kf::parseOffhandItem("Axe").has_value(), "an unknown offhand item has no value");
 }
 
 void test_bonus_names() {
@@ -78,6 +79,28 @@ void test_command_text() {
     check(kf::parseCommand("TURN LEFT") == kf::Command::TurnLeft, "the parser ignores the case");
     check(kf::parseCommand("turn  left") == kf::Command::TurnLeft, "the parser folds the spaces");
     check(!kf::parseCommand("jump").has_value(), "an unknown command has no value");
+
+    check(kf::parseCommand("hit_main") == kf::Command::HitMain, "hit_main parses");
+    check(kf::parseCommand("hit_off") == kf::Command::HitOff, "hit_off parses");
+    check(!kf::parseCommand("hit main").has_value(), "the underscore is part of the word");
+    check(!kf::parseCommand("hitmain").has_value(), "hitmain is not the command");
+
+    // Every command survives the round trip: what toString writes, the parser reads.
+    for (const auto command : {kf::Command::Move, kf::Command::TurnLeft, kf::Command::TurnRight,
+                               kf::Command::HitMain, kf::Command::HitOff}) {
+        check(kf::parseCommand(kf::toString(command)) == command,
+              "the command survives the round trip");
+    }
+}
+
+void test_out_of_range_values_have_no_name() {
+    // A value outside the enum has no name: toString returns an empty view
+    // rather than a plausible default that would hide the mistake.
+    check(kf::toString(static_cast<kf::Direction>(42)).empty(), "an unknown direction has no name");
+    check(kf::toString(static_cast<kf::MainWeapon>(42)).empty(), "an unknown weapon has no name");
+    check(kf::toString(static_cast<kf::OffhandItem>(42)).empty(), "an unknown offhand item has no name");
+    check(kf::toString(static_cast<kf::BonusType>(42)).empty(), "an unknown bonus has no name");
+    check(kf::toString(static_cast<kf::Command>(42)).empty(), "an unknown command has no name");
 }
 
 int main() {
@@ -86,6 +109,7 @@ int main() {
     test_offhand_names();
     test_bonus_names();
     test_command_text();
+    test_out_of_range_values_have_no_name();
 
     if (failures > 0) {
         std::cerr << failures << " check(s) failed.\n";

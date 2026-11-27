@@ -1,13 +1,12 @@
 #include "kf/sdk/Enums.hpp"
 
-#include <algorithm>
 #include <cctype>
-#include <string>
+#include <cstddef>
 
 namespace kf {
 
     namespace {
-        auto equalsIgnoreCase(std::string_view a, std::string_view b) -> bool
+        auto equalsIgnoreCase(std::string_view a, std::string_view b) noexcept -> bool
         {
             if (a.size() != b.size()) {
                 return false;
@@ -22,20 +21,47 @@ namespace kf {
             return true;
         }
 
-        /// The commands are matched loosely: the case does not matter and the
-        /// spaces around the words do not either, the way the client has always
-        /// accepted them.
-        auto normalizeCommand(std::string_view text) -> std::string
+        /// Compares the text with one command word. The case does not matter and
+        /// a run of spaces in the text matches the single space of the word, so
+        /// "turn  left" is "turn left". The underscore of "hit_main" is part of
+        /// the word: "hit main" is not the command, and neither is "hitmain".
+        ///
+        /// The comparison allocates nothing, so the parser cannot throw.
+        auto equalsCommand(std::string_view text, std::string_view word) noexcept -> bool
         {
-            std::string normalized;
-            normalized.reserve(text.size());
-            for (const auto c : text) {
-                if (std::isspace(static_cast<unsigned char>(c))) {
+            std::size_t index = 0;
+            const auto isSpace = [](char c) {
+                return std::isspace(static_cast<unsigned char>(c)) != 0;
+            };
+
+            for (const auto expected : word) {
+                if (expected == ' ') {
+                    if (index >= text.size() || !isSpace(text[index])) {
+                        return false;
+                    }
+                    while (index < text.size() && isSpace(text[index])) {
+                        ++index;
+                    }
                     continue;
                 }
-                normalized.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+
+                while (index < text.size() && isSpace(text[index])) {
+                    ++index;
+                }
+                if (index >= text.size()) {
+                    return false;
+                }
+                if (std::tolower(static_cast<unsigned char>(text[index])) !=
+                    std::tolower(static_cast<unsigned char>(expected))) {
+                    return false;
+                }
+                ++index;
             }
-            return normalized;
+
+            while (index < text.size() && isSpace(text[index])) {
+                ++index;
+            }
+            return index == text.size();
         }
     } // namespace
 
@@ -46,7 +72,7 @@ namespace kf {
             case Direction::South: return "South";
             case Direction::West:  return "West";
         }
-        return "North";
+        return {};
     }
 
     auto toString(MainWeapon value) -> std::string_view {
@@ -55,7 +81,7 @@ namespace kf {
             case MainWeapon::Spear: return "Spear";
             case MainWeapon::Bow:   return "Bow";
         }
-        return "Sword";
+        return {};
     }
 
     auto toString(OffhandItem value) -> std::string_view {
@@ -64,7 +90,7 @@ namespace kf {
             case OffhandItem::Hammer:        return "Hammer";
             case OffhandItem::GrapplingHook: return "GrapplingHook";
         }
-        return "Shield";
+        return {};
     }
 
     auto toString(BonusType value) -> std::string_view {
@@ -77,7 +103,7 @@ namespace kf {
             case BonusType::Bolt:    return "Bolt";
             case BonusType::Storm:   return "Storm";
         }
-        return "Heart";
+        return {};
     }
 
     auto toString(Command value) -> std::string_view {
@@ -88,10 +114,10 @@ namespace kf {
             case Command::HitMain:   return "hit_main";
             case Command::HitOff:    return "hit_off";
         }
-        return "move";
+        return {};
     }
 
-    auto parseDirection(std::string_view text) -> std::optional<Direction> {
+    auto parseDirection(std::string_view text) noexcept -> std::optional<Direction> {
         if (equalsIgnoreCase(text, "North")) return Direction::North;
         if (equalsIgnoreCase(text, "East"))  return Direction::East;
         if (equalsIgnoreCase(text, "South")) return Direction::South;
@@ -99,21 +125,21 @@ namespace kf {
         return std::nullopt;
     }
 
-    auto parseMainWeapon(std::string_view text) -> std::optional<MainWeapon> {
+    auto parseMainWeapon(std::string_view text) noexcept -> std::optional<MainWeapon> {
         if (equalsIgnoreCase(text, "Sword")) return MainWeapon::Sword;
         if (equalsIgnoreCase(text, "Spear")) return MainWeapon::Spear;
         if (equalsIgnoreCase(text, "Bow"))   return MainWeapon::Bow;
         return std::nullopt;
     }
 
-    auto parseOffhandItem(std::string_view text) -> std::optional<OffhandItem> {
+    auto parseOffhandItem(std::string_view text) noexcept -> std::optional<OffhandItem> {
         if (equalsIgnoreCase(text, "Shield"))        return OffhandItem::Shield;
         if (equalsIgnoreCase(text, "Hammer"))        return OffhandItem::Hammer;
         if (equalsIgnoreCase(text, "GrapplingHook")) return OffhandItem::GrapplingHook;
         return std::nullopt;
     }
 
-    auto parseBonusType(std::string_view text) -> std::optional<BonusType> {
+    auto parseBonusType(std::string_view text) noexcept -> std::optional<BonusType> {
         if (equalsIgnoreCase(text, "Heart"))   return BonusType::Heart;
         if (equalsIgnoreCase(text, "Horse"))   return BonusType::Horse;
         if (equalsIgnoreCase(text, "Reverse")) return BonusType::Reverse;
@@ -124,13 +150,12 @@ namespace kf {
         return std::nullopt;
     }
 
-    auto parseCommand(std::string_view text) -> std::optional<Command> {
-        const auto normalized = normalizeCommand(text);
-        if (normalized == "move")      return Command::Move;
-        if (normalized == "turnleft")  return Command::TurnLeft;
-        if (normalized == "turnright") return Command::TurnRight;
-        if (normalized == "hitmain")   return Command::HitMain;
-        if (normalized == "hitoff")    return Command::HitOff;
+    auto parseCommand(std::string_view text) noexcept -> std::optional<Command> {
+        if (equalsCommand(text, "move"))       return Command::Move;
+        if (equalsCommand(text, "turn left"))  return Command::TurnLeft;
+        if (equalsCommand(text, "turn right")) return Command::TurnRight;
+        if (equalsCommand(text, "hit_main"))   return Command::HitMain;
+        if (equalsCommand(text, "hit_off"))    return Command::HitOff;
         return std::nullopt;
     }
 

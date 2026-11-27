@@ -38,11 +38,11 @@ namespace kf {
 
     /// The parsers ignore the case and never throw. An unknown value is an
     /// empty optional, so a value the SDK does not know cannot break a bot.
-    [[nodiscard]] auto parseDirection(std::string_view text) -> std::optional<Direction>;
-    [[nodiscard]] auto parseMainWeapon(std::string_view text) -> std::optional<MainWeapon>;
-    [[nodiscard]] auto parseOffhandItem(std::string_view text) -> std::optional<OffhandItem>;
-    [[nodiscard]] auto parseBonusType(std::string_view text) -> std::optional<BonusType>;
-    [[nodiscard]] auto parseCommand(std::string_view text) -> std::optional<Command>;
+    [[nodiscard]] auto parseDirection(std::string_view text) noexcept -> std::optional<Direction>;
+    [[nodiscard]] auto parseMainWeapon(std::string_view text) noexcept -> std::optional<MainWeapon>;
+    [[nodiscard]] auto parseOffhandItem(std::string_view text) noexcept -> std::optional<OffhandItem>;
+    [[nodiscard]] auto parseBonusType(std::string_view text) noexcept -> std::optional<BonusType>;
+    [[nodiscard]] auto parseCommand(std::string_view text) noexcept -> std::optional<Command>;
 
 } // namespace kf
 
