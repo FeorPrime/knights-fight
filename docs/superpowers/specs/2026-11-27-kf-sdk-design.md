@@ -158,15 +158,23 @@ struct Config {
     std::string udpHost = "127.0.0.1";
     int         udpPort = 5050;
 
-    // Endpoint paths, relative to baseUrl. The two {id} templates hold a
-    // literal "{id}" that the client substitutes with the match id.
-    std::string publicKeyPath    = "/auth/public-key";
-    std::string loginPath       = "/auth/login";
-    std::string challengerPath  = "/challenger";
-    std::string lobbyPath       = "/lobby";
-    std::string lobbyStatusPath = "/lobby/status";
-    std::string matchStatePath  = "/match/{id}/state";
-    std::string matchStreamPath = "/match/{id}/stream";
+    // The resolved endpoints. The URLs are absolute, not paths below the base:
+    // a caller that overrides one of them - the desktop client does - must be
+    // able to point it anywhere. The default constructor derives them from
+    // baseUrl.
+    std::string publicKeyUrl;
+    std::string loginUrl;
+    std::string challengerUrl;
+    std::string lobbyUrl;
+    std::string lobbyStatusUrl;
+    std::string matchStateUrl;   // holds the literal "{id}"
+    std::string matchStreamUrl;  // holds the literal "{id}"
+
+    Config();                                  // the development defaults
+    explicit Config(std::string baseUrl);      // derived from another base
+
+    [[nodiscard]] auto matchStateUrlFor(const std::string& matchId) const -> std::string;
+    [[nodiscard]] auto matchStreamUrlFor(const std::string& matchId) const -> std::string;
 };
 
 // ---- results -------------------------------------------------------------
@@ -368,7 +376,8 @@ recoverable through `MatchClient::getState`.
 `MatchState`, `FighterState`, `BonusState`, `Position`, `MatchEvent`, `MatchEventFrame` and
 `UdpPacket` move over from `kf.client` unchanged in shape — the field names still follow the
 camelCase the API produces, so a frame parses with nlohmann's `get<>()` and no translation
-layer. The enums of `Enums.hpp` replace the raw strings the JSON carries:
+layer. The models keep the **strings** the server sent; `Enums.hpp` gives the typed view
+over them:
 
 | JSON value | Enum |
 |---|---|
@@ -378,8 +387,14 @@ layer. The enums of `Enums.hpp` replace the raw strings the JSON carries:
 | `"Heart"`, `"Horse"`, `"Reverse"`, `"Ring"`, `"Tp"`, `"Bolt"`, `"Storm"` | `BonusType` |
 | `move`, `turn left`, `turn right`, `hit_main`, `hit_off` | `Command` |
 
-Each enum has `toString()` and a `parse()` that reports an unknown value as an error instead
-of throwing. The string forms are the wire contract, so they live in exactly one place.
+Each enum has `toString()` and a `parse()` that reports an unknown value as an empty
+optional instead of throwing. The string forms are the wire contract, so they live in
+exactly one place.
+
+**The models keep the strings rather than the enums on purpose.** Parsing a field into an
+enum would make an unknown value a parse error, and a weapon the SDK has never heard of
+would then break every bot that reads a match state. The models carry what the server sent,
+and `parseDirection` and its siblings give the typed value when it is known.
 
 `Command` also carries the text the UDP packet carries — `Command::Move` → `"move"`,
 `Command::TurnLeft` → `"turn left"`, `Command::HitMain` → `"hit_main"`,
@@ -391,6 +406,31 @@ of throwing. The string forms are the wire contract, so they live in exactly one
 existing `kf.client` tests use to exercise services without a live server, and `kf.client`
 still needs raw HTTP for the avatar upload it owns. The SDK ships a cpr-backed
 `CprHttpClient` as the default implementation; a caller may substitute its own.
+
+`IHttpClient` carries the bearer token, because the lobby's long poll and the client's own
+diagnostic calls are protected:
+
+```cpp
+class IHttpClient {
+public:
+    virtual ~IHttpClient() = default;
+
+    [[nodiscard]] virtual auto get(std::string_view url,
+                                   std::string_view bearerToken = {}) -> Result<HttpResponse> = 0;
+
+    [[nodiscard]] virtual auto post(std::string_view url, std::string body,
+                                    std::string_view contentType,
+                                    std::string_view bearerToken = {}) -> Result<HttpResponse> = 0;
+
+    [[nodiscard]] virtual auto postMultipart(std::string_view url,
+                                            const MultipartFile& file,
+                                            std::string_view bearerToken) -> Result<HttpResponse> = 0;
+};
+```
+
+The Server-Sent Events reader sits behind its own interface, `kf::http::IEventStream`, with
+the cpr implementation `CprEventStream` — the match stream reads through it, so the stream
+can be tested without a server and the network stays in one place.
 
 ## 6. The C ABI
 
@@ -524,12 +564,13 @@ typedef struct {
 } kf_sdk_event;
 
 typedef struct {
-    char            match_id[64];
-    int             kind;          // 0 = the current state, 1 = a resolved turn
-    int             turn_number;
-    int             event_count;
-    kf_sdk_event    events[32];
-    kf_sdk_match_state state;
+    int                 has_frame;   /* 0 when the wait expired without a frame */
+    char                match_id[64];
+    int                 kind;        /* 0 = the current state, 1 = a resolved turn */
+    int                 turn_number;
+    int                 event_count;
+    kf_sdk_event        events[32];
+    kf_sdk_match_state  state;
 } kf_sdk_frame;
 
 typedef void (*kf_sdk_frame_callback)(const kf_sdk_frame* frame, void* user_data);
@@ -592,7 +633,7 @@ int kf_sdk_frame_to_json(const kf_sdk_frame* frame, char* buffer, size_t buffer_
 ```
 
 `kf_sdk_stream_next` is the polling entry point: it blocks up to `timeout_ms` and returns
-`KF_SDK_OK` with a frame, `KF_SDK_OK` with an empty frame when the wait expired, or an
+`KF_SDK_OK` with a frame, `KF_SDK_OK` with `has_frame == 0` when the wait expired, or an
 error when the stream ended.
 
 `kf_sdk_stream_open_cb` is the callback entry point: the callbacks are invoked on the
