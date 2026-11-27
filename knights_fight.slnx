@@ -18,6 +18,8 @@
   </Folder>
   <Project Path="kf.api.Tests\kf.api.Tests.csproj" />
   <Project Path="kf.api\kf.api.csproj" />
+  <Project Path="kf.bot\kf.bot.csproj" />
+  <Project Path="kf.bot.Tests\kf.bot.Tests.csproj" />
   <Project Path="kf.game.Tests\kf.game.Tests.csproj" />
   <Project Path="kf.game\kf.game.csproj" />
 </Solution>

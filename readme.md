@@ -8,7 +8,8 @@ The repository holds three clients and one server:
 |---|---|---|
 | `kf.api/` | ASP.NET Core 10, EF Core + Npgsql | HTTP API — challengers, auth, leaderboard, matches, lobby + the UDP game protocol |
 | `kf.web_ui/` | React 19, Vite 8, Tailwind 4, Zustand, React Query | Browser client — leaderboard, newcomers, matches, lobby |
-| `kf.client/` | C++23, CMake, OpenSSL, cpr | Desktop client — the only component that implements the encrypted auth flow |
+| `kf.client/` | C++23, CMake, OpenSSL, cpr | Desktop client with encrypted authentication |
+| `kf.bot/` | .NET 10 | Automated challenger — see `kf.bot/readme.md` |
 | `compose.yaml` | Docker + nginx | Full stack: Postgres, API, web UI, reverse proxy |
 
 ---
@@ -96,7 +97,7 @@ A match can be watched: the API publishes the state of one match and every turn 
 
 `[Authorize]` is applied to three routes — `GET /api/test/auth`, `POST /api/lobby` and `POST api/challenger/{id}/avatar`. There is no fallback policy and no global auth filter, so every other endpoint is anonymous. The encrypted POST bodies carry their own protection: the payload is sealed with the server's RSA-OAEP-SHA256 public key, and the plaintext secret is hashed with SHA3-512 before storage.
 
-The web UI therefore needs **no** auth flow. The full login flow (client keypair → encrypted login → JWT + OTP seed → TOTP) lives in `kf.client`.
+The web UI therefore needs **no** auth flow. The full login flow (client keypair → encrypted login → JWT + OTP seed → TOTP) is implemented by `kf.client` and `kf.bot`.
 
 ### Ports
 
@@ -228,6 +229,7 @@ knights_fight/
 │   ├── Dockerfile        # bun build → nginx serve
 │   └── nginx.conf        # SPA fallback + cache policy
 ├── kf.client/            # C++23 desktop client
+├── kf.bot/               # .NET automated challenger
 ├── compose-modules/      # nginx + postgres compose fragments
 ├── compose.yaml          # full stack
 ├── dev.readme.md         # local development workflow
