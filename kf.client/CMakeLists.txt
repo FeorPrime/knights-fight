@@ -7,23 +7,16 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(OpenSSL REQUIRED)
 
-# The kf.sdk project owns the cpr fetch, so the cpr build tree can live in the
-# SDK's build directory rather than in this one. The post-link step below looks
-# in both places; the default is the SDK's build directory next to this source.
-get_filename_component(KF_SDK_DEFAULT_BUILD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../kf.sdk/build" ABSOLUTE)
-set(KF_SDK_BUILD_ROOT "${KF_SDK_DEFAULT_BUILD_DIR}" CACHE PATH "The build directory of the kf.sdk project")
-
 # The protocol lives in the SDK: the client keeps the CLI, the configuration,
 # the board and the avatar upload. The SDK fetches cpr and nlohmann-json, so
-# the client does not fetch them a second time.
+# the client does not fetch them a second time - and because the SDK is built
+# inside this tree, the fetch lands in this tree's own _deps directory.
+#
+# The SDK's own tests are not built here: they belong to the SDK's build
+# directory. A normal variable set before add_subdirectory wins over the
+# option() inside the SDK (CMP0077 NEW).
+set(KF_SDK_BUILD_TESTS OFF)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../kf.sdk ${CMAKE_CURRENT_BINARY_DIR}/kf_sdk_build)
-
-# What the client takes from the SDK today are its public headers - the match
-# models are header-only. Linking the SDK's library would put cpr on the link
-# line a second time, because the client still links cpr::cpr itself until the
-# migration rewrites src/http/CprHttpClient.cpp, and the linker warns about
-# the duplicate.
-get_filename_component(KF_SDK_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../kf.sdk/include" ABSOLUTE)
 
 
 add_executable(kf_client main.cpp
@@ -53,10 +46,14 @@ add_executable(kf_client main.cpp
 target_include_directories(kf_client PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/"
-        "${KF_SDK_INCLUDE_DIR}"
 )
 
+# The SDK comes first on purpose: it carries cpr as a private dependency, and
+# a library listed before cpr reaches the link line twice - once directly and
+# once through the SDK - which the linker warns about. Listed after it, the
+# two entries collapse into one.
 target_link_libraries(kf_client PRIVATE
+        kf_sdk
         OpenSSL::SSL
         OpenSSL::Crypto
         cpr::cpr
@@ -92,13 +89,13 @@ add_executable(test_udp
 target_include_directories(test_udp PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/"
-        "${KF_SDK_INCLUDE_DIR}"
 )
 
 target_link_libraries(test_udp PRIVATE
         OpenSSL::SSL
         OpenSSL::Crypto
         nlohmann_json::nlohmann_json
+        kf_sdk
 )
 
 add_executable(test_config
@@ -123,11 +120,11 @@ add_executable(test_board
 target_include_directories(test_board PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/"
-        "${KF_SDK_INCLUDE_DIR}"
 )
 
 target_link_libraries(test_board PRIVATE
         nlohmann_json::nlohmann_json
+        kf_sdk
 )
 
 add_executable(test_sse
@@ -158,11 +155,11 @@ add_executable(test_match
 target_include_directories(test_match PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/"
-        "${KF_SDK_INCLUDE_DIR}"
 )
 
 target_link_libraries(test_match PRIVATE
         nlohmann_json::nlohmann_json
+        kf_sdk
 )
 
 # Platform-specific niceties
@@ -175,16 +172,21 @@ if(MSVC)
     target_compile_options(test_sse PRIVATE /W4 /utf-8)
     target_compile_options(test_match PRIVATE /W4 /utf-8)
 
-    # cpr is built from source above, but vcpkg's post-link step fills the slot
+    # cpr comes from the SDK's fetch, but vcpkg's post-link step fills the slot
     # beside the executable with the cpr.dll of its own package, which is the
     # one the loader opens. Its export table is a different build's, so the
     # loader can resolve names that our objects never promised and stops with
     # STATUS_ENTRYPOINT_NOT_FOUND before main() runs. Overwrite it with ours.
+    #
+    # The step only does something when cpr was built shared. The SDK's fetch
+    # forces a static cpr, and an executable that links a static cpr imports
+    # no cpr.dll - so there is nothing to align, and a cpr.dll left over from
+    # an earlier shared build must not be copied next to it.
     add_custom_command(TARGET kf_client POST_BUILD
             COMMAND "${CMAKE_COMMAND}"
                     "-DBUILD_ROOT=${CMAKE_BINARY_DIR}"
-                    "-DKF_SDK_BUILD_ROOT=${KF_SDK_BUILD_ROOT}"
                     "-DCONFIG=$<CONFIG>"
+                    "-DCPR_LIBRARY_TYPE=$<TARGET_PROPERTY:cpr::cpr,TYPE>"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/AlignCprRuntime.cmake"
             VERBATIM)
 else()

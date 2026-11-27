@@ -7,7 +7,7 @@ This is the **only** component that implements the full encrypted auth flow: it 
 ## Requirements
 
 - A C++23 compiler, CMake ≥ 3.28 (`CMakeLists.txt` asks for it), and any generator CMake supports — the project itself is platform-neutral (`if(MSVC) /W4 … else() -Wall -Wextra -Wpedantic`).
-- `cpr` 1.10.5 and `nlohmann_json` 3.11.3 are fetched by `cmake/FetchDeps.cmake`, so **network is needed for the first configure** (`git clone` of both). OpenSSL is a hard dependency of this project (`find_package(OpenSSL REQUIRED)` runs before the fetch).
+- `cpr` 1.10.5 and `nlohmann_json` 3.11.3 are fetched by the **kf.sdk** project (`kf.sdk/cmake/FetchDeps.cmake`), which the client pulls in with `add_subdirectory`, so **network is needed for the first configure** (`git clone` of both). The client has no fetch of its own — fetching the same content twice in one build is a CMake error. OpenSSL is a hard dependency of this project (`find_package(OpenSSL REQUIRED)` runs before the SDK is added).
 - cURL comes from the host by default (`set(CPR_USE_SYSTEM_CURL ON)`), which on Linux means the `-dev` packages must be installed. Override it with **`-DCPR_USE_SYSTEM_CURL=OFF`** to have cpr build its own cURL instead — then only OpenSSL headers/libs are needed (see the WSL section).
 
 ### Windows (MSVC + vcpkg)
@@ -16,7 +16,7 @@ This is the **only** component that implements the full encrypted auth flow: it 
 vcpkg install curl openssl nlohmann-json
 ```
 
-cpr and nlohmann/json come from `cmake/FetchDeps.cmake`, not from vcpkg — `curl` and `openssl` are the two the configure step actually resolves through the toolchain file.
+cpr and nlohmann/json come from the SDK's `cmake/FetchDeps.cmake`, not from vcpkg — `curl` and `openssl` are the two the configure step actually resolves through the toolchain file.
 
 The vcpkg toolchain file is what makes `find_package(OpenSSL)` and `find_package(CURL)` resolve, so pass it on the configure line:
 
@@ -43,6 +43,8 @@ build-win\Debug\kf_client.exe  test_otp.exe  test_udp.exe  test_config.exe
 **The one Windows-only trap: two different cpr builds are on disk at once.** The project builds cpr itself, so its headers, its import library and its `cpr.dll` all come from one source tree (`build-win\_deps\cpr-build\cpr\<Config>\`). vcpkg is a second supplier of the same name: its post-link step (`z-applocal`) copies *its* `cpr.dll` next to `kf_client.exe`, and the Windows loader — which resolves imports by base name, looking beside the executable first — opens that one instead. Two independent builds of a C++ library do not agree on their export tables, so names our own objects promised (cpr's `Parameters(std::initializer_list<Parameter>)` constructor, declared in `parameters.h` and defined in cpr's `parameters.cpp`, instantiated from our translation units) can be absent from the DLL the loader actually opened: the link succeeds against `cpr.lib`, and the image dies before `main()` with `0xC0000139` (`STATUS_ENTRYPOINT_NOT_FOUND`, Win32 error 127 "import not found in the export section") — writing nothing and exiting `-1073741511`. Debug escaped by luck: the optimiser keeps that reference in Release and Debug's codegen happened to ask only for names vcpkg's table also had, which is why one configuration ran and the other one never did.
 
 `CMakeLists.txt` fixes that for every configuration with a post-link step, `cmake/AlignCprRuntime.cmake`: after applocal has had its turn, it overwrites the `cpr.dll` beside the executable with the one this project built, so headers, import library and DLL are the same build. vcpkg's `cpr` package is not needed here for that reason — installing it is now harmless, but it is what puts a second `cpr.dll` in the loader's reach.
+
+**Since the client took the SDK, that step does nothing on purpose.** The SDK's fetch forces a *static* cpr (`BUILD_SHARED_LIBS OFF`), so `kf_client.exe` links cpr into itself and imports no `cpr.dll` at all — there is nothing to align, and a `cpr.dll` left on disk by an earlier shared build must not be copied next to an executable that imports no cpr. The step therefore checks how cpr was built and returns without touching anything unless it was built shared. **The Windows build has not been re-run since the client moved to the SDK**, so treat the Windows configuration as unverified here: what the sources say is that the client now needs the **libcurl** runtime (and OpenSSL's) beside the executable, not cpr's.
 
 Cross-check it with `dumpbin /IMPORTS kf_client.exe` against `dumpbin /EXPORTS` of the `cpr.dll` that sits next to the executable (`/HEADERS` prints the build id, and a name in the first list but not in the second is a broken import). A mismatch between that DLL and `build-win\_deps\cpr-build\cpr\<Config>\cpr.dll` — compare their SHA-256 — is the same defect seen from the other side.
 
@@ -98,9 +100,9 @@ WSL's base image has the runtime libraries (`libcurl.so.4`, `libssl.so.3`, `libz
 
 **Do not carry the Windows `PATH` into a WSL build.** WSL appends the Windows `PATH` by default, and if it contains a vcpkg tree (`…\installed\x64-windows\{lib,bin,include}` is commonly on it), CMake resolves `find_package(CURL)` to the **Windows** `CURLConfig.cmake` — configure then reports `Found CURL: …/x64-windows/share/curl/CURLConfig.cmake` and the Linux link line gets `…\debug\bin\libcurl-d.dll`, which `ld` rejects with `file format not recognized`. Strip the `/mnt/...` entries from `PATH` (or pass `-DCURL_FOUND=TRUE` with the system `CURL_INCLUDE_DIR`/`CURL_LIBRARY`) and the same configure picks the native library.
 
-Both builds run: `build/kf_client --help` (native) and `build-win/Debug/kf_client.exe --help` (MSVC) print the usage and exit 0, and `test_otp`/`test_config` pass. Building `--config Release` gives the same output from `build-win/Release/kf_client.exe` — the post-link step in `CMakeLists.txt` is what keeps the two configurations loading the same cpr. Keep the two in sync if you change one of them.
+Both builds run: `build/kf_client --help` (native) and `build-win/Debug/kf_client.exe --help` (MSVC) print the usage and exit 0, and `test_otp`/`test_config` pass. Building `--config Release` gives the same output from `build-win/Release/kf_client.exe`. (The post-link step in `CMakeLists.txt` used to keep the two configurations loading the same cpr; with the SDK's static cpr it no longer has anything to align.) Keep the two in sync if you change one of them.
 
-Eight executables are produced:
+Seven executables are produced:
 
 | Binary | Purpose |
 |---|---|
@@ -109,9 +111,11 @@ Eight executables are produced:
 | `build/test_udp` | UDP packet serialization, OTP resolution, and command validation tests |
 | `build/test_config` | Configuration layering: argument keys, configuration file, defaults, and value validation |
 | `build/test_board` | The text board: the grid, the fighters, the bonuses, and the bounds |
-| `build/test_models` | The match JSON: the field names, the nulls, and the errors |
 | `build/test_sse` | The SSE frame parser: the frames, the comments, and the broken ones |
 | `build/test_match` | The match service: the endpoint templates, the state, and the frames |
+
+The match models themselves live in the **kf.sdk** library now, so their test
+belongs to it: `kf.sdk/build/test_models`.
 
 ## Usage
 
@@ -257,12 +261,11 @@ Note the HTTP API listens on **5000** in development; HTTP never runs on 5050 or
 ./build/test_otp
 ./build/test_udp
 ./build/test_board
-./build/test_models
 ./build/test_sse
 ./build/test_match
 ```
 
-The seven files under `tests/` are standalone executables with their own `main()`; none is registered with CTest — there is no `enable_testing()` or `add_test()` in `CMakeLists.txt`, so `ctest` finds nothing. Run them directly. They use a counting `check` helper and not `assert`: a release build defines `NDEBUG`, and `assert` would compile the whole file away, so the executable would report success while testing nothing.
+The six files under `tests/` are standalone executables with their own `main()`; none is registered with CTest — there is no `enable_testing()` or `add_test()` in `CMakeLists.txt`, so `ctest` finds nothing. Run them directly. They use a counting `check` helper and not `assert`: a release build defines `NDEBUG`, and `assert` would compile the whole file away, so the executable would report success while testing nothing. The SDK's own tests (`kf.sdk/build/test_sdk`, `test_enums`, `test_models`) are separate executables in the SDK's build directory — the client does not build them.
 
 ## Layout
 
@@ -276,14 +279,15 @@ src/
 ├── http/         # cpr-backed HTTP client behind an interface, plus the SSE client and its frame parser
 ├── services/     # AuthService, ChallengerService, KeyService, AvatarService, UdpCommandService, MatchService
 ├── udp/          # the UDP game-protocol client
-└── models/       # request/response models, plus the match state
-tests/            # test_config.cpp, test_otp.cpp, test_udp.cpp, test_board.cpp, test_models.cpp, test_sse.cpp, test_match.cpp
+└── models/       # the request/response models of the auth and challenger endpoints
+tests/            # test_config.cpp, test_otp.cpp, test_udp.cpp, test_board.cpp, test_sse.cpp, test_match.cpp
 ```
 
-The HTTP client sits behind `http::IHttpClient` and the UDP client behind `udp::IUdpClient`, so the services can be exercised without a live server.
+The HTTP client sits behind `http::IHttpClient` and the UDP client behind `udp::IUdpClient`, so the services can be exercised without a live server. The protocol — the match models, the UDP packet, the error vocabulary — belongs to the **kf.sdk** library next door, which the client links; the client keeps the CLI, the configuration, the board and the avatar upload.
 
 ## Known issues
 
-- **Fixed: `kf_client.exe` was unstartable on Windows** (it wrote nothing and exited `0xC0000139` / `-1073741511`, also with `--help`, in the Ninja `build\`, the VS `out\build\x64-Debug\`, `cmake-build-debug-visual-studio\` and a fresh `build-win\`). The source was never at fault: two unrelated cpr builds coexist on Windows, and vcpkg's post-link step put its own `cpr.dll` beside the executable — the loader resolves by base name and opens that one, whose export table is missing names our objects demanded (cpr's `Parameters(std::initializer_list<Parameter>)` constructor, demanded in Release, which Debug's codegen happened not to ask for: one configuration ran, the other did not). `cmake/AlignCprRuntime.cmake`, run as a post-link step from `CMakeLists.txt`, puts the cpr this project built back there; `src/cli/CliApp.cpp` is unchanged. The incremental link kept the old import table while an earlier source-level attempt was being tested, so that attempt looked like it changed nothing until the `.ilk` was dropped — see the "Windows (MSVC + vcpkg)" section.
+- **Fixed: `kf_client.exe` was unstartable on Windows** (it wrote nothing and exited `0xC0000139` / `-1073741511`, also with `--help`, in the Ninja `build\`, the VS `out\build\x64-Debug\`, `cmake-build-debug-visual-studio\` and a fresh `build-win\`). The source was never at fault: two unrelated cpr builds coexist on Windows, and vcpkg's post-link step put its own `cpr.dll` beside the executable — the loader resolves by base name and opens that one, whose export table is missing names our objects demanded (cpr's `Parameters(std::initializer_list<Parameter>)` constructor, demanded in Release, which Debug's codegen happened not to ask for: one configuration ran, the other did not). `cmake/AlignCprRuntime.cmake`, run as a post-link step from `CMakeLists.txt`, puts the cpr this project built back there; `src/cli/CliApp.cpp` is unchanged. The incremental link kept the old import table while an earlier source-level attempt was being tested, so that attempt looked like it changed nothing until the `.ilk` was dropped — see the "Windows (MSVC + vcpkg)" section. **Since the client took the SDK, the client links a static cpr and imports no `cpr.dll`**, so the step has nothing to align and does nothing; the Windows build has not been re-run since, so the Windows configuration is unverified here.
+- **Unverified on Windows: the client's cpr is static now.** The SDK's fetch forces `BUILD_SHARED_LIBS OFF`, so cpr is linked into `kf_client.exe` and the executable imports `libcurl` (and OpenSSL) instead of `cpr.dll`. cpr 1.10.5 never defines `CURL_STATIC`, and its public headers include `<curl/curl.h>` — with a *dynamic* libcurl (vcpkg's default triplet) `CURL_EXTERN` stays `dllimport`, which is right; with a *static* libcurl (vcpkg's `x64-windows-static` triplet) the same headers would ask for `dllimport` symbols that the static library does not export, and the link would fail. The client's fetch uses `CPR_USE_SYSTEM_CURL=ON`, so the libcurl is whatever `find_package(CURL)` resolves — on this machine the system libcurl, a shared one. Nothing in this repository pins the Windows triplet, so the static-libcurl case is a risk nobody has exercised yet.
 - **Windows warnings that `/W4` keeps loud:** `C4996` on `getenv` in `src/cfg/ConfigLoader.cpp:95`, `C4244` narrowing `__int64`→`long` inside `std::expected<long, std::string>` instantiated from `src/crypto/JwtPayload.cpp:30`, and `C4101` unreferenced local in `src/cli/CliApp.cpp:425`. They are not fatal and the link succeeds; treat them as separate clean-up work, not as the startup defect above.
 - **Fixed: `test_udp` depended on the wall clock.** `services::UdpCommandService::createPacket` generates the TOTP from the current time and ignores the packet timestamp it is handed, so the old test asserted the RFC 4226 code for T = 59 s on the packet and failed once the clock left that step — nobody saw it, because the release build defined `NDEBUG` and the assertion was compiled away. The test now checks the code of the seed at T = 59 s on its own (a fixed value) and the code of the packet against the current 30-second step, so it is deterministic again. The service still reads the clock: a packet is signed for the moment it is created.

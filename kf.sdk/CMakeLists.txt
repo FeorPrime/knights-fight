@@ -21,6 +21,7 @@ include(cmake/FetchDeps.cmake)
 add_library(kf_sdk STATIC
         src/Config.cpp
         src/Enums.cpp
+        src/Models.cpp
 )
 
 target_include_directories(kf_sdk PUBLIC

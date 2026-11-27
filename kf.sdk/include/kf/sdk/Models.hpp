@@ -5,6 +5,8 @@
 #ifndef KF_SDK_MODELS_HPP
 #define KF_SDK_MODELS_HPP
 
+#include "kf/sdk/Error.hpp"
+
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -78,6 +80,9 @@ namespace kf {
         MatchState state;
     };
 
+    // The from_json functions below are what nlohmann's get<T>() needs. They
+    // are the implementation of the parsing, not the API: a caller reaches
+    // for parseMatchState and parseMatchEventFrame, which do not throw.
     inline void from_json(const nlohmann::json& j, Position& p) {
         j.at("x").get_to(p.x);
         j.at("y").get_to(p.y);
@@ -143,6 +148,13 @@ namespace kf {
         j.at("events").get_to(f.events);
         j.at("state").get_to(f.state);
     }
+
+    /// Reads a match state out of the API's JSON. The parsing never throws:
+    /// a payload that does not match the expected shape is a protocol error.
+    [[nodiscard]] auto parseMatchState(const nlohmann::json& json) -> Result<MatchState>;
+
+    /// Reads one event frame out of the API's JSON.
+    [[nodiscard]] auto parseMatchEventFrame(const nlohmann::json& json) -> Result<MatchEventFrame>;
 
     /// What the lobby's long poll answers. The server sends the message of its
     /// own, so a caller can show it as it is.

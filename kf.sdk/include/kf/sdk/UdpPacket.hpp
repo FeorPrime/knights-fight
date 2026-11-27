@@ -1,8 +1,10 @@
 #ifndef KF_SDK_UDPPACKET_HPP
 #define KF_SDK_UDPPACKET_HPP
 
+#include "kf/sdk/Error.hpp"
+
 #include <cstdint>
-#include <expected>
+#include <format>
 #include <nlohmann/json.hpp>
 #include <string>
 
@@ -22,18 +24,22 @@ namespace kf {
             return j.dump();
         }
 
-        [[nodiscard]] static auto fromJson(const std::string& jsonStr)
-            -> std::expected<UdpPacket, std::string> {
+        /// Reads a packet out of its JSON. The parsing never throws: a payload
+        /// that is not JSON, or one that does not carry the packet's fields, is
+        /// a protocol error.
+        [[nodiscard]] static auto fromJson(const std::string& jsonStr) -> Result<UdpPacket> {
             auto j = nlohmann::json::parse(jsonStr, nullptr, false);
             if (j.is_discarded()) {
-                return std::unexpected("Invalid JSON for UdpPacket");
+                return std::unexpected(makeError(ErrorCode::Protocol, "Invalid JSON for UdpPacket"));
             }
             try {
                 UdpPacket p;
                 from_json(j, p);
                 return p;
             } catch (const std::exception& e) {
-                return std::unexpected(e.what());
+                return std::unexpected(
+                    makeError(ErrorCode::Protocol,
+                              std::format("The UDP packet does not match its shape: {}", e.what())));
             }
         }
 

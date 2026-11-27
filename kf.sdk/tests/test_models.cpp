@@ -130,6 +130,38 @@ int main() {
     }
     check(threw, "a frame without its fields throws");
 
+    // The safe entry points: the same payload, parsed without an exception
+    // crossing the SDK's boundary.
+    const auto parsedFrame = kf::parseMatchEventFrame(json);
+    check(parsedFrame.has_value(), "the frame is parsed into a result");
+    if (parsedFrame) {
+        check(parsedFrame->matchId == frame.matchId, "the parsed frame carries the match id");
+        check(parsedFrame->state.fighter1.name == "Alice", "the parsed frame carries the first fighter");
+    }
+
+    const auto parsedState = kf::parseMatchState(json.at("state"));
+    check(parsedState.has_value(), "the state is parsed into a result");
+    if (parsedState) {
+        check(parsedState->fighter1.name == "Alice", "the parsed state carries the first fighter");
+        check(parsedState->boundsMax.x == 19, "the parsed state carries the bounds");
+    }
+
+    // A payload that does not match the shape is a protocol error, not a throw.
+    const auto brokenFrame = kf::parseMatchEventFrame(nlohmann::json::parse(R"({"matchId": "x"})"));
+    check(!brokenFrame.has_value(), "a frame without its fields is refused");
+    if (!brokenFrame) {
+        check(brokenFrame.error().code == kf::ErrorCode::Protocol,
+              "the refused frame carries the protocol error code");
+        check(!brokenFrame.error().message.empty(), "the refused frame carries a message");
+    }
+
+    const auto brokenState = kf::parseMatchState(nlohmann::json::parse(R"({"matchId": "x"})"));
+    check(!brokenState.has_value(), "a state without its fields is refused");
+    if (!brokenState) {
+        check(brokenState.error().code == kf::ErrorCode::Protocol,
+              "the refused state carries the protocol error code");
+    }
+
     if (failures == 0) {
         std::cout << "All model tests passed!\n";
         return 0;

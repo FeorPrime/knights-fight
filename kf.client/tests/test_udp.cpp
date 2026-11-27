@@ -55,6 +55,30 @@ void test_packet_json_serialization() {
     std::cout << "[✓] UDP packet JSON serialization test passed.\n";
 }
 
+void test_packet_json_errors() {
+    // A payload that is not JSON at all.
+    auto notJson = kf::UdpPacket::fromJson("{not json");
+    check(!notJson.has_value(), "a payload that is not JSON is refused");
+    if (notJson) {
+        return;
+    }
+    check(notJson.error().code == kf::ErrorCode::Protocol,
+          "the refused payload carries the protocol error code");
+    check(!notJson.error().message.empty(), "the refused payload carries a message");
+
+    // JSON that is not a packet: the fields are missing.
+    auto wrongShape = kf::UdpPacket::fromJson(R"({"v":1})");
+    check(!wrongShape.has_value(), "a payload that is not a packet is refused");
+    if (wrongShape) {
+        return;
+    }
+    check(wrongShape.error().code == kf::ErrorCode::Protocol,
+          "the wrong shape carries the protocol error code");
+    check(!wrongShape.error().message.empty(), "the wrong shape carries a message");
+
+    std::cout << "[✓] UDP packet JSON error test passed.\n";
+}
+
 void test_packet_creation_with_otp_seed() {
     // Standard RFC 4226 seed "12345678901234567890" in Base32 = GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
     std::string seed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
@@ -142,6 +166,7 @@ void test_standard_game_commands() {
 
 int main() {
     test_packet_json_serialization();
+    test_packet_json_errors();
     test_packet_creation_with_otp_seed();
     test_packet_creation_with_direct_otp_code();
     test_standard_game_commands();

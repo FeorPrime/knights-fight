@@ -10,8 +10,10 @@
 # runs, so the binary dies with STATUS_ENTRYPOINT_NOT_FOUND and no output.
 #
 # Called by CMakeLists.txt as:
-#   cmake -DBUILD_ROOT=<build root> -DKF_SDK_BUILD_ROOT=<kf.sdk build dir> -DCONFIG=<configuration> -P this-file
+#   cmake -DBUILD_ROOT=<build root> -DCONFIG=<configuration> -DCPR_LIBRARY_TYPE=<cpr's kind> -P this-file
 # CONFIG is empty for a single-configuration tree.
+# CPR_LIBRARY_TYPE is the kind of library cpr was built as: SHARED_LIBRARY
+# means there is a cpr.dll to align, STATIC_LIBRARY means there is none.
 #
 # Copyright 0xbro. Distributed under the MIT License.
 
@@ -20,14 +22,18 @@ if(NOT BUILD_ROOT)
   return()
 endif()
 
-# The cpr build tree lives either in this project's own build directory or in
-# the kf.sdk build directory: the SDK owns the fetch, so the tree follows it.
-# Every candidate is searched for a cpr DLL, so a tree that holds none does not
-# hide a tree that holds one.
-set(CPR_DEPS_CANDIDATES "${BUILD_ROOT}/_deps/cpr-build")
-if(KF_SDK_BUILD_ROOT)
-  list(APPEND CPR_DEPS_CANDIDATES "${KF_SDK_BUILD_ROOT}/_deps/cpr-build")
+# A static cpr is linked into the executable, so the executable imports no
+# cpr.dll and there is nothing to align. The step does nothing then - and it
+# must not do nothing only by accident: a cpr.dll left in the tree by an
+# earlier shared build is a different build's, and copying it next to an
+# executable that imports no cpr would only spread the confusion.
+if(CPR_LIBRARY_TYPE AND NOT CPR_LIBRARY_TYPE STREQUAL "SHARED_LIBRARY")
+  return()
 endif()
+
+# The cpr build tree lives in this project's own build directory: the SDK is
+# built inside it and owns the fetch, so the fetch lands here too.
+set(CPR_DEPS_CANDIDATES "${BUILD_ROOT}/_deps/cpr-build")
 
 if(CONFIG)
   set(BIN_DIR "${BUILD_ROOT}/${CONFIG}")
@@ -59,8 +65,8 @@ foreach(DEPS_DIR IN LISTS CPR_DEPS_CANDIDATES)
 
   file(GLOB_RECURSE CPR_CANDIDATES "${DEPS_DIR}/cpr.dll")
   if(NOT CPR_CANDIDATES)
-    # This tree holds no DLL - a static cpr, most likely. The next tree may
-    # still hold one, so keep looking.
+    # This tree holds no DLL - a static cpr, most likely. There is nothing
+    # to align.
     continue()
   endif()
   list(GET CPR_CANDIDATES 0 CPR_LIBRARY)

@@ -44,9 +44,10 @@ cd kf.client && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build 
 - `kf.web_ui/` — React 19 + Vite 8 + Tailwind 4 + Zustand + React Query SPA (Bun, Vitest)
 - `kf.client/` — C++23 desktop client (CMake, OpenSSL, cpr, nlohmann-json)
   - `include/game/`, `src/game/` — the `game` namespace: the text board renderer
-  - `include/models/MatchState.h` — the match state with its fighters and its bonuses
+  - `include/models/` — the request and response models of the auth and challenger endpoints
   - `include/http/SseClient.h`, `include/http/SseFrameParser.h` — the Server-Sent Events client
   - `include/services/MatchService.h` — the match state endpoint and the stream frames
+- `kf.sdk/` — the C++23 protocol library the client links: the error vocabulary, the configuration, the enums, the match models (`kf/sdk/Models.hpp`) and the UDP packet (`kf/sdk/UdpPacket.hpp`)
 - `compose-modules/` — nginx + postgres compose fragments; `compose.yaml` — full stack
 - `readme.md` — project overview and endpoint table; `dev.readme.md` — local workflow; `kf.client/readme.md` — desktop client
 - `docs/superpowers/` — implementation plans and design specs (tracked in git)
