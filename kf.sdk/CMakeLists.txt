@@ -29,6 +29,10 @@ add_library(kf_sdk STATIC
         src/crypto/OpensslRsaEncryptor.cpp
         src/crypto/AesGcmDecryptor.cpp
         src/crypto/JwtPayload.cpp
+        src/http/CprHttpClient.cpp
+        src/http/CprEventStream.cpp
+        src/http/SseFrameParser.cpp
+        src/http/SseOutcome.cpp
 )
 
 target_include_directories(kf_sdk PUBLIC
@@ -84,4 +88,17 @@ if(KF_SDK_BUILD_TESTS)
     else()
         target_compile_options(test_otp PRIVATE -Wall -Wextra -Wpedantic)
     endif()
+
+    add_executable(test_sse tests/test_sse.cpp)
+    target_link_libraries(test_sse PRIVATE kf_sdk)
+    if(MSVC)
+        target_compile_options(test_sse PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(test_sse PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    # The source guard of the test reads the sources of the project, so the tests
+    # know where they are no matter where the executable is started from.
+    file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" KF_SDK_SOURCE_DIR)
+    target_compile_definitions(test_sse PRIVATE KF_SDK_SOURCE_DIR="${KF_SDK_SOURCE_DIR}")
 endif()

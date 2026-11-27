@@ -1,5 +1,5 @@
 #include "http/SseClient.h"
-#include "http/SseFrameParser.h"
+#include "kf/sdk/http/SseFrameParser.hpp"
 
 #include <cpr/cpr.h>
 
@@ -8,9 +8,9 @@ namespace http {
     SseClient::SseClient(std::string url, FrameHandler handler)
         : _url(std::move(url)), _handler(std::move(handler)) {}
 
-    auto SseClient::run() -> SseOutcome
+    auto SseClient::run() -> kf::http::SseOutcome
     {
-        SseFrameParser parser;
+        kf::http::SseFrameParser parser;
 
         // CPR hands the received chunks to the callback as they arrive. The callback
         // returning false would abort the transfer, so it always returns true.

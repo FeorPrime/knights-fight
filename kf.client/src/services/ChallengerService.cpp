@@ -10,7 +10,7 @@
 
 namespace services {
 
-    ChallengerService::ChallengerService(std::shared_ptr<http::IHttpClient> http,
+    ChallengerService::ChallengerService(std::shared_ptr<kf::http::IHttpClient> http,
                                          std::shared_ptr<kf::crypto::IRsaEncryptor> encryptor,
                                          cfg::AppConfig cfg)
         : http_(std::move(http)),
@@ -37,7 +37,7 @@ namespace services {
 
         // 4. POST
         auto resp = http_->post(cfg_.createChallengerUrl, outer.dump(), "application/json");
-        if (!resp) return std::unexpected(resp.error());
+        if (!resp) return std::unexpected(resp.error().message);
         if (resp->status < 200 || resp->status >= 300)
             return std::unexpected(std::format("HTTP {}", resp->status));
 

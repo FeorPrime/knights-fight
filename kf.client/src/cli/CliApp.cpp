@@ -5,8 +5,8 @@
 #include "kf/sdk/crypto/OpensslRsaEncryptor.h"
 #include "kf/sdk/crypto/OtpService.h"
 #include "game/BoardRenderer.h"
-#include "http/CprHttpClient.h"
 #include "http/SseClient.h"
+#include "kf/sdk/http/CprHttpClient.hpp"
 #include "services/AuthService.h"
 #include "services/AvatarService.h"
 #include "services/ChallengerService.h"
@@ -147,7 +147,7 @@ namespace cli {
 
     std::expected<AuthenticatedChallenger, std::string>
     CliApp::authenticate(const std::string& name, const std::string& secret) {
-        auto http = std::make_shared<http::CprHttpClient>();
+        auto http = std::make_shared<kf::http::CprHttpClient>();
         auto serverEncryptor = std::make_shared<kf::crypto::OpensslRsaEncryptor>();
         auto clientKeyManager = std::make_shared<kf::crypto::ClientKeyManager>();
         auto keyService = std::make_shared<services::KeyService>(http, serverEncryptor, cfg_);
@@ -191,7 +191,7 @@ namespace cli {
         }
         std::cout << "   [✓] Authenticated.\n";
 
-        auto http = std::make_shared<http::CprHttpClient>();
+        auto http = std::make_shared<kf::http::CprHttpClient>();
         services::AvatarService avatars(http, cfg_);
 
         std::cout << std::format("2. Uploading avatar '{}'...\n", avatarPath);
@@ -211,7 +211,7 @@ namespace cli {
         std::string secret = args.size() > 1 ? args[1] : "s3cret";
         std::string avatarPath = args.size() > 2 ? args[2] : "";
 
-        auto http = std::make_shared<http::CprHttpClient>();
+        auto http = std::make_shared<kf::http::CprHttpClient>();
         auto serverEncryptor = std::make_shared<kf::crypto::OpensslRsaEncryptor>();
         auto keyService = std::make_shared<services::KeyService>(http, serverEncryptor, cfg_);
         services::ChallengerService challengers(http, serverEncryptor, cfg_);
@@ -267,7 +267,7 @@ namespace cli {
         std::string name = args.size() > 0 ? args[0] : "Examinator";
         std::string secret = args.size() > 1 ? args[1] : "s3cret";
 
-        auto http = std::make_shared<http::CprHttpClient>();
+        auto http = std::make_shared<kf::http::CprHttpClient>();
         auto serverEncryptor = std::make_shared<kf::crypto::OpensslRsaEncryptor>();
         auto clientKeyManager = std::make_shared<kf::crypto::ClientKeyManager>();
         auto keyService = std::make_shared<services::KeyService>(http, serverEncryptor, cfg_);
@@ -362,7 +362,7 @@ namespace cli {
         std::string jwtToken = secretOrToken;
         if (!secretOrToken.starts_with("eyJ")) {
             // Treat as secret, perform login to obtain JWT
-            auto http = std::make_shared<http::CprHttpClient>();
+            auto http = std::make_shared<kf::http::CprHttpClient>();
             auto serverEncryptor = std::make_shared<kf::crypto::OpensslRsaEncryptor>();
             auto clientKeyManager = std::make_shared<kf::crypto::ClientKeyManager>();
             auto keyService = std::make_shared<services::KeyService>(http, serverEncryptor, cfg_);
@@ -503,7 +503,7 @@ namespace cli {
             return 1;
         }
 
-        auto http = std::make_shared<http::CprHttpClient>();
+        auto http = std::make_shared<kf::http::CprHttpClient>();
         services::MatchService matches(http, cfg_);
 
         auto state = matches.getState(args[0]);
@@ -523,7 +523,7 @@ namespace cli {
             return 1;
         }
 
-        auto http = std::make_shared<http::CprHttpClient>();
+        auto http = std::make_shared<kf::http::CprHttpClient>();
         services::MatchService matches(http, cfg_);
 
         http::SseClient stream(matches.streamUrl(args[0]), [&](std::string_view frame) {
@@ -552,7 +552,7 @@ namespace cli {
         std::cout << std::format("Watching match {} - press Ctrl-C to stop.\n", args[0]);
         std::cout << std::flush;
 
-        const auto failure = http::describeStreamOutcome(stream.run());
+        const auto failure = kf::http::describeStreamOutcome(stream.run());
         if (!failure.empty()) {
             std::cerr << std::format("   [!] {}\n", failure);
             return 1;
@@ -651,7 +651,7 @@ namespace cli {
         const std::string& name,
         const std::string& otpSeed,
         const std::string& matchId) {
-        auto http = std::make_shared<http::CprHttpClient>();
+        auto http = std::make_shared<kf::http::CprHttpClient>();
         services::MatchService matches(http, cfg_);
 
         // The UDP client is built the way executeSendCmd builds it, so the prompt
@@ -734,7 +734,7 @@ namespace cli {
             // with a non-zero code. A transport error is the case of a stream that
             // was reset in the middle - the status is still 200, and only the
             // error tells that the stream never finished.
-            const auto failure = http::describeStreamOutcome(stream->run());
+            const auto failure = kf::http::describeStreamOutcome(stream->run());
             {
                 std::lock_guard<std::mutex> lock(prompt->mutex);
                 prompt->streamFailure = failure;
@@ -944,7 +944,7 @@ namespace cli {
 
         if (!isSixDigits) {
             // Check if login is possible with this as secret
-            auto http = std::make_shared<http::CprHttpClient>();
+            auto http = std::make_shared<kf::http::CprHttpClient>();
             auto serverEncryptor = std::make_shared<kf::crypto::OpensslRsaEncryptor>();
             auto clientKeyManager = std::make_shared<kf::crypto::ClientKeyManager>();
             auto keyService = std::make_shared<services::KeyService>(http, serverEncryptor, cfg_);

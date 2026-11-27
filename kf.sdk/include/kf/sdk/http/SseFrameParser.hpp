@@ -2,14 +2,14 @@
 // arrives in chunks that cut wherever the network likes, so the parser keeps
 // the unfinished tail of the last chunk until the rest of the frame arrives.
 
-#ifndef KF_CLIENT_SSEFRAMEPARSER_H
-#define KF_CLIENT_SSEFRAMEPARSER_H
+#ifndef KF_SDK_HTTP_SSEFRAMEPARSER_HPP
+#define KF_SDK_HTTP_SSEFRAMEPARSER_HPP
 
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace http {
+namespace kf::http {
 
     /// Splits a Server-Sent Events byte stream into the payloads of its frames.
     /// A pure function of the bytes it is fed - the state is only the incomplete
@@ -23,6 +23,6 @@ namespace http {
         std::string _buffer;
     };
 
-}
+} // namespace kf::http
 
-#endif //KF_CLIENT_SSEFRAMEPARSER_H
+#endif // KF_SDK_HTTP_SSEFRAMEPARSER_HPP

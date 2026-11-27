@@ -7,7 +7,7 @@
 
 #include "cfg/AppConfig.h"
 #include "kf/sdk/crypto/IRsaEncryptor.h"
-#include "http/IHttpClient.h"
+#include "kf/sdk/http/IHttpClient.hpp"
 #include "models/ChallengerRequest.h"
 #include <expected>
 #include <memory>
@@ -18,7 +18,7 @@ namespace services {
     // Builds the challenger payload, encrypts it, posts it, returns the server JSON.
     class ChallengerService {
     public:
-        ChallengerService(std::shared_ptr<http::IHttpClient> http,
+        ChallengerService(std::shared_ptr<kf::http::IHttpClient> http,
                           std::shared_ptr<kf::crypto::IRsaEncryptor> encryptor,
                           cfg::AppConfig cfg);
 
@@ -30,7 +30,7 @@ namespace services {
             -> std::expected<long, std::string>;
 
     private:
-        std::shared_ptr<http::IHttpClient> http_;
+        std::shared_ptr<kf::http::IHttpClient> http_;
         std::shared_ptr<kf::crypto::IRsaEncryptor> encryptor_;
         cfg::AppConfig cfg_;
     };

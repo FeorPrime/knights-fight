@@ -1,7 +1,7 @@
 #ifndef KF_CLIENT_SSECLIENT_H
 #define KF_CLIENT_SSECLIENT_H
 
-#include "http/SseOutcome.h"
+#include "kf/sdk/http/SseOutcome.hpp"
 
 #include <functional>
 #include <string>
@@ -10,6 +10,9 @@
 namespace http {
 
     /// Reads a Server-Sent Events stream and hands every frame to a callback.
+    ///
+    /// This is the client's own copy, kept until the migration plan rewrites
+    /// the CLI against the SDK's `kf::http::IEventStream`.
     class SseClient {
     public:
         /// The view is only valid for the call - copy the frame to keep it.
@@ -25,8 +28,9 @@ namespace http {
         /// never reached - or the transport error that ended the transfer. cpr
         /// fills the error from the curl error code only, so a 404 arrives with
         /// `error.code == cpr::ErrorCode::OK` and is told apart from a connection
-        /// that died. See `describeStreamOutcome` for the rules the callers use.
-        [[nodiscard]] auto run() -> SseOutcome;
+        /// that died. See `kf::http::describeStreamOutcome` for the rules the
+        /// callers use.
+        [[nodiscard]] auto run() -> kf::http::SseOutcome;
 
     private:
         std::string _url;

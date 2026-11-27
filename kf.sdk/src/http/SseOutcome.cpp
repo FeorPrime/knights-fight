@@ -1,8 +1,8 @@
-#include "http/SseOutcome.h"
+#include "kf/sdk/http/SseOutcome.hpp"
 
 #include <format>
 
-namespace http {
+namespace kf::http {
 
     auto describeStreamOutcome(const SseOutcome& outcome) -> std::string {
         if (!outcome) {
@@ -35,4 +35,4 @@ namespace http {
         return {};
     }
 
-}
+} // namespace kf::http

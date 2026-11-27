@@ -110,7 +110,6 @@ Six executables are produced:
 | `build/test_udp` | UDP packet serialization, OTP resolution, and command validation tests |
 | `build/test_config` | Configuration layering: argument keys, configuration file, defaults, and value validation |
 | `build/test_board` | The text board: the grid, the fighters, the bonuses, and the bounds |
-| `build/test_sse` | The SSE frame parser: the frames, the comments, and the broken ones |
 | `build/test_match` | The match service: the endpoint templates, the state, and the frames |
 
 The match models and the crypto primitives live in the **kf.sdk** library now, so their tests
@@ -259,11 +258,10 @@ Note the HTTP API listens on **5000** in development; HTTP never runs on 5050 or
 ./build/test_config
 ./build/test_udp
 ./build/test_board
-./build/test_sse
 ./build/test_match
 ```
 
-The five files under `tests/` are standalone executables with their own `main()`; none is registered with CTest — there is no `enable_testing()` or `add_test()` in `CMakeLists.txt`, so `ctest` finds nothing. Run them directly. They use a counting `check` helper and not `assert`: a release build defines `NDEBUG`, and `assert` would compile the whole file away, so the executable would report success while testing nothing. The SDK's own tests (`kf.sdk/build/test_sdk`, `test_enums`, `test_models`, `test_otp`) are separate executables in the SDK's build directory — the client does not build them.
+The four files under `tests/` are standalone executables with their own `main()`; none is registered with CTest — there is no `enable_testing()` or `add_test()` in `CMakeLists.txt`, so `ctest` finds nothing. Run them directly. They use a counting `check` helper and not `assert`: a release build defines `NDEBUG`, and `assert` would compile the whole file away, so the executable would report success while testing nothing. The SDK's own tests (`kf.sdk/build/test_sdk`, `test_enums`, `test_models`, `test_otp`, `test_sse`) are separate executables in the SDK's build directory — the client does not build them.
 
 ## Layout
 
@@ -273,14 +271,14 @@ src/
 ├── cfg/          # AppConfig defaults and the layered configuration loader
 ├── cli/          # the command line front end
 ├── game/         # the text board renderer
-├── http/         # cpr-backed HTTP client behind an interface, plus the SSE client and its frame parser
+├── http/         # the SSE client - its own copy, until the CLI is rewritten against the SDK
 ├── services/     # AuthService, ChallengerService, KeyService, AvatarService, UdpCommandService, MatchService
 ├── udp/          # the UDP game-protocol client
 └── models/       # the request/response models of the auth and challenger endpoints
-tests/            # test_config.cpp, test_udp.cpp, test_board.cpp, test_sse.cpp, test_match.cpp
+tests/            # test_config.cpp, test_udp.cpp, test_board.cpp, test_match.cpp
 ```
 
-The HTTP client sits behind `http::IHttpClient` and the UDP client behind `udp::IUdpClient`, so the services can be exercised without a live server. The protocol — the match models, the UDP packet, the error vocabulary — belongs to the **kf.sdk** library next door, which the client links; the client keeps the CLI, the configuration, the board and the avatar upload.
+The HTTP client sits behind `kf::http::IHttpClient` of the SDK and the UDP client behind `udp::IUdpClient`, so the services can be exercised without a live server. The protocol — the match models, the UDP packet, the error vocabulary — belongs to the **kf.sdk** library next door, which the client links; the client keeps the CLI, the configuration, the board and the avatar upload.
 
 ## Known issues
 

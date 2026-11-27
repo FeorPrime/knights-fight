@@ -7,7 +7,7 @@
 
 #include "cfg/AppConfig.h"
 #include "kf/sdk/crypto/IRsaEncryptor.h"
-#include "http/IHttpClient.h"
+#include "kf/sdk/http/IHttpClient.hpp"
 #include "models/PublicKey.h"
 #include <expected>
 #include <memory>
@@ -19,7 +19,7 @@ namespace services {
     // Fetches the public key once and caches it for the session.
     class KeyService {
     public:
-        KeyService(std::shared_ptr<http::IHttpClient> http,
+        KeyService(std::shared_ptr<kf::http::IHttpClient> http,
                    std::shared_ptr<kf::crypto::IRsaEncryptor> encryptor,
                    cfg::AppConfig cfg);
 
@@ -29,7 +29,7 @@ namespace services {
         [[nodiscard]] auto current() const -> std::optional<models::PublicKey>;
 
     private:
-        std::shared_ptr<http::IHttpClient> http_;
+        std::shared_ptr<kf::http::IHttpClient> http_;
         std::shared_ptr<kf::crypto::IRsaEncryptor> encryptor_;
         cfg::AppConfig cfg_;
         std::optional<models::PublicKey> cached_;

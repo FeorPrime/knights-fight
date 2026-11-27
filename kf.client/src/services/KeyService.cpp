@@ -7,7 +7,7 @@
 
 namespace services {
 
-    KeyService::KeyService(std::shared_ptr<http::IHttpClient> http,
+    KeyService::KeyService(std::shared_ptr<kf::http::IHttpClient> http,
                            std::shared_ptr<kf::crypto::IRsaEncryptor> encryptor,
                            cfg::AppConfig cfg)
         : http_(std::move(http)),
@@ -18,7 +18,7 @@ namespace services {
         if (cached_) return {};
 
         auto resp = http_->get(cfg_.publicKeyUrl);
-        if (!resp) return std::unexpected(resp.error());
+        if (!resp) return std::unexpected(resp.error().message);
         if (resp->status < 200 || resp->status >= 300)
             return std::unexpected(std::string("HTTP ") + std::to_string(resp->status));
 

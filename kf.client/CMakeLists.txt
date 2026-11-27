@@ -29,10 +29,7 @@ add_executable(kf_client main.cpp
         src/services/KeyService.cpp
         src/services/MatchService.cpp
         src/services/UdpCommandService.cpp
-        src/http/CprHttpClient.cpp
         src/http/SseClient.cpp
-        src/http/SseFrameParser.cpp
-        src/http/SseOutcome.cpp
         src/udp/UdpClient.cpp
 )
 
@@ -101,26 +98,6 @@ target_link_libraries(test_board PRIVATE
         kf_sdk
 )
 
-add_executable(test_sse
-        tests/test_sse.cpp
-        src/http/SseFrameParser.cpp
-        src/http/SseOutcome.cpp
-)
-
-target_include_directories(test_sse PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/"
-)
-
-target_link_libraries(test_sse PRIVATE
-        nlohmann_json::nlohmann_json
-)
-
-# The source guard of the test reads the sources of the project, so the tests
-# know where they are no matter where the executable is started from.
-file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" KF_CLIENT_SOURCE_DIR)
-target_compile_definitions(test_sse PRIVATE KF_CLIENT_SOURCE_DIR="${KF_CLIENT_SOURCE_DIR}")
-
 add_executable(test_match
         tests/test_match.cpp
         src/services/MatchService.cpp
@@ -142,7 +119,6 @@ if(MSVC)
     target_compile_options(test_udp PRIVATE /W4 /utf-8)
     target_compile_options(test_config PRIVATE /W4 /utf-8)
     target_compile_options(test_board PRIVATE /W4 /utf-8)
-    target_compile_options(test_sse PRIVATE /W4 /utf-8)
     target_compile_options(test_match PRIVATE /W4 /utf-8)
 
     # cpr comes from the SDK's fetch, but vcpkg's post-link step fills the slot
@@ -167,6 +143,5 @@ else()
     target_compile_options(test_udp PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_config PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_board PRIVATE -Wall -Wextra -Wpedantic)
-    target_compile_options(test_sse PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_match PRIVATE -Wall -Wextra -Wpedantic)
 endif()

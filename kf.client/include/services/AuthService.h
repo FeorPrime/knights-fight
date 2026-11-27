@@ -10,7 +10,7 @@
 #include "kf/sdk/crypto/Base64.h"
 #include "kf/sdk/crypto/ClientKeyManager.h"
 #include "kf/sdk/crypto/IRsaEncryptor.h"
-#include "http/IHttpClient.h"
+#include "kf/sdk/http/IHttpClient.hpp"
 #include "models/AuthTokenRequest.h"
 #include "models/AuthTokenResponse.h"
 #include "services/KeyService.h"
@@ -22,7 +22,7 @@ namespace services {
 
     class AuthService {
     public:
-        AuthService(std::shared_ptr<http::IHttpClient> http,
+        AuthService(std::shared_ptr<kf::http::IHttpClient> http,
                     std::shared_ptr<kf::crypto::IRsaEncryptor> serverEncryptor,
                     std::shared_ptr<kf::crypto::ClientKeyManager> clientKeyManager,
                     std::shared_ptr<services::KeyService> keyService,
@@ -36,7 +36,7 @@ namespace services {
         [[nodiscard]] auto getToken() const -> std::optional<std::string>;
 
     private:
-        std::shared_ptr<http::IHttpClient> http_;
+        std::shared_ptr<kf::http::IHttpClient> http_;
         std::shared_ptr<kf::crypto::IRsaEncryptor> serverEncryptor_;
         std::shared_ptr<kf::crypto::ClientKeyManager> clientKeyManager_;
         std::shared_ptr<services::KeyService> keyService_;

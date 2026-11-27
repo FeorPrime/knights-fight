@@ -6,7 +6,7 @@
 #define KF_CLIENT_MATCHSERVICE_H
 
 #include "cfg/AppConfig.h"
-#include "http/IHttpClient.h"
+#include "kf/sdk/http/IHttpClient.hpp"
 #include "kf/sdk/Models.hpp"
 
 #include <expected>
@@ -18,7 +18,7 @@ namespace services {
     /// Reads the state of a match and parses the frames of its event stream.
     class MatchService {
     public:
-        MatchService(std::shared_ptr<http::IHttpClient> http, cfg::AppConfig cfg);
+        MatchService(std::shared_ptr<kf::http::IHttpClient> http, cfg::AppConfig cfg);
 
         /// The current state of a match.
         [[nodiscard]] auto getState(const std::string& matchId)
@@ -36,7 +36,7 @@ namespace services {
         [[nodiscard]] static auto withId(std::string url, const std::string& matchId)
             -> std::string;
 
-        std::shared_ptr<http::IHttpClient> http_;
+        std::shared_ptr<kf::http::IHttpClient> http_;
         cfg::AppConfig cfg_;
     };
 

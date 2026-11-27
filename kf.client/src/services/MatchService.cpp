@@ -4,13 +4,13 @@
 
 namespace services {
 
-    MatchService::MatchService(std::shared_ptr<http::IHttpClient> http, cfg::AppConfig cfg)
+    MatchService::MatchService(std::shared_ptr<kf::http::IHttpClient> http, cfg::AppConfig cfg)
         : http_(std::move(http)), cfg_(std::move(cfg)) {}
 
     auto MatchService::getState(const std::string& matchId)
         -> std::expected<kf::MatchState, std::string> {
         auto response = http_->get(withId(cfg_.matchStateUrl, matchId));
-        if (!response) return std::unexpected(response.error());
+        if (!response) return std::unexpected(response.error().message);
 
         if (response->status < 200 || response->status >= 300) {
             return std::unexpected(

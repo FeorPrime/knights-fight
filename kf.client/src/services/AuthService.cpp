@@ -55,7 +55,7 @@ std::string bytesToHex(std::span<const std::byte> bytes) {
     return oss.str();
 }
 
-AuthService::AuthService(std::shared_ptr<http::IHttpClient> http,
+AuthService::AuthService(std::shared_ptr<kf::http::IHttpClient> http,
                          std::shared_ptr<kf::crypto::IRsaEncryptor> serverEncryptor,
                          std::shared_ptr<kf::crypto::ClientKeyManager> clientKeyManager,
                          std::shared_ptr<services::KeyService> keyService,
@@ -91,7 +91,7 @@ auto AuthService::login(const std::string& challengerName, const std::string& se
 
     // 5. POST to /api/Auth/login
     auto resp = http_->post(cfg_.loginUrl, envelope.dump(), "application/json");
-    if (!resp) return std::unexpected(resp.error());
+    if (!resp) return std::unexpected(resp.error().message);
     if (resp->status == 403) return std::unexpected("Authentication failed (403)");
     if (resp->status < 200 || resp->status >= 300)
         return std::unexpected(std::format("HTTP {}", resp->status));

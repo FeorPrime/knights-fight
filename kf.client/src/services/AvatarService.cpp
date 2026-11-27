@@ -39,7 +39,7 @@ namespace services {
 
     }
 
-    AvatarService::AvatarService(std::shared_ptr<http::IHttpClient> http, cfg::AppConfig cfg)
+    AvatarService::AvatarService(std::shared_ptr<kf::http::IHttpClient> http, cfg::AppConfig cfg)
         : http_(std::move(http)),
           cfg_(std::move(cfg)) {}
 
@@ -74,7 +74,7 @@ namespace services {
         }
         url.replace(placeholder, 4, std::to_string(challengerId));
 
-        const http::MultipartFile part{
+        const kf::http::MultipartFile part{
             .fieldName = "avatar",
             .fileName = std::format("avatar{}", imageType->extension),
             .contentType = imageType->contentType,
@@ -82,7 +82,7 @@ namespace services {
         };
 
         auto response = http_->postMultipart(url, part, jwt);
-        if (!response) return std::unexpected(response.error());
+        if (!response) return std::unexpected(response.error().message);
 
         if (response->status < 200 || response->status >= 300) {
             return std::unexpected(std::format("Avatar upload failed (HTTP {})", response->status));

@@ -1,10 +1,10 @@
-#ifndef KF_CLIENT_SSEOUTCOME_H
-#define KF_CLIENT_SSEOUTCOME_H
+#ifndef KF_SDK_HTTP_SSEOUTCOME_HPP
+#define KF_SDK_HTTP_SSEOUTCOME_HPP
 
 #include <expected>
 #include <string>
 
-namespace http {
+namespace kf::http {
 
     /// What a finished stream run reports: the HTTP status the server answered,
     /// or the transport error that ended the transfer.
@@ -28,6 +28,6 @@ namespace http {
     ///   that the stream never finished.
     [[nodiscard]] auto describeStreamOutcome(const SseOutcome& outcome) -> std::string;
 
-}
+} // namespace kf::http
 
-#endif //KF_CLIENT_SSEOUTCOME_H
+#endif // KF_SDK_HTTP_SSEOUTCOME_HPP

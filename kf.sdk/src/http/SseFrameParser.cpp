@@ -1,6 +1,6 @@
-#include "http/SseFrameParser.h"
+#include "kf/sdk/http/SseFrameParser.hpp"
 
-namespace http {
+namespace kf::http {
 
     namespace {
 
@@ -53,4 +53,4 @@ namespace http {
         return frames;
     }
 
-}
+} // namespace kf::http
