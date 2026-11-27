@@ -45,10 +45,18 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(cpr nlohmann_json)
 
 # Restore the caller's state exactly: the cache entry as it was - or none at
-# all, so a later option() in the caller behaves as it would have - and the
-# normal variable as it was.
+# all - and the normal variable as it was.
+#
+# An empty cache entry is removed rather than written back: an empty value
+# swallows a later option() in the caller, so a parent that already carries
+# one (the poisoned entry an earlier version of this file wrote) must be able
+# to declare its own option() and have it take effect.
 if(KF_SDK_SAVED_BUILD_SHARED_LIBS_IN_CACHE)
-    set(BUILD_SHARED_LIBS "${KF_SDK_SAVED_BUILD_SHARED_LIBS_CACHE}" CACHE BOOL "" FORCE)
+    if(NOT KF_SDK_SAVED_BUILD_SHARED_LIBS_CACHE STREQUAL "")
+        set(BUILD_SHARED_LIBS "${KF_SDK_SAVED_BUILD_SHARED_LIBS_CACHE}" CACHE BOOL "" FORCE)
+    else()
+        unset(BUILD_SHARED_LIBS CACHE)
+    endif()
 else()
     unset(BUILD_SHARED_LIBS CACHE)
 endif()
