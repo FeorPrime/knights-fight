@@ -38,10 +38,8 @@ public abstract class StreamEndpoint<TEvent>(string uriPattern) : ApiMethod(uriP
     public override void MapEndpoint(WebApplication app)
         => app.MapGet(UriPattern, Stream);
 
-    public virtual async Task Stream(IHttpContextAccessor contextAccessor, CancellationToken cancellationToken)
+    public virtual async Task Stream(HttpContext context, CancellationToken cancellationToken)
     {
-        var context = contextAccessor.HttpContext!;
-
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "text/event-stream";
         context.Response.Headers["Cache-Control"] = "no-cache";

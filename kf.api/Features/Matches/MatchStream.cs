@@ -22,9 +22,8 @@ public class MatchStream(
     [Tags("Match")]
     [EndpointSummary("Stream the state and the turns of a match")]
     [EndpointDescription("Provides a Server-Sent Events stream of a match by its match ID")]
-    public override async Task Stream(IHttpContextAccessor contextAccessor, CancellationToken cancellationToken)
+    public override async Task Stream(HttpContext context, CancellationToken cancellationToken)
     {
-        var context = contextAccessor.HttpContext!;
         var rawId = context.Request.RouteValues["id"]?.ToString();
 
         if (!Guid.TryParse(rawId, out var matchId) || gameManager.GetGame(matchId) is null)
@@ -34,7 +33,7 @@ public class MatchStream(
             return;
         }
 
-        await base.Stream(contextAccessor, cancellationToken);
+        await base.Stream(context, cancellationToken);
     }
 
     protected override async IAsyncEnumerable<MatchEventFrameDto> ReadEvents(

@@ -15,9 +15,9 @@ public class ChallengerStream(INewcomerNotificationService notificationService)
     [Tags("Challenger")]
     [EndpointSummary("Get newcomers stream data")]
     [EndpointDescription("Show all players, who handle registration in last few minutes")]
-    public override async Task Stream(IHttpContextAccessor contextAccessor, CancellationToken cancellationToken)
+    public override async Task Stream(HttpContext context, CancellationToken cancellationToken)
     {
-        await base.Stream(contextAccessor, cancellationToken);
+        await base.Stream(context, cancellationToken);
     }
 
     

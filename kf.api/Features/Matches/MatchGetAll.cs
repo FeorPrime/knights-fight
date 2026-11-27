@@ -5,7 +5,7 @@ using KnightFight.Game.Management;
 
 namespace KnightFight.Api.Features.Matches;
 
-public class MatchesGetAll(IGameManager gameManager) : GetEndpoint(ApiMap.Match.GET_ALL)
+public class MatchGetAll(IGameManager gameManager) : GetEndpoint(ApiMap.Match.GET_ALL)
 {
     
     [Tags("Match")]

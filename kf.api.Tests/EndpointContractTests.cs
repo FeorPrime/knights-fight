@@ -569,6 +569,19 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
     /// </summary>
     private static async Task<MatchEventFrameDto> ReadFrameAsync(StreamReader reader, CancellationToken cancellationToken)
     {
+        var json = await ReadRawFrameAsync(reader, cancellationToken);
+        return JsonSerializer.Deserialize<MatchEventFrameDto>(json, JsonOptions)
+               ?? throw new InvalidOperationException("The event frame was not a match frame.");
+    }
+
+    /// <summary>
+    /// Reads the payload of the next "data: {json}" frame of a Server-Sent Events
+    /// response as it goes over the wire - the raw text, not a deserialized object.
+    /// The clients read the field names case-sensitively, so the spelling on the
+    /// wire is the contract.
+    /// </summary>
+    private static async Task<string> ReadRawFrameAsync(StreamReader reader, CancellationToken cancellationToken)
+    {
         while (true)
         {
             var line = await reader.ReadLineAsync(cancellationToken);
@@ -582,9 +595,7 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
                 continue;
             }
 
-            var json = line["data: ".Length..];
-            return JsonSerializer.Deserialize<MatchEventFrameDto>(json, JsonOptions)
-                   ?? throw new InvalidOperationException("The event frame was not a match frame.");
+            return line["data: ".Length..];
         }
     }
 
@@ -647,6 +658,37 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
     {
         var response = await _client.GetAsync("/api/match/11111111-2222-3333-4444-555555555555/state");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task MatchState_WritesTheStateInCamelCase()
+    {
+        var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        var matchService = _factory.Services.GetRequiredService<ILobbyMatchService>();
+
+        await ClearReadyFlagsAsync();
+
+        await seedsProvider.ForceAdd("CaseKnightA", "SEED-A");
+        await seedsProvider.ForceAdd("CaseKnightB", "SEED-B");
+        await seedsProvider.SetReady("CaseKnightA", true);
+        await seedsProvider.SetReady("CaseKnightB", true);
+
+        var outcome = await matchService.TryStartMatchesAsync();
+        var match = Assert.Single(outcome.StartedMatches);
+
+        var response = await _client.GetAsync($"/api/match/{match.Id}/state");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        // The raw body, not a deserialized object: the clients read the field names
+        // case-sensitively, so the spelling on the wire is the contract. The other
+        // tests of this file deserialize with PropertyNameCaseInsensitive = true and
+        // would not notice a change of the casing.
+        var raw = await response.Content.ReadAsStringAsync();
+
+        Assert.Contains("\"matchId\"", raw);
+        Assert.DoesNotContain("\"MatchId\"", raw);
+        Assert.Contains("\"hitPoints\"", raw);
+        Assert.DoesNotContain("\"HitPoints\"", raw);
     }
 
     [Fact]
@@ -732,6 +774,43 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
     {
         var response = await _client.GetAsync("/api/match/11111111-2222-3333-4444-555555555555/stream");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task MatchStream_WritesTheFirstFrameInCamelCase()
+    {
+        var seedsProvider = _factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        var matchService = _factory.Services.GetRequiredService<ILobbyMatchService>();
+
+        await ClearReadyFlagsAsync();
+
+        await seedsProvider.ForceAdd("FrameCaseKnightA", "SEED-A");
+        await seedsProvider.ForceAdd("FrameCaseKnightB", "SEED-B");
+        await seedsProvider.SetReady("FrameCaseKnightA", true);
+        await seedsProvider.SetReady("FrameCaseKnightB", true);
+
+        var outcome = await matchService.TryStartMatchesAsync();
+        var match = Assert.Single(outcome.StartedMatches);
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/match/{match.Id}/stream");
+        using var response = await _client.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellation.Token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellation.Token));
+
+        // The raw data line of the first frame - the clients parse the field names
+        // case-sensitively, so the spelling on the wire is the contract.
+        var raw = await ReadRawFrameAsync(reader, cancellation.Token);
+
+        Assert.Contains("\"matchId\"", raw);
+        Assert.DoesNotContain("\"MatchId\"", raw);
+        Assert.Contains("\"hitPoints\"", raw);
+        Assert.DoesNotContain("\"HitPoints\"", raw);
     }
 
     [Fact]
