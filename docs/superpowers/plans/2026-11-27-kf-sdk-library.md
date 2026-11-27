@@ -21,6 +21,8 @@
 - `Error::message` never contains a secret, a decrypted payload, an OTP seed or a JWT. The SDK **never writes to stdout or stderr** — the moved auth code's debug prints are dropped.
 - Tests are standalone executables with their own `main()`, none registered with CTest, run directly. They use a counting `check` helper and **never `assert`** — a release build defines `NDEBUG` and `assert` would compile the assertions away, so the executable would report success while testing nothing.
 - Dependencies are fetched by `kf.sdk/cmake/FetchDeps.cmake` with the same pins as `kf.client`: cpr `1.10.5`, nlohmann_json `v3.11.3`. `CPR_USE_SYSTEM_CURL` defaults to `ON`.
+- **cpr is built static inside the SDK.** cpr declares `option(BUILD_SHARED_LIBS ... ON)`, so without this the fetched cpr is a shared library and the SDK's artifacts carry it as a runtime dependency instead of holding it inside. The value is restored right after the fetch, so a parent project keeps deciding the linkage of its own targets.
+- **No public header under `kf.sdk/include/` may include `cpr/cpr.h`.** nlohmann-json is a PUBLIC dependency because the public headers include `nlohmann/json.hpp`; cpr is PRIVATE because nothing public may leak it.
 - `CMAKE_POSITION_INDEPENDENT_CODE ON` before `FetchContent_MakeAvailable`, so the static cpr can be linked into the shared `kf_sdk_c`.
 - Compiler flags: MSVC `/W4 /utf-8`, otherwise `-Wall -Wextra -Wpedantic`.
 - Build directory: `kf.sdk/build/` (already covered by the repo's `.gitignore` `build/` rule).
@@ -391,7 +393,16 @@ FetchContent_Declare(
         GIT_PROGRESS   TRUE
 )
 
+# cpr declares option(BUILD_SHARED_LIBS ... ON), so without this the fetched cpr
+# would be a shared library and the SDK's artifacts would carry it as a runtime
+# dependency instead of holding it inside. The value is restored right after the
+# fetch, so a parent project keeps deciding the linkage of its own targets.
+set(KF_SDK_SAVED_BUILD_SHARED_LIBS "${BUILD_SHARED_LIBS}")
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
 FetchContent_MakeAvailable(cpr nlohmann_json)
+
+set(BUILD_SHARED_LIBS "${KF_SDK_SAVED_BUILD_SHARED_LIBS}" CACHE BOOL "" FORCE)
 ```
 
 Create `kf.sdk/CMakeLists.txt`:
@@ -908,7 +919,8 @@ In `kf.sdk/tests/test_models.cpp`, replace `#include "models/MatchState.h"` with
 
 - [ ] **Step 5: Register the sources and the test in CMake**
 
-In `kf.sdk/CMakeLists.txt`, add `src/models.cpp`? — no: the models are header-only (the `from_json` functions live in the header). Add the test instead:
+In `kf.sdk/CMakeLists.txt`, the models are header-only (the `from_json` functions live in
+the header), so there is no source to add. Add the test instead:
 
 ```cmake
     add_executable(test_models tests/test_models.cpp)
@@ -920,13 +932,32 @@ In `kf.sdk/CMakeLists.txt`, add `src/models.cpp`? — no: the models are header-
     endif()
 ```
 
-In `kf.client/CMakeLists.txt`, remove the `test_models` target — its source has moved. The client's `kf_client` target keeps compiling `src/models/` sources until the migration plan; the moved header `include/models/MatchState.h` is gone, so the client's `MatchService.h` must include the SDK's header until the migration. To keep the tree compiling in this task, add the SDK to the client **now**:
+In `kf.client/CMakeLists.txt`, remove the `test_models` target — its source has moved.
+
+**The SDK owns the dependency fetching from here on.** The client's
+`include(cmake/FetchDeps.cmake)` would populate cpr and nlohmann-json a second time, and
+two `FetchContent_MakeAvailable` calls for the same content in one build are a CMake
+error. So the client picks up the SDK — which fetches the dependencies — and drops its own
+fetching:
 
 ```cmake
+# The protocol lives in the SDK: the client keeps the CLI, the configuration,
+# the board and the avatar upload. The SDK fetches cpr and nlohmann-json, so
+# the client does not fetch them a second time.
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../kf.sdk ${CMAKE_CURRENT_BINARY_DIR}/kf_sdk_build)
 ```
 
-and in `kf.client/include/services/MatchService.h` replace `#include "models/MatchState.h"` with `#include "kf/sdk/Models.hpp"`, and in `kf.client/src/services/MatchService.cpp` replace `models::MatchState` with `kf::MatchState` and `models::MatchEventFrame` with `kf::MatchEventFrame`.
+Delete the client's `include(cmake/FetchDeps.cmake)` line and its
+`kf.client/cmake/FetchDeps.cmake` file. The targets `cpr::cpr` and
+`nlohmann_json::nlohmann_json` are global in CMake, so the client keeps using them — the
+`kf_client` and `test_config` targets still link `nlohmann_json::nlohmann_json`, and the
+client's own `src/http/CprHttpClient.cpp` still links `cpr::cpr` until the migration
+rewrites it.
+
+And in `kf.client/include/services/MatchService.h` replace `#include "models/MatchState.h"`
+with `#include "kf/sdk/Models.hpp"`, and in `kf.client/src/services/MatchService.cpp`
+replace `models::MatchState` with `kf::MatchState` and `models::MatchEventFrame` with
+`kf::MatchEventFrame`.
 
 The client's `kf_client` target keeps compiling `src/services/MatchService.cpp` — the
 models are header-only, so there is no `src/models` to move.
@@ -4872,11 +4903,26 @@ git commit -m "docs(kf.sdk): document the library, the C ABI and the bot loop"
 4. **`IHttpClient::post` grew a bearer token.** The lobby's long poll is
    protected by the JWT, and the interface could not carry it.
 
+**Decisions taken during execution (recorded here so the plan and the code agree)**
+
+1. **cpr is built static** (the review of Task 1 found that cpr's
+   `option(BUILD_SHARED_LIBS ON)` leaks into the cache and built the core as a shared
+   library, which broke the plan's promise that the C ABI library is self-contained).
+   `kf.sdk/cmake/FetchDeps.cmake` now scopes `BUILD_SHARED_LIBS OFF` around the fetch
+   and restores the previous value right after it.
+2. **`kf::Config` keeps `baseUrl` private** and offers `setBaseUrl()`, which re-derives
+   every endpoint (the review of Task 1 found that a public `baseUrl` left the derived
+   URLs stale). The seven endpoint URLs stay public: the client overrides single
+   endpoints on purpose.
+3. **The client's `cmake/AlignCprRuntime.cmake` also looks in the SDK's build tree**,
+   because the SDK owns the fetch. The script keeps its "no cpr DLL → return" behaviour,
+   so a static cpr cannot break the Windows build.
+
 **Known gaps**
 
 - The C ABI's callback form reports the frames only; the end of the stream is
-  reported by the poll. Reporting it through `kf_sdk_error_callback` as well is
-  a follow-up.
+  reported by the poll. Reporting it through `kf_sdk_error_callback` as well is a
+  follow-up.
 - The `.NET` bot (`kf.bot/`) keeps its own protocol implementation — a .NET
   process cannot link a C++ static library. The C ABI is the seam for a later
   migration.

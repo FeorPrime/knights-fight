@@ -42,13 +42,11 @@
 
 - [ ] **Step 1: Link the SDK**
 
-In `kf.client/CMakeLists.txt`, after `include(cmake/FetchDeps.cmake)`, add:
-
-```cmake
-# The protocol lives in the SDK: the client keeps the CLI, the configuration,
-# the board and the avatar upload.
-add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../kf.sdk ${CMAKE_CURRENT_BINARY_DIR}/kf_sdk_build)
-```
+The `add_subdirectory` line is **already** in `kf.client/CMakeLists.txt` — the library
+plan's Task 3 added it so the client could keep compiling while the code moved. Keep it
+where it is; do not add a second one. The client's own `include(cmake/FetchDeps.cmake)` is
+already gone for the same reason: the SDK fetches cpr and nlohmann-json, and fetching them
+twice is a CMake error.
 
 The `kf_client` target keeps only the client's own sources:
 
@@ -260,7 +258,8 @@ and add the two helpers to the class:
 ```cpp
     auto CliApp::sdkConfig() const -> kf::Config {
         kf::Config config;
-        config.baseUrl = cfg_.baseUrl;
+        // setBaseUrl re-derives every endpoint from the new base.
+        config.setBaseUrl(cfg_.baseUrl);
         config.udpHost = cfg_.udpHost;
         config.udpPort = cfg_.udpPort;
 
