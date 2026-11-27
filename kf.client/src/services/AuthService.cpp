@@ -56,8 +56,8 @@ std::string bytesToHex(std::span<const std::byte> bytes) {
 }
 
 AuthService::AuthService(std::shared_ptr<http::IHttpClient> http,
-                         std::shared_ptr<crypto::IRsaEncryptor> serverEncryptor,
-                         std::shared_ptr<crypto::ClientKeyManager> clientKeyManager,
+                         std::shared_ptr<kf::crypto::IRsaEncryptor> serverEncryptor,
+                         std::shared_ptr<kf::crypto::ClientKeyManager> clientKeyManager,
                          std::shared_ptr<services::KeyService> keyService,
                          cfg::AppConfig cfg)
     : http_(std::move(http)),
@@ -85,7 +85,7 @@ auto AuthService::login(const std::string& challengerName, const std::string& se
     nlohmann::json envelope;
     envelope["Algorithm"] = "RSA-OAEP-SHA256";
     envelope["Version"] = "1.0";
-    envelope["Payload"] = crypto::base64Encode(
+    envelope["Payload"] = kf::crypto::base64Encode(
         std::as_bytes(std::span{encryptedInner->data(), encryptedInner->size()}));
     envelope["OpenPayload"] = clientKeyManager_->getPublicKeyPem();
 
@@ -112,10 +112,10 @@ auto AuthService::login(const std::string& challengerName, const std::string& se
 //    models::AuthTokenResponse authResp = j.get<models::AuthTokenResponse>();
 
     // 7. Decode Base64 fields
-    auto encKeyBytes = crypto::base64Decode(authResp.encryptedKey);
-    auto nonceBytes = crypto::base64Decode(authResp.nonce);
-    auto cipherBytes = crypto::base64Decode(authResp.ciphertext);
-    auto tagBytes = crypto::base64Decode(authResp.tag);
+    auto encKeyBytes = kf::crypto::base64Decode(authResp.encryptedKey);
+    auto nonceBytes = kf::crypto::base64Decode(authResp.nonce);
+    auto cipherBytes = kf::crypto::base64Decode(authResp.ciphertext);
+    auto tagBytes = kf::crypto::base64Decode(authResp.tag);
 
     auto val = encKeyBytes.value();
 
@@ -139,7 +139,7 @@ auto AuthService::login(const std::string& challengerName, const std::string& se
 #endif
 
     // 9. Decrypt the JWT payload using AES-256-GCM
-    auto jwtPlaintext = crypto::AesGcmDecryptor::decrypt(
+    auto jwtPlaintext = kf::crypto::AesGcmDecryptor::decrypt(
         std::as_bytes(std::span{aesKey->data(), aesKey->size()}),
         std::as_bytes(std::span{nonceBytes->data(), nonceBytes->size()}),
         std::as_bytes(std::span{cipherBytes->data(), cipherBytes->size()}),

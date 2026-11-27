@@ -2,8 +2,8 @@
 // Created by Бесхмельницкий Антон on 19.10.2026.
 //
 
-#ifndef KF_CLIENT_IRSAENCRYPTOR_H
-#define KF_CLIENT_IRSAENCRYPTOR_H
+#ifndef KF_SDK_CRYPTO_IRSAENCRYPTOR_HPP
+#define KF_SDK_CRYPTO_IRSAENCRYPTOR_HPP
 
 #include <cstddef>
 #include <expected>
@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace crypto {
+namespace kf::crypto {
 
     class IRsaEncryptor {
     public:
@@ -29,4 +29,4 @@ namespace crypto {
 
 }
 
-#endif //KF_CLIENT_IRSAENCRYPTOR_H
+#endif //KF_SDK_CRYPTO_IRSAENCRYPTOR_HPP

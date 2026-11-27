@@ -3,7 +3,7 @@
 //
 
 #include "services/ChallengerService.h"
-#include "crypto/Base64.h"
+#include "kf/sdk/crypto/Base64.h"
 #include <nlohmann/json.hpp>
 #include <format>
 #include <span>
@@ -11,7 +11,7 @@
 namespace services {
 
     ChallengerService::ChallengerService(std::shared_ptr<http::IHttpClient> http,
-                                         std::shared_ptr<crypto::IRsaEncryptor> encryptor,
+                                         std::shared_ptr<kf::crypto::IRsaEncryptor> encryptor,
                                          cfg::AppConfig cfg)
         : http_(std::move(http)),
           encryptor_(std::move(encryptor)),
@@ -32,7 +32,7 @@ namespace services {
         // 3. Wrap encrypted bytes in an outer JSON (base64).
         //    Adjust the field name ("payload") when you show me the expected schema.
         nlohmann::json outer;
-        outer["payload"] = crypto::base64Encode(
+        outer["payload"] = kf::crypto::base64Encode(
             std::as_bytes(std::span{enc->data(), enc->size()}));
 
         // 4. POST

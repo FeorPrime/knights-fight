@@ -22,6 +22,13 @@ add_library(kf_sdk STATIC
         src/Config.cpp
         src/Enums.cpp
         src/Models.cpp
+        src/crypto/Base32.cpp
+        src/crypto/Base64.cpp
+        src/crypto/OtpService.cpp
+        src/crypto/ClientKeyManager.cpp
+        src/crypto/OpensslRsaEncryptor.cpp
+        src/crypto/AesGcmDecryptor.cpp
+        src/crypto/JwtPayload.cpp
 )
 
 target_include_directories(kf_sdk PUBLIC
@@ -32,9 +39,11 @@ target_include_directories(kf_sdk PUBLIC
 # from_json functions live in the headers - so its include directories have to
 # reach the consumers. cpr is PRIVATE because no public header may include
 # cpr/cpr.h: a cpr type in a public header would break every consumer.
+# OpenSSL::Crypto is PUBLIC for the same reason: the crypto headers include
+# <openssl/evp.h>, so a consumer of kf/sdk/crypto/*.h needs OpenSSL's headers.
 target_link_libraries(kf_sdk
-        PUBLIC nlohmann_json::nlohmann_json
-        PRIVATE OpenSSL::SSL OpenSSL::Crypto cpr::cpr
+        PUBLIC nlohmann_json::nlohmann_json OpenSSL::Crypto
+        PRIVATE OpenSSL::SSL cpr::cpr
 )
 
 if(MSVC)
@@ -66,5 +75,13 @@ if(KF_SDK_BUILD_TESTS)
         target_compile_options(test_models PRIVATE /W4 /utf-8)
     else()
         target_compile_options(test_models PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    add_executable(test_otp tests/test_otp.cpp)
+    target_link_libraries(test_otp PRIVATE kf_sdk)
+    if(MSVC)
+        target_compile_options(test_otp PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(test_otp PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 endif()

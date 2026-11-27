@@ -2,8 +2,8 @@
 // Created by Бесхмельницкий Антон on 20.10.2026.
 //
 
-#ifndef KF_CLIENT_CLIENTKEYMANAGER_H
-#define KF_CLIENT_CLIENTKEYMANAGER_H
+#ifndef KF_SDK_CRYPTO_CLIENTKEYMANAGER_HPP
+#define KF_SDK_CRYPTO_CLIENTKEYMANAGER_HPP
 
 #include <expected>
 #include <span>
@@ -12,7 +12,7 @@
 #include <memory>
 #include <openssl/evp.h>
 
-namespace crypto {
+namespace kf::crypto {
 
     class ClientKeyManager {
     public:
@@ -39,4 +39,4 @@ namespace crypto {
 
 }
 
-#endif //KF_CLIENT_CLIENTKEYMANAGER_H
+#endif //KF_SDK_CRYPTO_CLIENTKEYMANAGER_HPP

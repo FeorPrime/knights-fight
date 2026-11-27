@@ -2,10 +2,10 @@
 // Created for KnightFight client OTP support.
 //
 
-#include "crypto/Base32.h"
+#include "kf/sdk/crypto/Base32.h"
 #include <cctype>
 
-namespace crypto {
+namespace kf::crypto {
 
     namespace {
         constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";

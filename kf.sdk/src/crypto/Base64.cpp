@@ -2,7 +2,7 @@
 // Created by Бесхмельницкий Антон on 19.10.2026.
 //
 
-#include "crypto/Base64.h"
+#include "kf/sdk/crypto/Base64.h"
 #include <cstddef>
 #include <span>
 #include <openssl/bio.h>
@@ -10,7 +10,7 @@
 #include <openssl/evp.h>
 #include <format>
 
-namespace crypto {
+namespace kf::crypto {
 
     auto base64Encode(std::span<const std::byte> in) -> std::string {
         if (in.empty()) return {};

@@ -2,11 +2,11 @@
 // Created by Бесхмельницкий Антон on 07.11.2026.
 //
 
-#include "crypto/JwtPayload.h"
-#include "crypto/Base64.h"
+#include "kf/sdk/crypto/JwtPayload.h"
+#include "kf/sdk/crypto/Base64.h"
 #include <nlohmann/json.hpp>
 
-namespace crypto {
+namespace kf::crypto {
 
     auto extractSubject(std::string_view jwt) -> std::expected<long, std::string> {
         const auto firstDot = jwt.find('.');

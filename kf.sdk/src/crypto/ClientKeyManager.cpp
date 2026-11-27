@@ -2,14 +2,14 @@
 // Created by Бесхмельницкий Антон on 20.10.2026.
 //
 
-#include "crypto/ClientKeyManager.h"
+#include "kf/sdk/crypto/ClientKeyManager.h"
 #include <openssl/pem.h>
 #include <openssl/err.h>
 #include <openssl/rsa.h>
 #include <format>
 #include <span>
 
-namespace crypto {
+namespace kf::crypto {
 
 void ClientKeyManager::PkeyDeleter::operator()(EVP_PKEY* p) const { EVP_PKEY_free(p); }
 ClientKeyManager::ClientKeyManager() = default;

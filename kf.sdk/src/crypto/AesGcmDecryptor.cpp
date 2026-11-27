@@ -1,7 +1,7 @@
 //
 // Created by Бесхмельницкий Антон on 20.10.2026.
 //
-#include "crypto/AesGcmDecryptor.h"
+#include "kf/sdk/crypto/AesGcmDecryptor.h"
 
 #include <expected>
 #include <openssl/evp.h>
@@ -9,7 +9,7 @@
 #include <format>
 #include <memory>
 
-namespace crypto {
+namespace kf::crypto {
     namespace {
         std::string lastOpenSslError() {
             unsigned long e = ERR_get_error();

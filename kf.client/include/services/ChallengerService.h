@@ -6,7 +6,7 @@
 #define KF_CLIENT_CHALLENGERSERVICE_H
 
 #include "cfg/AppConfig.h"
-#include "crypto/IRsaEncryptor.h"
+#include "kf/sdk/crypto/IRsaEncryptor.h"
 #include "http/IHttpClient.h"
 #include "models/ChallengerRequest.h"
 #include <expected>
@@ -19,7 +19,7 @@ namespace services {
     class ChallengerService {
     public:
         ChallengerService(std::shared_ptr<http::IHttpClient> http,
-                          std::shared_ptr<crypto::IRsaEncryptor> encryptor,
+                          std::shared_ptr<kf::crypto::IRsaEncryptor> encryptor,
                           cfg::AppConfig cfg);
 
         [[nodiscard]] auto createChallenger(const models::ChallengerRequest& req)
@@ -31,7 +31,7 @@ namespace services {
 
     private:
         std::shared_ptr<http::IHttpClient> http_;
-        std::shared_ptr<crypto::IRsaEncryptor> encryptor_;
+        std::shared_ptr<kf::crypto::IRsaEncryptor> encryptor_;
         cfg::AppConfig cfg_;
     };
 

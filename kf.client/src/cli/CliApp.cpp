@@ -1,9 +1,9 @@
 #include "cli/CliApp.h"
 
-#include "crypto/ClientKeyManager.h"
-#include "crypto/JwtPayload.h"
-#include "crypto/OpensslRsaEncryptor.h"
-#include "crypto/OtpService.h"
+#include "kf/sdk/crypto/ClientKeyManager.h"
+#include "kf/sdk/crypto/JwtPayload.h"
+#include "kf/sdk/crypto/OpensslRsaEncryptor.h"
+#include "kf/sdk/crypto/OtpService.h"
 #include "game/BoardRenderer.h"
 #include "http/CprHttpClient.h"
 #include "http/SseClient.h"
@@ -148,8 +148,8 @@ namespace cli {
     std::expected<AuthenticatedChallenger, std::string>
     CliApp::authenticate(const std::string& name, const std::string& secret) {
         auto http = std::make_shared<http::CprHttpClient>();
-        auto serverEncryptor = std::make_shared<crypto::OpensslRsaEncryptor>();
-        auto clientKeyManager = std::make_shared<crypto::ClientKeyManager>();
+        auto serverEncryptor = std::make_shared<kf::crypto::OpensslRsaEncryptor>();
+        auto clientKeyManager = std::make_shared<kf::crypto::ClientKeyManager>();
         auto keyService = std::make_shared<services::KeyService>(http, serverEncryptor, cfg_);
         services::AuthService auth(http, serverEncryptor, clientKeyManager, keyService, cfg_);
 
@@ -164,7 +164,7 @@ namespace cli {
 
         const auto& login = loginResult.value();
 
-        auto id = crypto::extractSubject(login.jwt);
+        auto id = kf::crypto::extractSubject(login.jwt);
         if (!id) {
             return std::unexpected(std::format("Cannot read the challenger id: {}", id.error()));
         }
@@ -212,7 +212,7 @@ namespace cli {
         std::string avatarPath = args.size() > 2 ? args[2] : "";
 
         auto http = std::make_shared<http::CprHttpClient>();
-        auto serverEncryptor = std::make_shared<crypto::OpensslRsaEncryptor>();
+        auto serverEncryptor = std::make_shared<kf::crypto::OpensslRsaEncryptor>();
         auto keyService = std::make_shared<services::KeyService>(http, serverEncryptor, cfg_);
         services::ChallengerService challengers(http, serverEncryptor, cfg_);
 
@@ -268,8 +268,8 @@ namespace cli {
         std::string secret = args.size() > 1 ? args[1] : "s3cret";
 
         auto http = std::make_shared<http::CprHttpClient>();
-        auto serverEncryptor = std::make_shared<crypto::OpensslRsaEncryptor>();
-        auto clientKeyManager = std::make_shared<crypto::ClientKeyManager>();
+        auto serverEncryptor = std::make_shared<kf::crypto::OpensslRsaEncryptor>();
+        auto clientKeyManager = std::make_shared<kf::crypto::ClientKeyManager>();
         auto keyService = std::make_shared<services::KeyService>(http, serverEncryptor, cfg_);
         services::AuthService auth(http, serverEncryptor, clientKeyManager, keyService, cfg_);
 
@@ -307,7 +307,7 @@ namespace cli {
 
         // 4. Test OTP
         std::cout << "4. Testing OTP against "<<cfg_.testOtpUrl<<" endpoint...\n";
-        auto otpCodeResult = crypto::OtpService::generateTotp(authResult.otp);
+        auto otpCodeResult = kf::crypto::OtpService::generateTotp(authResult.otp);
         if (!otpCodeResult) {
             std::cerr << std::format("   [!] Failed to generate OTP code: {}\n", otpCodeResult.error());
             return 1;
@@ -363,8 +363,8 @@ namespace cli {
         if (!secretOrToken.starts_with("eyJ")) {
             // Treat as secret, perform login to obtain JWT
             auto http = std::make_shared<http::CprHttpClient>();
-            auto serverEncryptor = std::make_shared<crypto::OpensslRsaEncryptor>();
-            auto clientKeyManager = std::make_shared<crypto::ClientKeyManager>();
+            auto serverEncryptor = std::make_shared<kf::crypto::OpensslRsaEncryptor>();
+            auto clientKeyManager = std::make_shared<kf::crypto::ClientKeyManager>();
             auto keyService = std::make_shared<services::KeyService>(http, serverEncryptor, cfg_);
             services::AuthService auth(http, serverEncryptor, clientKeyManager, keyService, cfg_);
 
@@ -945,8 +945,8 @@ namespace cli {
         if (!isSixDigits) {
             // Check if login is possible with this as secret
             auto http = std::make_shared<http::CprHttpClient>();
-            auto serverEncryptor = std::make_shared<crypto::OpensslRsaEncryptor>();
-            auto clientKeyManager = std::make_shared<crypto::ClientKeyManager>();
+            auto serverEncryptor = std::make_shared<kf::crypto::OpensslRsaEncryptor>();
+            auto clientKeyManager = std::make_shared<kf::crypto::ClientKeyManager>();
             auto keyService = std::make_shared<services::KeyService>(http, serverEncryptor, cfg_);
             services::AuthService auth(http, serverEncryptor, clientKeyManager, keyService, cfg_);
 

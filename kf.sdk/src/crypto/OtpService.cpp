@@ -2,9 +2,9 @@
 // Created for KnightFight client OTP support.
 //
 
-#include "crypto/OtpService.h"
-#include "crypto/Base32.h"
-#include "crypto/Base64.h"
+#include "kf/sdk/crypto/OtpService.h"
+#include "kf/sdk/crypto/Base32.h"
+#include "kf/sdk/crypto/Base64.h"
 
 #include <array>
 #include <chrono>
@@ -13,7 +13,7 @@
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 
-namespace crypto {
+namespace kf::crypto {
 
     auto OtpService::resolveSeedBytes(std::string_view seed) -> std::vector<std::byte> {
         if (seed.empty()) return {};

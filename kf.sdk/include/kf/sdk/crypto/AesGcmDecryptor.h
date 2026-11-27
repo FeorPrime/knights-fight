@@ -2,15 +2,15 @@
 // Created by Бесхмельницкий Антон on 20.10.2026.
 //
 
-#ifndef KF_CLIENT_AESGCMDECRYPTOR_H
-#define KF_CLIENT_AESGCMDECRYPTOR_H
+#ifndef KF_SDK_CRYPTO_AESGCMDECRYPTOR_HPP
+#define KF_SDK_CRYPTO_AESGCMDECRYPTOR_HPP
 
 #include <expected>
 #include <span>
 #include <string>
 #include <vector>
 
-namespace crypto {
+namespace kf::crypto {
 
     class AesGcmDecryptor {
     public:
@@ -25,4 +25,4 @@ namespace crypto {
 
 }
 
-#endif //KF_CLIENT_AESGCMDECRYPTOR_H
+#endif //KF_SDK_CRYPTO_AESGCMDECRYPTOR_HPP

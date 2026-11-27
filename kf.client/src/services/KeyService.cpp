@@ -8,7 +8,7 @@
 namespace services {
 
     KeyService::KeyService(std::shared_ptr<http::IHttpClient> http,
-                           std::shared_ptr<crypto::IRsaEncryptor> encryptor,
+                           std::shared_ptr<kf::crypto::IRsaEncryptor> encryptor,
                            cfg::AppConfig cfg)
         : http_(std::move(http)),
           encryptor_(std::move(encryptor)),

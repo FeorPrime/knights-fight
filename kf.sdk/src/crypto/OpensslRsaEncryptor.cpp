@@ -2,7 +2,7 @@
 // Created by Бесхмельницкий Антон on 19.10.2026.
 //
 
-#include "crypto/OpensslRsaEncryptor.h"
+#include "kf/sdk/crypto/OpensslRsaEncryptor.h"
 #include <cstddef>
 #include <memory>
 #include <openssl/evp.h>
@@ -13,7 +13,7 @@
 #include <format>
 #include <span>
 
-namespace crypto {
+namespace kf::crypto {
 
 void OpensslRsaEncryptor::PkeyDeleter::operator()(EVP_PKEY* p) const {
     EVP_PKEY_free(p);

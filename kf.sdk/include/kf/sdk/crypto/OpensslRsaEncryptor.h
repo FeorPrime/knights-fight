@@ -2,15 +2,15 @@
 // Created by Бесхмельницкий Антон on 19.10.2026.
 //
 
-#ifndef KF_CLIENT_OPENSSLRSAENCRYPTOR_H
-#define KF_CLIENT_OPENSSLRSAENCRYPTOR_H
+#ifndef KF_SDK_CRYPTO_OPENSSLRSAENCRYPTOR_HPP
+#define KF_SDK_CRYPTO_OPENSSLRSAENCRYPTOR_HPP
 
-#include "IRsaEncryptor.h"
+#include "kf/sdk/crypto/IRsaEncryptor.h"
 #include <cstddef>
 #include <openssl/evp.h>
 #include <memory>
 
-namespace crypto {
+namespace kf::crypto {
 
     class OpensslRsaEncryptor final : public IRsaEncryptor {
     public:
@@ -33,4 +33,4 @@ namespace crypto {
 
 }
 
-#endif //KF_CLIENT_OPENSSLRSAENCRYPTOR_H
+#endif //KF_SDK_CRYPTO_OPENSSLRSAENCRYPTOR_HPP

@@ -2,8 +2,8 @@
 // Created for KnightFight client OTP support.
 //
 
-#ifndef KF_CLIENT_OTPSERVICE_H
-#define KF_CLIENT_OTPSERVICE_H
+#ifndef KF_SDK_CRYPTO_OTPSERVICE_HPP
+#define KF_SDK_CRYPTO_OTPSERVICE_HPP
 
 #include <cstdint>
 #include <expected>
@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace crypto {
+namespace kf::crypto {
 
     enum class OtpHashAlgorithm {
         Sha1,
@@ -62,4 +62,4 @@ namespace crypto {
 
 }
 
-#endif //KF_CLIENT_OTPSERVICE_H
+#endif //KF_SDK_CRYPTO_OTPSERVICE_HPP

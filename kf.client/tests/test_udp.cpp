@@ -4,7 +4,7 @@
 // The checks do not use assert: a release build defines NDEBUG, and assert
 // would compile the whole file away.
 
-#include "crypto/OtpService.h"
+#include "kf/sdk/crypto/OtpService.h"
 #include "kf/sdk/UdpPacket.hpp"
 #include "services/UdpCommandService.h"
 
@@ -108,14 +108,14 @@ void test_packet_creation_with_otp_seed() {
     // below is the fixed one and the packet's own code is checked against the
     // current 30-second step. Both steps are accepted: the two clock reads
     // can straddle a step boundary.
-    auto rfc = crypto::OtpService::generateTotp(seed, fixedTime, 30, 6, crypto::OtpHashAlgorithm::Sha1);
+    auto rfc = kf::crypto::OtpService::generateTotp(seed, fixedTime, 30, 6, kf::crypto::OtpHashAlgorithm::Sha1);
     check(rfc && *rfc == "287082", "the TOTP of the seed at T = 59 s is the RFC 4226 code 287082");
 
     const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
     const int64_t step = now / 30;
-    auto current = crypto::OtpService::generateTotp(seed, step * 30, 30, 6, crypto::OtpHashAlgorithm::Sha1);
-    auto previous = crypto::OtpService::generateTotp(seed, (step - 1) * 30, 30, 6, crypto::OtpHashAlgorithm::Sha1);
+    auto current = kf::crypto::OtpService::generateTotp(seed, step * 30, 30, 6, kf::crypto::OtpHashAlgorithm::Sha1);
+    auto previous = kf::crypto::OtpService::generateTotp(seed, (step - 1) * 30, 30, 6, kf::crypto::OtpHashAlgorithm::Sha1);
     check(current && previous &&
             (packetResult->otpCode == *current || packetResult->otpCode == *previous),
         "the packet is signed with the TOTP of the seed");

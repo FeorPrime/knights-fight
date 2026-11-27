@@ -1,5 +1,5 @@
 #include "services/UdpCommandService.h"
-#include "crypto/OtpService.h"
+#include "kf/sdk/crypto/OtpService.h"
 
 #include <algorithm>
 #include <chrono>
@@ -44,7 +44,7 @@ namespace services {
         if (isSixDigits(otpSeedOrCode)) {
             otpCode = otpSeedOrCode;
         } else {
-            auto otpResult = crypto::OtpService::generateTotp(otpSeedOrCode);
+            auto otpResult = kf::crypto::OtpService::generateTotp(otpSeedOrCode);
             if (!otpResult) {
                 return std::unexpected(std::format("Failed to generate TOTP from seed: {}", otpResult.error()));
             }

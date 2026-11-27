@@ -6,10 +6,10 @@
 #define KF_CLIENT_AUTHSERVICE_H
 
 #include "cfg/AppConfig.h"
-#include "crypto/AesGcmDecryptor.h"
-#include "crypto/Base64.h"
-#include "crypto/ClientKeyManager.h"
-#include "crypto/IRsaEncryptor.h"
+#include "kf/sdk/crypto/AesGcmDecryptor.h"
+#include "kf/sdk/crypto/Base64.h"
+#include "kf/sdk/crypto/ClientKeyManager.h"
+#include "kf/sdk/crypto/IRsaEncryptor.h"
 #include "http/IHttpClient.h"
 #include "models/AuthTokenRequest.h"
 #include "models/AuthTokenResponse.h"
@@ -23,8 +23,8 @@ namespace services {
     class AuthService {
     public:
         AuthService(std::shared_ptr<http::IHttpClient> http,
-                    std::shared_ptr<crypto::IRsaEncryptor> serverEncryptor,
-                    std::shared_ptr<crypto::ClientKeyManager> clientKeyManager,
+                    std::shared_ptr<kf::crypto::IRsaEncryptor> serverEncryptor,
+                    std::shared_ptr<kf::crypto::ClientKeyManager> clientKeyManager,
                     std::shared_ptr<services::KeyService> keyService,
                     cfg::AppConfig cfg);
 
@@ -37,8 +37,8 @@ namespace services {
 
     private:
         std::shared_ptr<http::IHttpClient> http_;
-        std::shared_ptr<crypto::IRsaEncryptor> serverEncryptor_;
-        std::shared_ptr<crypto::ClientKeyManager> clientKeyManager_;
+        std::shared_ptr<kf::crypto::IRsaEncryptor> serverEncryptor_;
+        std::shared_ptr<kf::crypto::ClientKeyManager> clientKeyManager_;
         std::shared_ptr<services::KeyService> keyService_;
         cfg::AppConfig cfg_;
         std::optional<std::string> jwtToken_;
