@@ -100,14 +100,18 @@ WSL's base image has the runtime libraries (`libcurl.so.4`, `libssl.so.3`, `libz
 
 Both builds run: `build/kf_client --help` (native) and `build-win/Debug/kf_client.exe --help` (MSVC) print the usage and exit 0, and `test_otp`/`test_config` pass. Building `--config Release` gives the same output from `build-win/Release/kf_client.exe` — the post-link step in `CMakeLists.txt` is what keeps the two configurations loading the same cpr. Keep the two in sync if you change one of them.
 
-Four executables are produced:
+Eight executables are produced:
 
 | Binary | Purpose |
 |---|---|
 | `build/kf_client` | The client itself |
-| `build/test_otp` | Base32 round-trip and RFC 4226 HOTP test vectors |
+| `build/test_otp` | Base32 round-trip and the RFC 4226 / RFC 6238 test vectors |
 | `build/test_udp` | UDP packet serialization, OTP resolution, and command validation tests |
 | `build/test_config` | Configuration layering: argument keys, configuration file, defaults, and value validation |
+| `build/test_board` | The text board: the grid, the fighters, the bonuses, and the bounds |
+| `build/test_models` | The match JSON: the field names, the nulls, and the errors |
+| `build/test_sse` | The SSE frame parser: the frames, the comments, and the broken ones |
+| `build/test_match` | The match service: the endpoint templates, the state, and the frames |
 
 ## Usage
 
@@ -118,11 +122,14 @@ Four executables are produced:
 ### Commands
 
 - `create [challenger_name] [secret] [image_file]` — Register a challenger, optionally with an avatar (defaults: `Examinator`, `s3cret`)
-- `avatar [challenger_name] [secret] <image_file>` — Replace a challenger's avatar (PNG or JPG)
+- `avatar <challenger_name> <secret> <image_file>` — Replace a challenger's avatar (PNG or JPG)
 - `login [challenger_name] [secret]` — Authenticate, decrypt JWT, and exercise `/test/auth` & `/test/otp`
-- `ready [challenger_name] [secret|jwt] [true|false]` — Set the challenger's ready status in the lobby (JWT protected). The server holds the request until an opponent shows up (up to 60 s) and answers with the match id, or with `408` when nobody opposed in time.
+- `ready <challenger_name> <secret|jwt> [true|false]` — Set the challenger's ready status in the lobby (JWT protected). The server holds the request until an opponent shows up (up to 60 s) and answers with the match id, or with `408` when nobody opposed in time.
 - `lobby` (alias `lobby-status`) — Show the current lobby status and fighters
-- `send-cmd <challenger_name> <secret|otp_seed> <command> [--host <host>] [--port <port>] [--seq <number>]` (aliases `cmd`, `udp`) — Send a game command UDP packet to the game server (port 5050)
+- `match <match_id>` — Show a match's board, fighters, and hit points once
+- `watch <match_id>` — Follow a match's event stream and redraw the board on every frame (Ctrl-C stops it)
+- `play <challenger_name> <secret>` — Join the lobby and play: the board is redrawn live while `move`, `hit_main`, `hit_off`, `turn left` and `turn right` are sent to the match
+- `send-cmd <challenger_name> <secret|otp_seed> <command> [--host <host>] [--port <port>] [--seq <number>]` (aliases `cmd`, `udp`) — Send a game command UDP packet to the game server (UDP port 5050 by default — 5051 for a locally started API)
 - `--help` — Print the commands, the game-command grammar, and every configuration key
 
 ### `create` — register a challenger
@@ -163,6 +170,37 @@ Supported standard game commands (case-insensitive):
 - `turn left`, `turn right`
 - `hit_main`, `hit_off`
 
+### `match` and `watch` — show and follow a match
+
+```shell
+# The board, the two fighters, and their hit points, once:
+./build/kf_client match 6f1c2f0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+
+# The event stream: every turn is printed and the board is redrawn. Ctrl-C stops it.
+./build/kf_client watch 6f1c2f0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+```
+
+`match` reads `GET /api/match/{id}/state`; `watch` subscribes to `GET /api/match/{id}/stream`. A match id that does not exist is reported — `watch` prints that there is no such match and exits with a non-zero code.
+
+### `play` — join the lobby and play from an interactive prompt
+
+```shell
+./build/kf_client play Alice s3cret
+```
+
+1. Logs in and keeps the OTP seed the login hands out — the game commands are signed with it
+2. Presses *ready*: `POST /api/lobby` waits for an opponent (up to 60 s) and answers with the match id
+3. Subscribes to `GET /api/match/{id}/stream` and redraws the board on every frame — the board comes first, the events of the turn below it (`watch` prints them the other way round: the events first, the board under them)
+4. Sends every typed command to the match over the UDP game protocol — the same socket and the same packet format as `send-cmd`
+
+Those commands travel over UDP while the board comes from the HTTP event stream, so against a locally started API the board still updates while the commands go nowhere — the development API listens on UDP **5051**, not 5050. Point the client at it with `--udp-port 5051` (or the `udp-port` key, or `KF_CLIENT_UDP_PORT`).
+
+The prompt understands `move`, `hit_main`, `hit_off`, `turn left`, `turn right` — the game commands are matched by the client's own grammar, so the case and the spaces around them do not matter — plus `state` (redraw the board), `events` (list the events of the match), `help` and `quit`. `quit` — and the end of the input — ends the session.
+
+A stream that ends badly is reported and the command exits with a non-zero code: `There is no match with that id.` for a `404`, `The stream ended (HTTP n).` for any other status, and `The stream ended: <reason>.` when the connection itself failed — a refused connection, or a stream that was reset in the middle. A response that carries both a status and a transport error is reported by the transport error alone: the error replaces the status, so only `The stream ended: <reason>.` is printed. A stream that was reset after its headers arrived still carries the status `200`, and it is the transport error that says that it never finished.
+
+The command needs the challenger's **secret**, not a JWT: the OTP seed that signs the game commands is only handed out by a login. A challenger that is already in a live match is refused with `409`, and a wait that runs out without an opponent answers `408` — both are reported with the message the lobby sent.
+
 ## Configuration
 
 The endpoints and the UDP target are resolved at startup by `cfg::ConfigLoader` (`src/cfg/ConfigLoader.cpp`) and handed to the services as a filled `cfg::AppConfig`. The defaults in `include/cfg/AppConfig.h` are the local development addresses; anything else is reached through one of four layers, highest precedence first:
@@ -170,7 +208,7 @@ The endpoints and the UDP target are resolved at startup by `cfg::ConfigLoader` 
 1. **Argument keys** — `--<key> <value>` or `--<key>=<value>`, accepted anywhere in the command line, before or after the command. The keys a command owns itself (`--host`, `--port`, `--seq`) are untouched.
 2. **Environment** — `KF_CLIENT_<KEY>`, the key upper-cased with `-` replaced by `_` (`KF_CLIENT_BASE_URL`, `KF_CLIENT_UDP_PORT`, `KF_CLIENT_CONFIG`).
 3. **Configuration file** — a flat JSON object of the same keys, read from `--config <file>`, from `KF_CLIENT_CONFIG`, or from `kf_client.config.json` in the working directory. The implicit file is skipped silently when absent; an explicit path that cannot be read is an error.
-4. **Defaults** — `http://localhost:5000/api` and UDP `127.0.0.1:5050`.
+4. **Defaults** — `http://localhost:5000/api` and UDP `127.0.0.1:5050` (5050 is the container/production UDP port; a locally started API uses 5051).
 
 | Key | Default value / path under `base-url` |
 |---|---|
@@ -183,8 +221,10 @@ The endpoints and the UDP target are resolved at startup by `cfg::ConfigLoader` 
 | `lobby-url` | `/lobby` |
 | `lobby-status-url` | `/lobby/status` |
 | `challenger-avatar-url` | `/challenger/{id}/avatar` — the literal `{id}` is where the client substitutes the challenger id |
+| `match-state-url` | `/match/{id}/state` — the literal `{id}` is where the client substitutes the match id |
+| `match-stream-url` | `/match/{id}/stream` — the literal `{id}` is where the client substitutes the match id |
 | `udp-host` | `127.0.0.1` |
-| `udp-port` | `5050` (1–65535) |
+| `udp-port` | `5050` (1–65535) — the container/production port; a locally started API uses 5051 |
 | `config` | Configuration file path — given through arguments or the environment; a `config` entry inside the file itself is ignored |
 
 ```shell
@@ -196,6 +236,7 @@ The endpoints and the UDP target are resolved at startup by `cfg::ConfigLoader` 
 KF_CLIENT_UDP_PORT=6001 ./build/kf_client send-cmd Alice s3cret "hit_main"
 
 # A file the whole team shares:
+# (5051 is the UDP port of a locally started API)
 cat > kf_client.config.json <<'JSON'
 {
   "base-url": "http://10.0.0.2:5000/api",
@@ -207,31 +248,36 @@ JSON
 
 An endpoint key given literally always wins over `base-url` derivation. Unknown keys, empty values, and a non-numeric or out-of-range `udp-port` are reported (`Error: …`, exit code 1) rather than silently ignored — the full key list is printed by `--help` too.
 
-Note the HTTP API listens on **5000** in development; 5050 is the UDP game protocol port. HTTP never runs on 5050.
+Note the HTTP API listens on **5000** in development; HTTP never runs on 5050 or 5051. The UDP game protocol port is **5050** for the container/production API and **5051** for the development one — `dotnet run` starts the API in the Development environment, so against a locally started API the client must be told: `--udp-port 5051`, the `udp-port` key, or `KF_CLIENT_UDP_PORT`.
 
 ## Tests
 
 ```shell
-./build/test_otp
 ./build/test_config
+./build/test_otp
 ./build/test_udp
+./build/test_board
+./build/test_models
+./build/test_sse
+./build/test_match
 ```
 
-`tests/test_otp.cpp`, `tests/test_config.cpp` and `tests/test_udp.cpp` are standalone executables with their own `main()`; none is registered with CTest — there is no `enable_testing()` or `add_test()` in `CMakeLists.txt`, so `ctest` finds nothing. Run them directly.
+The seven files under `tests/` are standalone executables with their own `main()`; none is registered with CTest — there is no `enable_testing()` or `add_test()` in `CMakeLists.txt`, so `ctest` finds nothing. Run them directly. They use a counting `check` helper and not `assert`: a release build defines `NDEBUG`, and `assert` would compile the whole file away, so the executable would report success while testing nothing.
 
 ## Layout
 
 ```
-include/          # public headers — cfg, crypto, http, models, services, udp, cli
+include/          # public headers — cfg, crypto, game, http, models, services, udp, cli
 src/
 ├── cfg/          # AppConfig defaults and the layered configuration loader
 ├── cli/          # the command line front end
 ├── crypto/       # OpenSSL RSA encryptor, AES-GCM decryptor, Base32/Base64, OTP, key manager
-├── http/         # cpr-backed HTTP client behind an interface
-├── services/     # AuthService, ChallengerService, KeyService, AvatarService, UdpCommandService
+├── game/         # the text board renderer
+├── http/         # cpr-backed HTTP client behind an interface, plus the SSE client and its frame parser
+├── services/     # AuthService, ChallengerService, KeyService, AvatarService, UdpCommandService, MatchService
 ├── udp/          # the UDP game-protocol client
-└── models/       # request/response models
-tests/            # test_otp.cpp, test_udp.cpp, test_config.cpp
+└── models/       # request/response models, plus the match state
+tests/            # test_config.cpp, test_otp.cpp, test_udp.cpp, test_board.cpp, test_models.cpp, test_sse.cpp, test_match.cpp
 ```
 
 The HTTP client sits behind `http::IHttpClient` and the UDP client behind `udp::IUdpClient`, so the services can be exercised without a live server.
@@ -240,4 +286,4 @@ The HTTP client sits behind `http::IHttpClient` and the UDP client behind `udp::
 
 - **Fixed: `kf_client.exe` was unstartable on Windows** (it wrote nothing and exited `0xC0000139` / `-1073741511`, also with `--help`, in the Ninja `build\`, the VS `out\build\x64-Debug\`, `cmake-build-debug-visual-studio\` and a fresh `build-win\`). The source was never at fault: two unrelated cpr builds coexist on Windows, and vcpkg's post-link step put its own `cpr.dll` beside the executable — the loader resolves by base name and opens that one, whose export table is missing names our objects demanded (cpr's `Parameters(std::initializer_list<Parameter>)` constructor, demanded in Release, which Debug's codegen happened not to ask for: one configuration ran, the other did not). `cmake/AlignCprRuntime.cmake`, run as a post-link step from `CMakeLists.txt`, puts the cpr this project built back there; `src/cli/CliApp.cpp` is unchanged. The incremental link kept the old import table while an earlier source-level attempt was being tested, so that attempt looked like it changed nothing until the `.ilk` was dropped — see the "Windows (MSVC + vcpkg)" section.
 - **Windows warnings that `/W4` keeps loud:** `C4996` on `getenv` in `src/cfg/ConfigLoader.cpp:95`, `C4244` narrowing `__int64`→`long` inside `std::expected<long, std::string>` instantiated from `src/crypto/JwtPayload.cpp:30`, and `C4101` unreferenced local in `src/cli/CliApp.cpp:425`. They are not fatal and the link succeeds; treat them as separate clean-up work, not as the startup defect above.
-- **`test_udp` depends on the wall clock.** `services::UdpCommandService::createPacket` generates the TOTP from the current time and ignores the packet timestamp it is handed, so `tests/test_udp.cpp` asserts the RFC 6238 code for T = 59 s and fails once the clock leaves that step. This is unrelated to configuration — `test_otp` and `test_config` are deterministic.
+- **Fixed: `test_udp` depended on the wall clock.** `services::UdpCommandService::createPacket` generates the TOTP from the current time and ignores the packet timestamp it is handed, so the old test asserted the RFC 4226 code for T = 59 s on the packet and failed once the clock left that step — nobody saw it, because the release build defined `NDEBUG` and the assertion was compiled away. The test now checks the code of the seed at T = 59 s on its own (a fixed value) and the code of the packet against the current 30-second step, so it is deterministic again. The service still reads the clock: a packet is signed for the moment it is created.

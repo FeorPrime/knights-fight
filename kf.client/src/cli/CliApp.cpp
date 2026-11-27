@@ -4,22 +4,37 @@
 #include "crypto/JwtPayload.h"
 #include "crypto/OpensslRsaEncryptor.h"
 #include "crypto/OtpService.h"
+#include "game/BoardRenderer.h"
 #include "http/CprHttpClient.h"
+#include "http/SseClient.h"
 #include "services/AuthService.h"
 #include "services/AvatarService.h"
 #include "services/ChallengerService.h"
 #include "services/KeyService.h"
+#include "services/MatchService.h"
 #include "services/UdpCommandService.h"
 #include "udp/UdpClient.h"
 
 #include <algorithm>
+#include <condition_variable>
 #include <cpr/cpr.h>
+#include <cstdio>
+#include <cstdlib>
 #include <format>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <nlohmann/json.hpp>
+#include <queue>
+#include <thread>
 
 namespace cli {
+
+    namespace {
+        // How many events the interactive prompt keeps in memory. The oldest ones
+        // are dropped when the list grows over it.
+        constexpr std::size_t MAX_PROMPT_EVENTS = 50;
+    } // namespace
 
     CliApp::CliApp(cfg::AppConfig cfg)
         : cfg_(std::move(cfg)) {}
@@ -32,6 +47,9 @@ namespace cli {
         std::cerr << "  login    [name] [secret]                     Authenticate and test protected endpoints\n";
         std::cerr << "  ready    <name> <secret|jwt> [true|false]    Set challenger ready status in lobby (JWT protected)\n";
         std::cerr << "  lobby                                        View current lobby status and fighters\n";
+        std::cerr << "  match   <match_id>                            Show a match's board and fighters once\n";
+        std::cerr << "  watch   <match_id>                            Follow a match's event stream\n";
+        std::cerr << "  play    <name> <secret>                      Join the lobby and play from an interactive prompt\n";
         std::cerr << "  send-cmd <name> <secret|otp_seed> <command>  Send a game command UDP packet\n";
         std::cerr << "           [--host <host>] [--port <port>] [--seq <number>]\n\n";
         std::cerr << "Game commands (case-insensitive):\n";
@@ -53,6 +71,9 @@ namespace cli {
         std::cerr << std::format("  {} login Alice s3cret\n", programName);
         std::cerr << std::format("  {} ready Alice s3cret true\n", programName);
         std::cerr << std::format("  {} lobby\n", programName);
+        std::cerr << std::format("  {} match 6f1c2f0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f\n", programName);
+        std::cerr << std::format("  {} watch 6f1c2f0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f\n", programName);
+        std::cerr << std::format("  {} play Alice s3cret\n", programName);
         std::cerr << std::format("  {} send-cmd Alice s3cret \"hit_main\"\n", programName);
         std::cerr << std::format("  {} send-cmd Alice JBSWY3DPEHPK3PXP \"turn right\" --port 5050\n", programName);
         std::cerr << std::format("  {} lobby --base-url http://10.0.0.2:5000/api\n", programName);
@@ -106,6 +127,15 @@ namespace cli {
         if (command == "lobby" || command == "lobby-status") {
             return executeLobby(cmdArgs);
         }
+        if (command == "match") {
+            return executeMatch(cmdArgs);
+        }
+        if (command == "watch") {
+            return executeWatch(cmdArgs);
+        }
+        if (command == "play") {
+            return executePlay(cmdArgs);
+        }
         if (command == "send-cmd" || command == "cmd" || command == "udp") {
             return executeSendCmd(cmdArgs);
         }
@@ -139,7 +169,7 @@ namespace cli {
             return std::unexpected(std::format("Cannot read the challenger id: {}", id.error()));
         }
 
-        return AuthenticatedChallenger{*id, login.jwt};
+        return AuthenticatedChallenger{*id, login.jwt, login.otp};
     }
 
     int CliApp::executeAvatar(const std::vector<std::string>& args) {
@@ -464,6 +494,406 @@ namespace cli {
             std::cerr << std::format("   [!] Failed to connect to lobby endpoint: {}\n", r.error.message);
             return 1;
         }
+    }
+
+    int CliApp::executeMatch(const std::vector<std::string>& args) {
+        if (args.empty()) {
+            std::cerr << "Error: match requires <match_id>\n";
+            std::cerr << "Example: kf_client match 6f1c2f0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f\n";
+            return 1;
+        }
+
+        auto http = std::make_shared<http::CprHttpClient>();
+        services::MatchService matches(http, cfg_);
+
+        auto state = matches.getState(args[0]);
+        if (!state) {
+            std::cerr << std::format("   [!] {}\n", state.error());
+            return 1;
+        }
+
+        std::cout << game::renderBoard(*state);
+        return 0;
+    }
+
+    int CliApp::executeWatch(const std::vector<std::string>& args) {
+        if (args.empty()) {
+            std::cerr << "Error: watch requires <match_id>\n";
+            std::cerr << "Example: kf_client watch 6f1c2f0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f\n";
+            return 1;
+        }
+
+        auto http = std::make_shared<http::CprHttpClient>();
+        services::MatchService matches(http, cfg_);
+
+        http::SseClient stream(matches.streamUrl(args[0]), [&](std::string_view frame) {
+            // The handler runs inside a libcurl write callback. An exception
+            // unwinding through the C frames is undefined behaviour, so nothing
+            // in here is allowed to escape.
+            try {
+                auto parsed = services::MatchService::parseFrame(std::string(frame));
+                if (!parsed) {
+                    std::cerr << std::format("   [!] {}\n", parsed.error());
+                    return;
+                }
+
+                for (const auto& event : parsed->events) {
+                    std::cout << std::format("   turn {} · {}: {}\n",
+                        parsed->turnNumber, event.eventType, event.description);
+                }
+
+                std::cout << game::renderBoard(parsed->state);
+                std::cout << std::flush;
+            } catch (const std::exception& e) {
+                std::cerr << std::format("   [!] The frame could not be shown: {}\n", e.what());
+            }
+        });
+
+        std::cout << std::format("Watching match {} - press Ctrl-C to stop.\n", args[0]);
+        std::cout << std::flush;
+
+        const auto failure = http::describeStreamOutcome(stream.run());
+        if (!failure.empty()) {
+            std::cerr << std::format("   [!] {}\n", failure);
+            return 1;
+        }
+
+        return 0;
+    }
+
+    int CliApp::executePlay(const std::vector<std::string>& args) {
+        if (args.size() < 2) {
+            std::cerr << "Error: play requires <challenger_name> <secret>\n";
+            std::cerr << "Example: kf_client play Alice s3cret\n";
+            return 1;
+        }
+
+        const std::string name = args[0];
+        const std::string secret = args[1];
+
+        // The OTP seed that signs the game commands is only handed out by a login,
+        // so a bare JWT is not enough to play - only to press ready.
+        if (secret.starts_with("eyJ")) {
+            std::cerr << "Error: play needs the challenger's secret, not a JWT.\n";
+            std::cerr << "       The OTP seed that signs the game commands is only handed out by a login.\n";
+            std::cerr << "Example: kf_client play Alice s3cret\n";
+            return 1;
+        }
+
+        std::cout << std::format("1. Authenticating as '{}'...\n", name);
+        auto auth = authenticate(name, secret);
+        if (!auth) {
+            std::cerr << std::format("   [!] {}\n", auth.error());
+            return 1;
+        }
+        std::cout << "   [✓] Authenticated.\n";
+
+        // The ready request waits for an opponent and answers with the match id.
+        std::cout << "2. Joining the lobby...\n";
+        std::cout << "   [⏳] Waiting up to 60 seconds for an opponent...\n";
+        nlohmann::json payload = {
+            {"challengerName", name},
+            {"isReady", true}
+        };
+
+        auto ready = cpr::Post(
+            cpr::Url{cfg_.lobbyUrl},
+            cpr::Header{
+                {"Content-Type", "application/json"},
+                {"Authorization", "Bearer " + auth->jwt}
+            },
+            cpr::Body{payload.dump()},
+            cpr::Timeout{std::chrono::seconds{90}}
+        );
+
+        if (ready.error.code != cpr::ErrorCode::OK) {
+            std::cerr << std::format("   [!] Failed to connect to the lobby endpoint: {}\n",
+                ready.error.message);
+            return 1;
+        }
+
+        std::string matchId;
+        std::string lobbyMessage;
+        try {
+            auto body = nlohmann::json::parse(ready.text);
+            if (body.contains("message") && body["message"].is_string()) {
+                lobbyMessage = body["message"].get<std::string>();
+            }
+            if (body.contains("matchId") && body["matchId"].is_string()) {
+                matchId = body["matchId"].get<std::string>();
+            }
+        } catch (const nlohmann::json::exception&) {
+            // The message below says what is missing.
+        }
+
+        if (ready.status_code != 200) {
+            // The lobby explains itself in the message field - the raw body is the
+            // fallback for a response that is not JSON at all.
+            const auto detail = lobbyMessage.empty() ? ready.text : lobbyMessage;
+            std::cerr << std::format("   [!] The lobby refused the ready request (HTTP {}): {}\n",
+                ready.status_code, detail);
+            return 1;
+        }
+
+        if (matchId.empty()) {
+            if (!lobbyMessage.empty()) {
+                std::cerr << std::format("   [!] {}\n", lobbyMessage);
+            }
+            std::cerr << "   [!] No opponent showed up - there is no match to play.\n";
+            return 1;
+        }
+        std::cout << std::format("   [✓] Match {}\n", matchId);
+
+        return runMatchPrompt(name, auth->otpSeed, matchId);
+    }
+
+    int CliApp::runMatchPrompt(
+        const std::string& name,
+        const std::string& otpSeed,
+        const std::string& matchId) {
+        auto http = std::make_shared<http::CprHttpClient>();
+        services::MatchService matches(http, cfg_);
+
+        // The UDP client is built the way executeSendCmd builds it, so the prompt
+        // sends over the same socket as the send-cmd command.
+        auto udpClient = std::make_shared<udp::UdpClient>();
+        services::UdpCommandService udpService(udpClient, cfg_);
+
+        // The shared state outlives this function: the stream thread keeps writing to
+        // it until the process ends, so it is held by a shared pointer.
+        struct Prompt {
+            std::mutex mutex;
+            std::condition_variable changed;
+            models::MatchState state;
+            std::vector<models::MatchEvent> events;
+            std::queue<std::string> commands;
+            std::size_t printedEvents = 0;
+            bool updated = false;
+            bool stopping = false;
+            // The message that reports a stream that ended badly: no such match,
+            // a status that is not 200, or a transport error. It is empty while
+            // the stream runs and after a clean end.
+            std::string streamFailure;
+            // Whether the stream has finished at all. The failure message alone
+            // cannot say: a session the player ended with 'quit' leaves the
+            // stream running, and that is not a failure.
+            bool streamEnded = false;
+        };
+        auto prompt = std::make_shared<Prompt>();
+
+        // The stream is held by a shared pointer: the reader thread outlives this
+        // function, and a reference to a local would dangle the moment the prompt
+        // returns.
+        auto stream = std::make_shared<http::SseClient>(
+            matches.streamUrl(matchId), [prompt](std::string_view frame) {
+            // The handler runs inside a libcurl write callback. An exception
+            // unwinding through the C frames is undefined behaviour, so nothing
+            // in here is allowed to escape.
+            try {
+                auto parsed = services::MatchService::parseFrame(std::string(frame));
+                if (!parsed) {
+                    // A frame the client cannot read must not freeze the board in
+                    // silence - the watch command says so too.
+                    std::cerr << std::format("   [!] {}\n", parsed.error());
+                    return;
+                }
+
+                {
+                    std::lock_guard<std::mutex> lock(prompt->mutex);
+                    if (prompt->stopping) return;
+
+                    prompt->state = parsed->state;
+                    for (const auto& event : parsed->events) {
+                        prompt->events.push_back(event);
+                    }
+                    if (prompt->events.size() > MAX_PROMPT_EVENTS) {
+                        const auto excess = prompt->events.size() - MAX_PROMPT_EVENTS;
+                        prompt->events.erase(
+                            prompt->events.begin(),
+                            prompt->events.begin() + static_cast<std::ptrdiff_t>(excess));
+
+                        // The counter counts events, and the list just lost its oldest
+                        // ones - without this the new events would never be printed.
+                        prompt->printedEvents = prompt->printedEvents > excess
+                            ? prompt->printedEvents - excess
+                            : 0;
+                    }
+                    prompt->updated = true;
+                }
+                prompt->changed.notify_all();
+            } catch (const std::exception& e) {
+                std::cerr << std::format("   [!] The frame could not be shown: {}\n", e.what());
+            }
+        });
+
+        // The stream thread owns the connection - cpr::Get blocks for as long as the
+        // server keeps it open.
+        std::thread reader([stream, prompt]() {
+            // The same rules the watch command uses: a 404, a status that is not
+            // 200 and a transport error are all reported, and they end the session
+            // with a non-zero code. A transport error is the case of a stream that
+            // was reset in the middle - the status is still 200, and only the
+            // error tells that the stream never finished.
+            const auto failure = http::describeStreamOutcome(stream->run());
+            {
+                std::lock_guard<std::mutex> lock(prompt->mutex);
+                prompt->streamFailure = failure;
+                prompt->streamEnded = true;
+                prompt->stopping = true;
+            }
+            prompt->changed.notify_all();
+        });
+
+        // The input thread turns the typed lines into commands.
+        std::thread input([prompt]() {
+            std::string line;
+            while (std::getline(std::cin, line)) {
+                {
+                    std::lock_guard<std::mutex> lock(prompt->mutex);
+                    prompt->commands.push(line);
+                }
+                prompt->changed.notify_all();
+            }
+            {
+                std::lock_guard<std::mutex> lock(prompt->mutex);
+                prompt->stopping = true;
+            }
+            prompt->changed.notify_all();
+        });
+
+        std::cout << "\nCommands: move | hit_main | hit_off | turn left | turn right | state | events | help | quit\n";
+        std::cout << "> " << std::flush;
+
+        // The prompt is printed again only when something was written since the
+        // last one - a command that succeeds silently does not need a new one.
+        bool needPrompt = false;
+
+        bool running = true;
+        while (running) {
+            std::vector<std::string> commands;
+
+            {
+                std::unique_lock<std::mutex> lock(prompt->mutex);
+
+                // The board is redrawn whenever a frame arrives, not only when the
+                // player types something.
+                prompt->changed.wait_for(lock, std::chrono::milliseconds(200), [&] {
+                    return prompt->updated || !prompt->commands.empty() || prompt->stopping;
+                });
+
+                if (prompt->updated) {
+                    prompt->updated = false;
+                    needPrompt = true;
+                    std::cout << game::renderBoard(prompt->state);
+
+                    for (std::size_t index = prompt->printedEvents; index < prompt->events.size(); ++index) {
+                        const auto& event = prompt->events[index];
+                        std::cout << std::format("   turn {} · {}: {}\n",
+                            prompt->state.turnNumber, event.eventType, event.description);
+                    }
+                    prompt->printedEvents = prompt->events.size();
+                }
+
+                while (!prompt->commands.empty()) {
+                    commands.push_back(prompt->commands.front());
+                    prompt->commands.pop();
+                }
+
+                if (prompt->stopping && prompt->commands.empty()) {
+                    running = false;
+                }
+            }
+
+            for (const auto& command : commands) {
+                if (command == "quit" || command == "exit") {
+                    running = false;
+                    break;
+                }
+
+                if (command == "help") {
+                    needPrompt = true;
+                    std::cout << "  move | hit_main | hit_off | turn left | turn right | state | events | help | quit\n";
+                } else if (command == "events") {
+                    needPrompt = true;
+                    std::lock_guard<std::mutex> lock(prompt->mutex);
+                    for (const auto& event : prompt->events) {
+                        std::cout << std::format("   {}: {}\n", event.eventType, event.description);
+                    }
+                } else if (command == "state") {
+                    needPrompt = true;
+                    std::lock_guard<std::mutex> lock(prompt->mutex);
+                    std::cout << game::renderBoard(prompt->state);
+                } else if (command.empty()) {
+                    // An empty line only asks for a redraw.
+                } else if (services::UdpCommandService::isStandardGameCommand(command)) {
+                    // The client's own grammar decides what a game command is - it is
+                    // case-insensitive and tolerant of the spaces, exactly like the
+                    // one the server accepts.
+                    auto sent = udpService.sendCommand(name, otpSeed, command);
+                    if (!sent) {
+                        needPrompt = true;
+                        std::cerr << std::format("   [!] {}\n", sent.error());
+                    }
+                } else {
+                    needPrompt = true;
+                    std::cerr << "   [!] Unknown command. Type 'help'.\n";
+                }
+            }
+
+            // The prompt follows every answer, so the player always knows where the
+            // next command goes.
+            if (needPrompt) {
+                needPrompt = false;
+                std::cout << "> " << std::flush;
+            }
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(prompt->mutex);
+            prompt->stopping = true;
+        }
+        prompt->changed.notify_all();
+
+        int exitCode = 0;
+        std::string failure;
+        bool streamEnded = false;
+        {
+            std::lock_guard<std::mutex> lock(prompt->mutex);
+            failure = prompt->streamFailure;
+            streamEnded = prompt->streamEnded;
+        }
+
+        // A stream that ended badly must not look like a successful session. A
+        // session the player ended - with 'quit' or with the end of the input -
+        // leaves the stream running, and that is not a failure.
+        if (streamEnded && !failure.empty()) {
+            std::cerr << std::format("   [!] {}\n", failure);
+            exitCode = 1;
+        }
+
+        std::cout << "\n" << std::flush;
+
+        // The two threads are still blocked: the input thread inside std::cin and
+        // the reader thread inside libcurl. Returning from here would let main()
+        // return, and std::exit would run the static destructors - the
+        // std::ios_base::Init teardown destroys the filebufs of std::cin and
+        // std::cout - while those threads are still inside them. That is a data
+        // race, and it shows up as an occasional crash or a hang when the player
+        // quits. quick_exit ends the process without running the static
+        // destructors, so nothing touches the streams or the curl handle under the
+        // threads that are still in them.
+        //
+        // The threads are not joined either: the input thread waits for a line
+        // that will never come and the reader thread waits for a stream that
+        // stays open, so joining them would hang. quick_exit ends the process
+        // before their destructors could run - a std::thread that is still
+        // joinable when it is destroyed would call std::terminate.
+        std::cout << std::flush;
+        std::cerr << std::flush;
+        // The two C++ streams are flushed above, and quick_exit does not flush
+        // the C-level streams - so std::fflush(nullptr) flushes those.
+        std::fflush(nullptr);
+        std::quick_exit(exitCode);
     }
 
     int CliApp::executeSendCmd(const std::vector<std::string>& args) {

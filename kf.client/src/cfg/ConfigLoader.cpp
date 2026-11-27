@@ -39,6 +39,8 @@ namespace cfg {
             {"lobby-url", "/lobby"},
             {"lobby-status-url", "/lobby/status"},
             {"challenger-avatar-url", "/challenger/{id}/avatar"},
+            {"match-state-url", "/match/{id}/state"},
+            {"match-stream-url", "/match/{id}/stream"},
             {CONFIG_FILE_KEY, {}},
             {"udp-host", {}},
             {"udp-port", {}},
@@ -121,6 +123,8 @@ namespace cfg {
             else if (key == "lobby-url") app.lobbyUrl = value;
             else if (key == "lobby-status-url") app.lobbyStatusUrl = value;
             else if (key == "challenger-avatar-url") app.challengerAvatarUrl = value;
+            else if (key == "match-state-url") app.matchStateUrl = value;
+            else if (key == "match-stream-url") app.matchStreamUrl = value;
         }
 
     } // namespace

@@ -1,16 +1,40 @@
+// The Base32 round-trip and the RFC 4226 / RFC 6238 test vectors.
+//
+// The checks do not use assert: a release build defines NDEBUG, and assert
+// would compile the whole file away.
+
 #include "crypto/Base32.h"
 #include "crypto/OtpService.h"
-#include <cassert>
+
+#include <format>
 #include <iostream>
 #include <string>
+
+namespace {
+
+    int failures = 0;
+
+    void check(bool condition, const std::string& what) {
+        if (!condition) {
+            std::cerr << "[FAIL] " << what << "\n";
+            ++failures;
+        } else {
+            std::cout << "[ok] " << what << "\n";
+        }
+    }
+
+} // namespace
 
 void test_base32() {
     std::string text = "Hello World!";
     auto encoded = crypto::base32Encode(text);
     auto decoded = crypto::base32Decode(encoded);
-    assert(decoded.has_value());
+    check(decoded.has_value(), "the Base32 text decodes");
+    if (!decoded) {
+        return;
+    }
     std::string decodedStr(reinterpret_cast<const char*>(decoded->data()), decoded->size());
-    assert(decodedStr == text);
+    check(decodedStr == text, "the decoded text is the original text");
     std::cout << "[✓] Base32 encode/decode test passed.\n";
 }
 
@@ -34,8 +58,10 @@ void test_rfc4226() {
 
     for (const auto& [counter, exp] : expected) {
         auto otp = crypto::OtpService::generateHotp(secretBytes, counter, 6, crypto::OtpHashAlgorithm::Sha1);
-        assert(otp.has_value());
-        assert(*otp == exp);
+        check(otp.has_value(),
+            std::format("the HOTP of counter {} is generated", counter));
+        check(otp && *otp == exp,
+            std::format("the HOTP of counter {} is {}", counter, exp));
     }
     std::cout << "[✓] RFC 4226 HOTP test vectors passed.\n";
 }
@@ -62,12 +88,16 @@ void test_rfc6238() {
 
     for (const auto& v : vectors) {
         auto otp8 = crypto::OtpService::generateTotp(secretSha1Bytes, v.time, 30, 8, crypto::OtpHashAlgorithm::Sha1);
-        assert(otp8.has_value());
-        assert(*otp8 == v.exp8);
+        check(otp8.has_value(),
+            std::format("the 8-digit SHA-1 TOTP of T = {} is generated", v.time));
+        check(otp8 && *otp8 == v.exp8,
+            std::format("the 8-digit SHA-1 TOTP of T = {} is {}", v.time, v.exp8));
 
         auto otp6 = crypto::OtpService::generateTotp(secretSha1Bytes, v.time, 30, 6, crypto::OtpHashAlgorithm::Sha1);
-        assert(otp6.has_value());
-        assert(*otp6 == v.exp6);
+        check(otp6.has_value(),
+            std::format("the 6-digit SHA-1 TOTP of T = {} is generated", v.time));
+        check(otp6 && *otp6 == v.exp6,
+            std::format("the 6-digit SHA-1 TOTP of T = {} is {}", v.time, v.exp6));
     }
     std::cout << "[✓] RFC 6238 TOTP SHA-1 test vectors passed.\n";
 
@@ -86,8 +116,10 @@ void test_rfc6238() {
 
     for (const auto& [time, exp8] : sha256Vectors) {
         auto otp = crypto::OtpService::generateTotp(secretSha256Bytes, time, 30, 8, crypto::OtpHashAlgorithm::Sha256);
-        assert(otp.has_value());
-        assert(*otp == exp8);
+        check(otp.has_value(),
+            std::format("the 8-digit SHA-256 TOTP of T = {} is generated", time));
+        check(otp && *otp == exp8,
+            std::format("the 8-digit SHA-256 TOTP of T = {} is {}", time, exp8));
     }
     std::cout << "[✓] RFC 6238 TOTP SHA-256 test vectors passed.\n";
 
@@ -106,8 +138,10 @@ void test_rfc6238() {
 
     for (const auto& [time, exp8] : sha512Vectors) {
         auto otp = crypto::OtpService::generateTotp(secretSha512Bytes, time, 30, 8, crypto::OtpHashAlgorithm::Sha512);
-        assert(otp.has_value());
-        assert(*otp == exp8);
+        check(otp.has_value(),
+            std::format("the 8-digit SHA-512 TOTP of T = {} is generated", time));
+        check(otp && *otp == exp8,
+            std::format("the 8-digit SHA-512 TOTP of T = {} is {}", time, exp8));
     }
     std::cout << "[✓] RFC 6238 TOTP SHA-512 test vectors passed.\n";
 }
@@ -116,6 +150,11 @@ int main() {
     test_base32();
     test_rfc4226();
     test_rfc6238();
-    std::cout << "All OTP tests passed!\n";
-    return 0;
+
+    if (failures == 0) {
+        std::cout << "All OTP tests passed!\n";
+        return 0;
+    }
+    std::cerr << failures << " OTP test(s) failed.\n";
+    return 1;
 }

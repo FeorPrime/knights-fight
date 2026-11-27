@@ -23,6 +23,8 @@ namespace cfg {
         std::string lobbyUrl = baseUrl + "/lobby";
         std::string lobbyStatusUrl = baseUrl + "/lobby/status";
         std::string challengerAvatarUrl = baseUrl + "/challenger/{id}/avatar";
+        std::string matchStateUrl = baseUrl + "/match/{id}/state";
+        std::string matchStreamUrl = baseUrl + "/match/{id}/stream";
         std::string udpHost = "127.0.0.1";
         int udpPort = 5050;
         // timeouts, retries, etc. can grow here

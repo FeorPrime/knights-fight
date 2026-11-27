@@ -1,16 +1,33 @@
 // Configuration resolution tests: argument keys, configuration file, and the
 // development defaults. The environment layer is exercised in the shell because
 // a test process cannot set its own environment.
+//
+// The checks do not use assert: a release build defines NDEBUG, and assert
+// would compile the whole file away.
 
 #include "cfg/ConfigLoader.h"
 #include "cfg/AppConfig.h"
 
-#include <cassert>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
+
+namespace {
+
+    int failures = 0;
+
+    void check(bool condition, const std::string& what) {
+        if (!condition) {
+            std::cerr << "[FAIL] " << what << "\n";
+            ++failures;
+        } else {
+            std::cout << "[ok] " << what << "\n";
+        }
+    }
+
+} // namespace
 
 void test_argument_keys() {
     std::vector<std::string> args{
@@ -19,32 +36,38 @@ void test_argument_keys() {
         "--host", "10.0.0.1"};
 
     auto values = cfg::parseArguments(args);
-    assert(values.has_value());
-    assert((*values).at("udp-port") == "5051");
-    assert((*values).at("base-url") == "http://api.test:9090/v2");
+    check(values.has_value(), "the arguments are parsed");
+    check(values && (*values).at("udp-port") == "5051", "the udp port is read");
+    check(values && (*values).at("base-url") == "http://api.test:9090/v2",
+        "the base url is read, inline value and all");
 
     // The flags a command owns stay in the argument list.
-    assert((*values).count("host") == 0);
-    assert(args.size() == 7);
-    assert(args[1] == "send-cmd");
-    assert(args[5] == "--host");
+    check(values && (*values).count("host") == 0, "an unknown flag is not a configuration key");
+    check(args.size() == 7, "the unknown flag stays in the arguments");
+    check(args[1] == "send-cmd", "the command stays in the arguments");
 
     // A flag without a value is reported, not silently dropped.
     std::vector<std::string> truncated{"kf_client", "lobby", "--udp-host"};
     auto missing = cfg::parseArguments(truncated);
-    assert(!missing.has_value());
+    check(!missing.has_value(), "a flag without a value is reported");
 
     std::cout << "[✓] Argument key test passed.\n";
 }
 
 void test_development_defaults() {
     const auto app = cfg::resolve(cfg::ConfigValues{});
-    assert(app.has_value());
-    assert(app->baseUrl == "http://localhost:5000/api");
-    assert(app->loginUrl == "http://localhost:5000/api/auth/login");
-    assert(app->challengerAvatarUrl == "http://localhost:5000/api/challenger/{id}/avatar");
-    assert(app->udpHost == "127.0.0.1");
-    assert(app->udpPort == 5050);
+    check(app.has_value(), "the defaults resolve");
+    check(app && app->baseUrl == "http://localhost:5000/api", "the base url is the local API");
+    check(app && app->loginUrl == "http://localhost:5000/api/auth/login", "the login url is derived");
+    check(app && app->challengerAvatarUrl == "http://localhost:5000/api/challenger/{id}/avatar",
+        "the avatar url is derived");
+    // The match routes are singular: api/match/{id}/state and api/match/{id}/stream.
+    check(app && app->matchStateUrl == "http://localhost:5000/api/match/{id}/state",
+        "the match state URL points at the singular match route");
+    check(app && app->matchStreamUrl == "http://localhost:5000/api/match/{id}/stream",
+        "the match stream URL points at the singular match route");
+    check(app && app->udpHost == "127.0.0.1", "the udp host is the local one");
+    check(app && app->udpPort == 5050, "the udp port is the local one");
 
     std::cout << "[✓] Development defaults test passed.\n";
 }
@@ -57,28 +80,35 @@ void test_base_url_and_single_endpoint() {
         {"udp-port", "6001"},
     };
     const auto app = cfg::resolve(values);
-    assert(app.has_value());
-    assert(app->publicKeyUrl == "https://knightfight.example/api/auth/public-key");
-    assert(app->lobbyUrl == "https://knightfight.example/api/lobby");
-    assert(app->testUrl == "https://knightfight.example/health");
-    assert(app->udpPort == 6001);
-    assert(app->udpHost == "127.0.0.1");
+    check(app.has_value(), "the overrides resolve");
+    check(app && app->publicKeyUrl == "https://knightfight.example/api/auth/public-key",
+        "the public key url follows the base url");
+    check(app && app->lobbyUrl == "https://knightfight.example/api/lobby",
+        "the lobby url follows the base url");
+    check(app && app->matchStateUrl == "https://knightfight.example/api/match/{id}/state",
+        "the match state url follows the base url");
+    check(app && app->matchStreamUrl == "https://knightfight.example/api/match/{id}/stream",
+        "the match stream url follows the base url");
+    check(app && app->testUrl == "https://knightfight.example/health",
+        "the given endpoint is used as it is");
+    check(app && app->udpPort == 6001, "the given udp port is used");
+    check(app && app->udpHost == "127.0.0.1", "the udp host keeps its default");
 
     std::cout << "[✓] Base URL and endpoint override test passed.\n";
 }
 
 void test_rejected_values() {
     const cfg::ConfigValues unknown{{"base-ur", "http://localhost:8080/api"}};
-    assert(!cfg::resolve(unknown).has_value());
+    check(!cfg::resolve(unknown).has_value(), "an unknown key is rejected");
 
     const cfg::ConfigValues notANumber{{"udp-port", "5050x"}};
-    assert(!cfg::resolve(notANumber).has_value());
+    check(!cfg::resolve(notANumber).has_value(), "a udp port that is not a number is rejected");
 
     const cfg::ConfigValues outOfRange{{"udp-port", "0"}};
-    assert(!cfg::resolve(outOfRange).has_value());
+    check(!cfg::resolve(outOfRange).has_value(), "a udp port out of range is rejected");
 
     const cfg::ConfigValues empty{{"udp-host", ""}};
-    assert(!cfg::resolve(empty).has_value());
+    check(!cfg::resolve(empty).has_value(), "an empty value is rejected");
 
     std::cout << "[✓] Rejected values test passed.\n";
 }
@@ -89,15 +119,16 @@ void test_configuration_file_text() {
         "udp-port": 5051,
         "lobby-url": "http://deployed.host:4040/lobby"
     })");
-    assert(values.has_value());
+    check(values.has_value(), "the configuration text is parsed");
     // Surrounding spaces are trimmed, a number is read as its text.
-    assert((*values).at("base-url") == "http://deployed.host:4040/api");
-    assert((*values).at("udp-port") == "5051");
+    check(values && (*values).at("base-url") == "http://deployed.host:4040/api",
+        "the base url is trimmed");
+    check(values && (*values).at("udp-port") == "5051", "a number is read as its text");
 
     // The file must be a flat object of strings and integers.
-    assert(!cfg::parseText(R"({"udp-port": true})").has_value());
-    assert(!cfg::parseText("[1, 2]").has_value());
-    assert(!cfg::parseText("{ not json").has_value());
+    check(!cfg::parseText(R"({"udp-port": true})").has_value(), "a boolean is rejected");
+    check(!cfg::parseText("[1, 2]").has_value(), "an array is rejected");
+    check(!cfg::parseText("{ not json").has_value(), "broken JSON is rejected");
 
     std::cout << "[✓] Configuration file text test passed.\n";
 }
@@ -111,19 +142,19 @@ void test_configuration_file_on_disk() {
     }
 
     auto values = cfg::parseFile(file);
-    assert(values.has_value());
-    assert((*values).at("base-url") == "http://file.host:1/api");
+    check(values.has_value(), "the configuration file is read");
+    check(values && (*values).at("base-url") == "http://file.host:1/api", "the file holds the base url");
 
     // The whole chain: the file loses to the argument keys.
     std::vector<std::string> args{"kf_client", "lobby", "--config",
                                   file.string(), "--udp-port", "5052"};
     const auto app = cfg::loadAppConfig(args);
-    assert(app.has_value());
-    assert(app->baseUrl == "http://file.host:1/api");
-    assert(app->lobbyUrl == "http://file.host:1/api/lobby");
-    assert(app->udpPort == 5052);
-    assert(args.size() == 2);
-    assert(args[1] == "lobby");
+    check(app.has_value(), "the configuration file is resolved");
+    check(app && app->baseUrl == "http://file.host:1/api", "the file provides the base url");
+    check(app && app->lobbyUrl == "http://file.host:1/api/lobby", "the lobby url follows the base url");
+    check(app && app->udpPort == 5052, "the argument beats the file");
+    check(args.size() == 2, "the configuration flags are taken out of the arguments");
+    check(args[1] == "lobby", "the command stays in the arguments");
 
     std::filesystem::remove(file);
     std::cout << "[✓] Configuration file test passed.\n";
@@ -137,6 +168,10 @@ int main() {
     test_configuration_file_text();
     test_configuration_file_on_disk();
 
-    std::cout << "All configuration tests passed!\n";
-    return 0;
+    if (failures == 0) {
+        std::cout << "All configuration tests passed!\n";
+        return 0;
+    }
+    std::cerr << failures << " configuration test(s) failed.\n";
+    return 1;
 }

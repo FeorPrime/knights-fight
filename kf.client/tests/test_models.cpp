@@ -1,0 +1,139 @@
+// The client's mirror of the API's match JSON: the field names, the nulls the
+// API sends, and the error a frame with missing fields has to raise.
+
+#include "models/MatchState.h"
+
+#include <iostream>
+#include <string>
+
+namespace {
+
+    int failures = 0;
+
+    void check(bool condition, const std::string& what) {
+        if (!condition) {
+            std::cerr << "[FAIL] " << what << "\n";
+            ++failures;
+        } else {
+            std::cout << "[ok] " << what << "\n";
+        }
+    }
+
+    // A frame shaped exactly like the API's: camelCase, nulls where the API sends
+    // them, a Guid as a string. The raw string needs its own delimiter - the
+    // payload contains the sequence )" inside a description.
+    const char* FRAME = R"JSON({
+        "matchId": "11111111-2222-3333-4444-555555555555",
+        "kind": "turn",
+        "turnNumber": 42,
+        "events": [
+            {
+                "eventType": "Moved",
+                "description": "Alice moved to (2, 1)",
+                "subjectId": "Alice",
+                "position": { "x": 2, "y": 1 },
+                "value": 1
+            },
+            {
+                "eventType": "BonusCollected",
+                "description": "Bob collected a Heart",
+                "subjectId": null,
+                "position": null,
+                "value": null
+            }
+        ],
+        "state": {
+            "matchId": "11111111-2222-3333-4444-555555555555",
+            "status": "InProgress",
+            "winner": "None",
+            "turnNumber": 42,
+            "boundsMin": { "x": 0, "y": 0 },
+            "boundsMax": { "x": 19, "y": 19 },
+            "fighter1": {
+                "id": "Alice",
+                "name": "Alice",
+                "position": { "x": 2, "y": 1 },
+                "direction": "East",
+                "hitPoints": 2,
+                "maxHitPoints": 3,
+                "isAlive": true,
+                "isShieldActive": false,
+                "mainWeapon": "Sword",
+                "offhandItem": "Shield",
+                "activeBonuses": ["Heart"],
+                "bufferedMovesCount": 1
+            },
+            "fighter2": {
+                "id": "Bob",
+                "name": "Bob",
+                "position": { "x": 18, "y": 18 },
+                "direction": "West",
+                "hitPoints": 3,
+                "maxHitPoints": 3,
+                "isAlive": true,
+                "isShieldActive": true,
+                "mainWeapon": "Spear",
+                "offhandItem": "Hammer",
+                "activeBonuses": [],
+                "bufferedMovesCount": 0
+            },
+            "bonuses": [
+                {
+                    "id": "99999999-8888-7777-6666-555555555555",
+                    "type": "Heart",
+                    "position": { "x": 5, "y": 14 },
+                    "hitPoints": 1,
+                    "isCollected": false,
+                    "isDestroyed": false
+                }
+            ]
+        }
+    })JSON";
+
+}
+
+int main() {
+    const auto json = nlohmann::json::parse(FRAME);
+    const auto frame = json.get<models::MatchEventFrame>();
+
+    check(frame.matchId == "11111111-2222-3333-4444-555555555555", "the frame carries the match id");
+    check(frame.kind == "turn", "the frame carries the kind");
+    check(frame.turnNumber == 42, "the frame carries the turn number");
+
+    check(frame.events.size() == 2, "the frame carries both events");
+    check(frame.events[0].eventType == "Moved", "the event carries its type");
+    check(frame.events[0].description == "Alice moved to (2, 1)", "the event carries its description");
+    check(frame.events[0].subjectId == "Alice", "the event carries its subject");
+    check(frame.events[0].hasPosition && frame.events[0].position.x == 2, "the event carries its position");
+    check(frame.events[0].hasValue && frame.events[0].value == 1, "the event carries its value");
+
+    // The API sends null for the fields an event does not carry.
+    check(frame.events[1].subjectId.empty(), "a null subject reads as empty");
+    check(!frame.events[1].hasPosition, "a null position is not a position");
+    check(!frame.events[1].hasValue, "a null value is not a value");
+
+    check(frame.state.fighter1.name == "Alice", "the state carries the first fighter");
+    check(frame.state.fighter1.activeBonuses.size() == 1, "the active bonuses are a list of strings");
+    check(frame.state.fighter1.activeBonuses[0] == "Heart", "the first bonus is a Heart");
+    check(frame.state.fighter1.hitPoints == 2, "the fighter carries its hit points");
+    check(frame.state.bonuses.size() == 1, "the state carries the bonuses");
+    check(frame.state.bonuses[0].type == "Heart", "the bonus carries its type");
+    check(frame.state.boundsMax.x == 19, "the state carries the bounds");
+
+    // A field that is not there at all is an error the caller has to handle.
+    bool threw = false;
+    try {
+        const auto broken = nlohmann::json::parse(R"({"matchId": "x"})").get<models::MatchEventFrame>();
+        (void)broken;
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    check(threw, "a frame without its fields throws");
+
+    if (failures == 0) {
+        std::cout << "All model tests passed!\n";
+        return 0;
+    }
+    std::cerr << failures << " model test(s) failed.\n";
+    return 1;
+}
