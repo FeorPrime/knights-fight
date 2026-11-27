@@ -25,6 +25,7 @@ namespace kf {
         /// a run of spaces in the text matches the single space of the word, so
         /// "turn  left" is "turn left". The underscore of "hit_main" is part of
         /// the word: "hit main" is not the command, and neither is "hitmain".
+        /// A space between two letters of the same word is a mismatch too.
         ///
         /// The comparison allocates nothing, so the parser cannot throw.
         auto equalsCommand(std::string_view text, std::string_view word) noexcept -> bool
@@ -34,6 +35,10 @@ namespace kf {
                 return std::isspace(static_cast<unsigned char>(c)) != 0;
             };
 
+            // Only the spaces at the start of a word may be skipped: a space
+            // between two letters of the same word is a mismatch.
+            bool atWordStart = true;
+
             for (const auto expected : word) {
                 if (expected == ' ') {
                     if (index >= text.size() || !isSpace(text[index])) {
@@ -42,11 +47,15 @@ namespace kf {
                     while (index < text.size() && isSpace(text[index])) {
                         ++index;
                     }
+                    atWordStart = true;
                     continue;
                 }
 
-                while (index < text.size() && isSpace(text[index])) {
-                    ++index;
+                if (atWordStart) {
+                    while (index < text.size() && isSpace(text[index])) {
+                        ++index;
+                    }
+                    atWordStart = false;
                 }
                 if (index >= text.size()) {
                     return false;

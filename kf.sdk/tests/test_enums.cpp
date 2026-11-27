@@ -84,12 +84,20 @@ void test_command_text() {
     check(kf::parseCommand("hit_off") == kf::Command::HitOff, "hit_off parses");
     check(!kf::parseCommand("hit main").has_value(), "the underscore is part of the word");
     check(!kf::parseCommand("hitmain").has_value(), "hitmain is not the command");
+    check(!kf::parseCommand("m o v e").has_value(), "a space inside a word is a mismatch");
 
     // Every command survives the round trip: what toString writes, the parser reads.
-    for (const auto command : {kf::Command::Move, kf::Command::TurnLeft, kf::Command::TurnRight,
-                               kf::Command::HitMain, kf::Command::HitOff}) {
-        check(kf::parseCommand(kf::toString(command)) == command,
-              "the command survives the round trip");
+    struct CommandCase {
+        kf::Command command;
+        const char* name;
+    };
+    for (const auto& entry : {CommandCase{kf::Command::Move, "move"},
+                              CommandCase{kf::Command::TurnLeft, "turn left"},
+                              CommandCase{kf::Command::TurnRight, "turn right"},
+                              CommandCase{kf::Command::HitMain, "hit_main"},
+                              CommandCase{kf::Command::HitOff, "hit_off"}}) {
+        check(kf::parseCommand(kf::toString(entry.command)) == entry.command,
+              std::string(entry.name) + " survives the round trip");
     }
 }
 
