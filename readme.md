@@ -47,10 +47,12 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 | GET | `api/challenger/{id}/avatar` | A challenger's avatar (PNG) | none |
 | POST | `api/challenger/{id}/avatar` | Upload or replace a challenger's avatar | **Bearer JWT** |
 | GET | `api/leaderboard` | Ranked challengers (`limit`, 1–100) | none |
-| GET | `api/match` | Live matches | none |
-| GET | `api/match/{id}` | A single live match | none |
+| GET | `api/match` | Live and recorded matches | none |
+| GET | `api/match/stream` | SSE snapshots of live matches | none |
+| GET | `api/match/{id}` | A single live or recorded match | none |
 | GET | `api/match/{id}/state` | The current state of one match — the board, the fighters, the bonuses | none |
 | GET | `api/match/{id}/stream` | SSE stream of one match: the state first, then every resolved turn | none |
+| GET | `api/match/{id}/history` | Recorded turn frames in chronological order | none |
 | POST | `api/lobby` | Join the waiting list; holds the request until a match starts, `408` when none does | **Bearer JWT** |
 | GET | `api/lobby/status` (alias `api/lobby`) | Lobby status — waiting count, queue, and the live match of every fighter | none |
 | GET | `/api/test/auth` | Bearer-token check endpoint | **Bearer JWT** |
@@ -78,6 +80,8 @@ A match can be watched: the API publishes the state of one match and every turn 
 
 - `GET api/match/{id}/state` — the snapshot of one match: the two fighters with their hit points, the bounds of the board, the bonuses, the turn number, the status and the winner.
 - `GET api/match/{id}/stream` — the Server-Sent Events stream of that match. The **first** frame is the state (`kind: "state"`), then every resolved turn arrives as `kind: "turn"` with the events of that turn.
+- `GET api/match/{id}/history` — the saved turn frames, including events and resulting snapshots, in turn order.
+- `GET api/match/stream` — an initial array of live matches followed by updated arrays when the collection changes.
 - Every frame carries the **whole** snapshot, never a delta — so a late subscriber is correct at once, and a dropped frame costs the narration, not the board.
 - The stream is **anonymous**, like every endpoint except `GET /api/test/auth`, `POST /api/lobby` and `POST api/challenger/{id}/avatar`.
 - The consumers are the web UI's `/match/{id}` page and the desktop client's `match`, `watch` and `play` commands.
@@ -141,7 +145,8 @@ The web UI therefore needs **no** auth flow. The full login flow (client keypair
   the challenger stays in the ready queue.
 - `GET api/lobby` reports the match id and the opponent of every challenger who is fighting,
   so a challenger who was paired by somebody else's request can still find their match.
-- Matches live in memory on the API instance and are lost when it restarts.
+- Lobby player status is `in_game` while a match is active, otherwise `ready` or `unready`.
+- Live games run in memory; recorded turns and their latest state are stored in the database. A restart does not resume a game in progress.
 
 ### Weapons
 

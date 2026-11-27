@@ -5,8 +5,9 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MatchState } from '@/entities/match';
 
-const { getState, createSSE } = vi.hoisted(() => ({
+const { getState, getHistory, createSSE } = vi.hoisted(() => ({
     getState: vi.fn(),
+    getHistory: vi.fn(),
     createSSE: vi.fn(),
 }));
 
@@ -14,7 +15,7 @@ vi.mock('@/entities/match', () => ({
     // The page renders the real Board, and the Board needs the board size at runtime.
     // Without it the mocked module hands back `undefined` and the grid renders empty.
     BOARD_SIZE: 20,
-    matchApi: { getState, streamUrl: (id: string) => `/api/match/${id}/stream` },
+    matchApi: { getState, getHistory, streamUrl: (id: string) => `/api/match/${id}/stream` },
 }));
 
 vi.mock('@/shared/lib/sse', () => ({
@@ -184,6 +185,8 @@ describe('MatchPage', () => {
     beforeEach(() => {
         globalThis.IS_REACT_ACT_ENVIRONMENT = true;
         getState.mockReset();
+        getHistory.mockReset();
+        getHistory.mockResolvedValue([]);
         createSSE.mockReset();
         // The page unsubscribes from the stream when it unmounts, so the mock
         // has to hand back a function even when the test does not care.
@@ -261,6 +264,49 @@ describe('MatchPage', () => {
         });
 
         expect(getState.mock.calls.length).toBe(callsWhenTheMatchEnded);
+    });
+
+    it('loads the complete history for a finished match, newest events first', async () => {
+        getState.mockResolvedValue({ ...baseState(), status: 'Finished' });
+        getHistory.mockResolvedValue([
+            frameOf('match-1', 1, [{ eventType: 'Moved', description: 'old event' }]),
+            frameOf('match-1', 2, Array.from({ length: 101 }, (_, index) => ({
+                eventType: 'Moved', description: `history event ${index}`,
+            }))),
+        ]);
+
+        const { container } = await renderPage('/match/match-1');
+        await act(async () => {
+            await vi.waitFor(() => expect(container.textContent).toContain('old event'));
+        });
+        expect(getHistory).toHaveBeenCalledWith('match-1');
+        const items = container.querySelectorAll('li');
+        expect(items).toHaveLength(102);
+        expect(items[0].textContent).toContain('history event 100');
+        expect(items[101].textContent).toContain('old event');
+    });
+
+    it('loads history when a live match finishes and handles errors with retry', async () => {
+        getState.mockResolvedValue(baseState());
+        getHistory.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce([]);
+        const { deliveries } = trackStreams();
+        const { container } = await renderPage('/match/match-1');
+        expect(getHistory).not.toHaveBeenCalled();
+
+        await act(async () => {
+            deliveries.get('match-1')?.(frameOf('match-1', 8, [], { ...baseState(), status: 'Finished' }));
+        });
+        await act(async () => {
+            await vi.waitFor(() => expect(container.textContent).toContain('Match history could not be loaded.'));
+        });
+        await act(async () => {
+            container.querySelector<HTMLButtonElement>('button')?.click();
+            await vi.waitFor(() => expect(getHistory).toHaveBeenCalledTimes(2));
+        });
+        await act(async () => {
+            await vi.waitFor(() => expect(container.textContent).not.toContain('Match history could not be loaded.'));
+        });
+        expect(container.textContent).toContain('No events yet.');
     });
 
     it('renders the frame the stream delivers', async () => {

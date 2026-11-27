@@ -131,8 +131,8 @@ describe('LobbyWidget', () => {
             players: [
                 {
                     name: 'Alice',
-                    isReady: false,
-                    status: 'unready',
+                    isReady: true,
+                    status: 'in_game',
                     lastActive: new Date().toISOString(),
                     readySince: null,
                     avatarUrl: null,
@@ -152,6 +152,10 @@ describe('LobbyWidget', () => {
         expect(container.textContent).toContain('Alice');
         expect(container.textContent).toContain('Fighting Bob');
         expect(container.textContent).toContain('match 3f2a1b4c');
+        expect(container.textContent).toContain('In Game1');
+        expect(container.textContent).toContain('Ready0');
+        expect(container.textContent).toContain('Unready0');
+        expect(container.querySelector('li')?.textContent).toContain('In Game');
     });
 
     it('polls lobby status automatically every 3 seconds', async () => {

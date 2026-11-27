@@ -42,7 +42,7 @@ public class LobbyStatus(
             return new LobbyPlayerDto(
                 u.Name,
                 u.IsReady,
-                u.Status,
+                running is null ? u.Status : "in_game",
                 u.LastActive,
                 u.ReadySince,
                 avatars.GetValueOrDefault(u.Name),

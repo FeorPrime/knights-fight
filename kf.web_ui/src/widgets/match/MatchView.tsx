@@ -1,0 +1,164 @@
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { matchApi, type MatchEventFrame, type MatchState } from '@/entities/match';
+import { API_ORIGIN } from '@/shared/api/client';
+import { createSSE } from '@/shared/lib/sse';
+import { Board } from './Board';
+import { EventFeed, type MatchFeedEntry } from './EventFeed';
+import { MatchHud } from './MatchHud';
+
+/**
+ * How many events the feed keeps. The list grows for the whole match, so it needs
+ * a ceiling.
+ */
+const MATCH_FEED_LIMIT = 100;
+
+export function MatchView({ matchId, embedded = false }: { matchId: string | undefined; embedded?: boolean }) {
+
+    const { data, isLoading, isError } = useQuery({
+        queryKey: ['match', matchId],
+        queryFn: () => matchApi.getState(matchId ?? ''),
+        enabled: Boolean(matchId),
+        // The stream is the live source; this poll is the fallback that keeps the
+        // board moving when the stream dies - the same pattern the newcomers panel uses.
+        // It stops on a failed request and on a finished match, so a dead match id
+        // does not turn into an endless loop of failing requests.
+        refetchInterval: (query) =>
+            query.state.status === 'error' || query.state.data?.status === 'Finished'
+                ? false
+                : 2_000,
+    });
+
+    // The live frame and the feed both belong to one match. Tagging them with the
+    // match id lets a route change drop the old match's data during render, instead
+    // of through a state reset inside the effect (which oxlint rightly flags).
+    const [live, setLive] = useState<{ matchId: string; frame: MatchEventFrame | null }>({
+        matchId: '',
+        frame: null,
+    });
+    // The feed keeps the events of every turn, newest first. A turn resolves every
+    // 500 ms, so a feed that only held the latest turn would be unreadable.
+    const [feed, setFeed] = useState<{ matchId: string; entries: MatchFeedEntry[] }>({
+        matchId: '',
+        entries: [],
+    });
+
+    const frame = live.matchId === matchId ? live.frame : null;
+    const events = feed.matchId === matchId ? feed.entries : [];
+
+    useEffect(() => {
+        if (!matchId) return;
+
+        // The dev proxy buffers the response, so the stream goes straight to the API.
+        const unsubscribe = createSSE<MatchEventFrame>(
+            `${API_ORIGIN}${matchApi.streamUrl(matchId)}`,
+            (next) => {
+                setLive({ matchId, frame: next });
+                setFeed((previous) => ({
+                    matchId,
+                    entries: [
+                        ...next.events
+                            .map((event, index) => ({
+                                id: `${next.turnNumber}-${index}`,
+                                turnNumber: next.turnNumber,
+                                event,
+                            }))
+                            .reverse(),
+                        ...(previous.matchId === matchId ? previous.entries : []),
+                    ].slice(0, MATCH_FEED_LIMIT),
+                }));
+            },
+        );
+
+        return unsubscribe;
+    }, [matchId]);
+
+    // The stream is the live source and the poll is the fallback. The newer snapshot
+    // wins, so a stream that stops delivering hands the board back to the poll
+    // instead of freezing it on the last frame.
+    const state: MatchState | undefined = newerState(frame?.state, data);
+    const finished = state?.status === 'Finished';
+    const history = useQuery({
+        queryKey: ['match', matchId, 'history'],
+        queryFn: () => matchApi.getHistory(matchId ?? ''),
+        enabled: Boolean(matchId) && finished,
+        retry: false,
+        // The final SSE frame may arrive before its database write completes.
+        refetchInterval: (query) => query.state.status !== 'error' &&
+            (query.state.data?.at(-1)?.turnNumber ?? 0) < (state?.turnNumber ?? 0) ? 2_000 : false,
+    });
+
+    const historyEvents = history.data?.flatMap((turn) =>
+        turn.events.map((event, index) => ({
+            id: `${turn.turnNumber}-${index}`,
+            turnNumber: turn.turnNumber,
+            event,
+        })),
+    ).reverse();
+
+    if (isLoading && !state) {
+        return <p className="text-sm text-slate-500">Loading the match…</p>;
+    }
+
+    if (isError || !state) {
+        return (
+            <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-8">
+                <p className="text-sm text-rose-600">This match could not be loaded.</p>
+                {!embedded && <Link to="/" className="text-sm text-blue-700 underline">
+                    Back to the dashboard
+                </Link>}
+            </section>
+        );
+    }
+
+    return (
+        <div className={embedded ? 'mt-4 text-left' : 'max-w-7xl mx-auto px-6 py-8'}>
+            <header className="flex items-center justify-between gap-4 mb-6">
+                <div>
+                    <h1 className="text-xl font-semibold text-slate-900">
+                        {state.fighter1.name} vs {state.fighter2.name}
+                    </h1>
+                    <p className="text-sm text-slate-500">
+                        Turn {state.turnNumber} · {state.status}
+                    </p>
+                </div>
+                {!embedded && <Link to="/" className="text-sm text-blue-700 underline">
+                    ← Back to the dashboard
+                </Link>}
+            </header>
+
+            <div className="grid gap-6 lg:grid-cols-[auto,1fr]">
+                <Board state={state} />
+                <div className="space-y-4">
+                    <MatchHud state={state} />
+                    {finished && history.isLoading && <p className="text-sm text-slate-500">Loading match history…</p>}
+                    {finished && history.isError && (
+                        <p className="text-sm text-rose-600">
+                            Match history could not be loaded.{' '}
+                            <button type="button" className="underline" onClick={() => void history.refetch()}>Retry</button>
+                        </p>
+                    )}
+                    <EventFeed events={finished && historyEvents ? historyEvents : events} />
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/**
+ * The snapshot the board shows: whichever source is further along. The stream
+ * usually wins, but when it stops delivering the poll takes over.
+ */
+function newerState(live: MatchState | undefined, polled: MatchState | undefined): MatchState | undefined {
+    if (!live) {
+        return polled;
+    }
+
+    if (!polled) {
+        return live;
+    }
+
+    return polled.turnNumber > live.turnNumber ||
+        (polled.turnNumber === live.turnNumber && polled.status === 'Finished') ? polled : live;
+}

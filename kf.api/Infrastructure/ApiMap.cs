@@ -31,9 +31,11 @@ public static partial class ApiMap
     public static class Match
     {
         public const string GET_ALL = $"{API_ROOT}/match";
+        public const string COLLECTION_STREAM = $"{API_ROOT}/match/stream";
         public const string GET_BY_ID = $"{API_ROOT}/match/{{id}}";
         public const string STATE = $"{API_ROOT}/match/{{id}}/state";
         public const string STREAM = $"{API_ROOT}/match/{{id}}/stream";
+        public const string HISTORY = $"{API_ROOT}/match/{{id}}/history";
     }
 
     public static class Lobby

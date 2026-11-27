@@ -4,6 +4,14 @@
  */
 export const BOARD_SIZE = 20;
 
+export type MatchSummary = {
+    id: string;
+    challenger1: string;
+    challenger2: string;
+    status: string;
+    startedAt: string;
+};
+
 export type Position = {
     x: number;
     y: number;

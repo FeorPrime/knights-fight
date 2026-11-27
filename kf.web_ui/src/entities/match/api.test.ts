@@ -64,4 +64,12 @@ describe('matchApi', () => {
     it('builds the URL of the event stream', () => {
         expect(matchApi.streamUrl('abc-123')).toBe('/api/match/abc-123/stream');
     });
+
+    it('reads match history from the history endpoint', async () => {
+        const frames = [{ matchId: 'abc-123', kind: 'turn', turnNumber: 1, events: [] }];
+        const fetchMock = stubFetch(frames);
+
+        expect(await matchApi.getHistory('abc-123')).toEqual(frames);
+        expect(requestedUrl(fetchMock)).toBe('http://localhost/api/match/abc-123/history');
+    });
 });
