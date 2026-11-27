@@ -20,6 +20,7 @@ include(cmake/FetchDeps.cmake)
 # cache, so the kind has to be stated here rather than left to the default.
 add_library(kf_sdk STATIC
         src/Config.cpp
+        src/Enums.cpp
 )
 
 target_include_directories(kf_sdk PUBLIC
@@ -48,5 +49,13 @@ if(KF_SDK_BUILD_TESTS)
         target_compile_options(test_sdk PRIVATE /W4 /utf-8)
     else()
         target_compile_options(test_sdk PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    add_executable(test_enums tests/test_enums.cpp)
+    target_link_libraries(test_enums PRIVATE kf_sdk)
+    if(MSVC)
+        target_compile_options(test_enums PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(test_enums PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 endif()
