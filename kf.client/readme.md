@@ -37,7 +37,7 @@ Keep `--parallel` at 2 on this machine: at 8 the MSVC compiler runs out of heap 
 The default generator here is Visual Studio (multi-config), so the binaries land under `build-win\Debug\`:
 
 ```
-build-win\Debug\kf_client.exe  test_otp.exe  test_udp.exe  test_config.exe
+build-win\Debug\kf_client.exe  test_udp.exe  test_config.exe
 ```
 
 **The one Windows-only trap: two different cpr builds are on disk at once.** The project builds cpr itself, so its headers, its import library and its `cpr.dll` all come from one source tree (`build-win\_deps\cpr-build\cpr\<Config>\`). vcpkg is a second supplier of the same name: its post-link step (`z-applocal`) copies *its* `cpr.dll` next to `kf_client.exe`, and the Windows loader — which resolves imports by base name, looking beside the executable first — opens that one instead. Two independent builds of a C++ library do not agree on their export tables, so names our own objects promised (cpr's `Parameters(std::initializer_list<Parameter>)` constructor, declared in `parameters.h` and defined in cpr's `parameters.cpp`, instantiated from our translation units) can be absent from the DLL the loader actually opened: the link succeeds against `cpr.lib`, and the image dies before `main()` with `0xC0000139` (`STATUS_ENTRYPOINT_NOT_FOUND`, Win32 error 127 "import not found in the export section") — writing nothing and exiting `-1073741511`. Debug escaped by luck: the optimiser keeps that reference in Release and Debug's codegen happened to ask only for names vcpkg's table also had, which is why one configuration ran and the other one never did.
@@ -60,7 +60,7 @@ cmake -S . -B build -G Ninja
 cmake --build build --parallel 8
 ```
 
-Single-config, so the binaries are `build/kf_client`, `build/test_otp`, …
+Single-config, so the binaries are `build/kf_client`, `build/test_udp`, …
 
 ### WSL / minimal Linux without `-dev` packages
 
@@ -100,22 +100,21 @@ WSL's base image has the runtime libraries (`libcurl.so.4`, `libssl.so.3`, `libz
 
 **Do not carry the Windows `PATH` into a WSL build.** WSL appends the Windows `PATH` by default, and if it contains a vcpkg tree (`…\installed\x64-windows\{lib,bin,include}` is commonly on it), CMake resolves `find_package(CURL)` to the **Windows** `CURLConfig.cmake` — configure then reports `Found CURL: …/x64-windows/share/curl/CURLConfig.cmake` and the Linux link line gets `…\debug\bin\libcurl-d.dll`, which `ld` rejects with `file format not recognized`. Strip the `/mnt/...` entries from `PATH` (or pass `-DCURL_FOUND=TRUE` with the system `CURL_INCLUDE_DIR`/`CURL_LIBRARY`) and the same configure picks the native library.
 
-Both builds run: `build/kf_client --help` (native) and `build-win/Debug/kf_client.exe --help` (MSVC) print the usage and exit 0, and `test_otp`/`test_config` pass. Building `--config Release` gives the same output from `build-win/Release/kf_client.exe`. (The post-link step in `CMakeLists.txt` used to keep the two configurations loading the same cpr; with the SDK's static cpr it no longer has anything to align.) Keep the two in sync if you change one of them.
+Both builds run: `build/kf_client --help` (native) and `build-win/Debug/kf_client.exe --help` (MSVC) print the usage and exit 0, and `test_udp`/`test_config` pass. Building `--config Release` gives the same output from `build-win/Release/kf_client.exe`. (The post-link step in `CMakeLists.txt` used to keep the two configurations loading the same cpr; with the SDK's static cpr it no longer has anything to align.) Keep the two in sync if you change one of them.
 
-Seven executables are produced:
+Six executables are produced:
 
 | Binary | Purpose |
 |---|---|
 | `build/kf_client` | The client itself |
-| `build/test_otp` | Base32 round-trip and the RFC 4226 / RFC 6238 test vectors |
 | `build/test_udp` | UDP packet serialization, OTP resolution, and command validation tests |
 | `build/test_config` | Configuration layering: argument keys, configuration file, defaults, and value validation |
 | `build/test_board` | The text board: the grid, the fighters, the bonuses, and the bounds |
 | `build/test_sse` | The SSE frame parser: the frames, the comments, and the broken ones |
 | `build/test_match` | The match service: the endpoint templates, the state, and the frames |
 
-The match models themselves live in the **kf.sdk** library now, so their test
-belongs to it: `kf.sdk/build/test_models`.
+The match models and the crypto primitives live in the **kf.sdk** library now, so their tests
+belong to it: `kf.sdk/build/test_models` and `kf.sdk/build/test_otp`.
 
 ## Usage
 
@@ -258,29 +257,27 @@ Note the HTTP API listens on **5000** in development; HTTP never runs on 5050 or
 
 ```shell
 ./build/test_config
-./build/test_otp
 ./build/test_udp
 ./build/test_board
 ./build/test_sse
 ./build/test_match
 ```
 
-The six files under `tests/` are standalone executables with their own `main()`; none is registered with CTest — there is no `enable_testing()` or `add_test()` in `CMakeLists.txt`, so `ctest` finds nothing. Run them directly. They use a counting `check` helper and not `assert`: a release build defines `NDEBUG`, and `assert` would compile the whole file away, so the executable would report success while testing nothing. The SDK's own tests (`kf.sdk/build/test_sdk`, `test_enums`, `test_models`) are separate executables in the SDK's build directory — the client does not build them.
+The five files under `tests/` are standalone executables with their own `main()`; none is registered with CTest — there is no `enable_testing()` or `add_test()` in `CMakeLists.txt`, so `ctest` finds nothing. Run them directly. They use a counting `check` helper and not `assert`: a release build defines `NDEBUG`, and `assert` would compile the whole file away, so the executable would report success while testing nothing. The SDK's own tests (`kf.sdk/build/test_sdk`, `test_enums`, `test_models`, `test_otp`) are separate executables in the SDK's build directory — the client does not build them.
 
 ## Layout
 
 ```
-include/          # public headers — cfg, crypto, game, http, models, services, udp, cli
+include/          # public headers — cfg, game, http, models, services, udp, cli
 src/
 ├── cfg/          # AppConfig defaults and the layered configuration loader
 ├── cli/          # the command line front end
-├── crypto/       # OpenSSL RSA encryptor, AES-GCM decryptor, Base32/Base64, OTP, key manager
 ├── game/         # the text board renderer
 ├── http/         # cpr-backed HTTP client behind an interface, plus the SSE client and its frame parser
 ├── services/     # AuthService, ChallengerService, KeyService, AvatarService, UdpCommandService, MatchService
 ├── udp/          # the UDP game-protocol client
 └── models/       # the request/response models of the auth and challenger endpoints
-tests/            # test_config.cpp, test_otp.cpp, test_udp.cpp, test_board.cpp, test_sse.cpp, test_match.cpp
+tests/            # test_config.cpp, test_udp.cpp, test_board.cpp, test_sse.cpp, test_match.cpp
 ```
 
 The HTTP client sits behind `http::IHttpClient` and the UDP client behind `udp::IUdpClient`, so the services can be exercised without a live server. The protocol — the match models, the UDP packet, the error vocabulary — belongs to the **kf.sdk** library next door, which the client links; the client keeps the CLI, the configuration, the board and the avatar upload.
