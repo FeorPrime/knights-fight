@@ -2599,6 +2599,7 @@ Create `kf.client/tests/test_board.cpp`:
 #include "models/MatchState.h"
 
 #include <iostream>
+#include <sstream>
 #include <string>
 
 namespace {
@@ -2612,6 +2613,29 @@ namespace {
         } else {
             std::cout << "[ok] " << what << "\n";
         }
+    }
+
+    // The character of the square (x, y) in a rendered board. The grid rows are
+    // the lines that carry a '|'; the header and the borders do not.
+    char cellAt(const std::string& board, int x, int y) {
+        std::istringstream lines(board);
+        std::string line;
+        int row = -1;
+        while (std::getline(lines, line)) {
+            const auto bar = line.find('|');
+            if (bar == std::string::npos) {
+                continue;
+            }
+            if (++row != y) {
+                continue;
+            }
+            const auto offset = bar + 1 + x * 2;
+            if (offset >= line.size()) {
+                return '\0';
+            }
+            return line[offset];
+        }
+        return '\0';
     }
 
     models::FighterState fighter(const std::string& name, int x, int y, const std::string& direction) {
@@ -2649,16 +2673,18 @@ namespace {
 int main() {
     const auto board = game::renderBoard(state());
 
-    // The two fighters are on their squares.
-    check(board.find("X") != std::string::npos, "the first fighter is drawn");
-    check(board.find("O") != std::string::npos, "the second fighter is drawn");
+    // The two fighters are on their squares. The assertion looks at the grid, not
+    // at the whole board - the header spells the markers out, so a plain
+    // find("X") would pass even with an empty grid.
+    check(cellAt(board, 1, 1) == 'X', "the first fighter is drawn on its square");
+    check(cellAt(board, 18, 18) == 'O', "the second fighter is drawn on its square");
 
     // The board is 20 rows of 20 cells plus the header and the footer.
     std::size_t rows = 0;
     for (char c : board) {
         if (c == '\n') ++rows;
     }
-    check(rows >= 22, "the board has 20 rows plus the header and the footer");
+    check(rows == 25, "the board has 20 rows plus the header and the footer");
 
     check(board.find("Alice") != std::string::npos, "the header names the fighters");
     check(board.find("3/3") != std::string::npos, "the header shows the hit points");
@@ -2673,6 +2699,34 @@ int main() {
     shrunk.boundsMax.y = 17;
     const auto shrunkBoard = game::renderBoard(shrunk);
     check(shrunkBoard.find("(2,2)-(17,17)") != std::string::npos, "the shrunk bounds are shown");
+    check(cellAt(shrunkBoard, 0, 0) == ' ', "a square outside the bounds is blank");
+    check(cellAt(shrunkBoard, 2, 2) == '.', "a square inside the bounds is a dot");
+
+    // A bonus is drawn on its square, and a collected one is drawn dimmed.
+    auto withBonus = state();
+    withBonus.bonuses.push_back(models::BonusState{"bonus-1", "Heart", {5, 5}, 1, false, false});
+    const auto bonusBoard = game::renderBoard(withBonus);
+    check(bonusBoard.find('h') != std::string::npos, "a live bonus is drawn");
+
+    auto collectedBonus = withBonus;
+    collectedBonus.bonuses[0].isCollected = true;
+    const auto collectedBoard = game::renderBoard(collectedBonus);
+    check(collectedBoard.find('h') == std::string::npos, "a collected bonus is dimmed");
+
+    // A fighter standing on a bonus keeps its cell - the fighter wins.
+    auto fighterOnBonus = withBonus;
+    fighterOnBonus.fighter1.position.x = 5;
+    fighterOnBonus.fighter1.position.y = 5;
+    const auto fighterBoard = game::renderBoard(fighterOnBonus);
+    check(cellAt(fighterBoard, 5, 5) == 'X', "the fighter keeps its cell");
+
+    // A fighter that stands outside the shrunk bounds is still drawn: the engine
+    // leaves it alive out there for a turn or two, taking damage.
+    auto fighterOutside = shrunk;
+    fighterOutside.fighter1.position.x = 0;
+    fighterOutside.fighter1.position.y = 0;
+    const auto outsideBoard = game::renderBoard(fighterOutside);
+    check(cellAt(outsideBoard, 0, 0) == 'X', "a fighter outside the bounds is still drawn");
 
     if (failures == 0) {
         std::cout << "All board tests passed!\n";
@@ -2901,17 +2955,19 @@ namespace game {
         if (direction == "North") return "^";
         if (direction == "South") return "v";
         if (direction == "West") return "<";
-        return ">";
+        if (direction == "East") return ">";
+        // An unknown direction claims nothing - the web UI answers '•' here.
+        return "?";
     }
 
     std::string renderBoard(const models::MatchState& state) {
         std::string out;
 
-        out += std::format("  X  {:<16} HP {}/{}  {:<6} {}/{}\n",
+        out += std::format("  X  {:<16} HP {}/{}  {:<6} {} {}\n",
             state.fighter1.name, state.fighter1.hitPoints, state.fighter1.maxHitPoints,
             state.fighter1.mainWeapon, state.fighter1.direction,
             directionArrow(state.fighter1.direction));
-        out += std::format("  O  {:<16} HP {}/{}  {:<6} {}/{}\n",
+        out += std::format("  O  {:<16} HP {}/{}  {:<6} {} {}\n",
             state.fighter2.name, state.fighter2.hitPoints, state.fighter2.maxHitPoints,
             state.fighter2.mainWeapon, state.fighter2.direction,
             directionArrow(state.fighter2.direction));
@@ -2921,15 +2977,26 @@ namespace game {
         for (int y = 0; y < BOARD_SIZE; ++y) {
             out += std::format("{:>3} |", y);
             for (int x = 0; x < BOARD_SIZE; ++x) {
-                char cell = ' ';
-                if (inside(state, x, y)) {
-                    cell = '.';
-                    if (state.fighter1.position.x == x && state.fighter1.position.y == y) cell = 'X';
-                    if (state.fighter2.position.x == x && state.fighter2.position.y == y) cell = 'O';
-                    for (const auto& bonus : state.bonuses) {
-                        if (bonus.position.x == x && bonus.position.y == y) {
-                            cell = bonusGlyph(bonus);
-                        }
+                // The bounds only decide whether an empty square reads as '.' or
+                // as blank space. A fighter or a bonus is drawn wherever it stands:
+                // the engine leaves a fighter outside the field for a turn or two,
+                // still alive and taking damage, and a fighter that vanishes is
+                // worse than a hidden bonus.
+                char cell = inside(state, x, y) ? '.' : ' ';
+                bool fighterHere = false;
+                if (state.fighter1.position.x == x && state.fighter1.position.y == y) {
+                    cell = 'X';
+                    fighterHere = true;
+                }
+                if (state.fighter2.position.x == x && state.fighter2.position.y == y) {
+                    cell = 'O';
+                    fighterHere = true;
+                }
+                // One character can only show one thing, so the fighter keeps the
+                // cell and the bonus underneath it is not shown.
+                for (const auto& bonus : state.bonuses) {
+                    if (bonus.position.x == x && bonus.position.y == y && !fighterHere) {
+                        cell = bonusGlyph(bonus);
                     }
                 }
                 out += std::format("{} ", cell);
@@ -2970,15 +3037,184 @@ target_link_libraries(test_board PRIVATE
 )
 ```
 
+- [ ] **Step 5b: Test the models against a real API payload**
+
+`kf.client/include/models/MatchState.h` is the contract with the API. Nothing in the
+repository guards the field names, so a renamed API field would break the client
+silently. Add a standalone `test_models` target.
+
+Create `kf.client/tests/test_models.cpp`:
+
+```cpp
+#include "models/MatchState.h"
+
+#include <iostream>
+#include <string>
+
+namespace {
+
+    int failures = 0;
+
+    void check(bool condition, const std::string& what) {
+        if (!condition) {
+            std::cerr << "[FAIL] " << what << "\n";
+            ++failures;
+        } else {
+            std::cout << "[ok] " << what << "\n";
+        }
+    }
+
+    // A frame shaped exactly like the API's: camelCase, nulls where the API sends
+    // them, a Guid as a string.
+    const char* FRAME = R"({
+        "matchId": "11111111-2222-3333-4444-555555555555",
+        "kind": "turn",
+        "turnNumber": 42,
+        "events": [
+            {
+                "eventType": "Moved",
+                "description": "Alice moved to (2, 1)",
+                "subjectId": "Alice",
+                "position": { "x": 2, "y": 1 },
+                "value": 1
+            },
+            {
+                "eventType": "BonusCollected",
+                "description": "Bob collected a Heart",
+                "subjectId": null,
+                "position": null,
+                "value": null
+            }
+        ],
+        "state": {
+            "matchId": "11111111-2222-3333-4444-555555555555",
+            "status": "InProgress",
+            "winner": "None",
+            "turnNumber": 42,
+            "boundsMin": { "x": 0, "y": 0 },
+            "boundsMax": { "x": 19, "y": 19 },
+            "fighter1": {
+                "id": "Alice",
+                "name": "Alice",
+                "position": { "x": 2, "y": 1 },
+                "direction": "East",
+                "hitPoints": 2,
+                "maxHitPoints": 3,
+                "isAlive": true,
+                "isShieldActive": false,
+                "mainWeapon": "Sword",
+                "offhandItem": "Shield",
+                "activeBonuses": ["Heart"],
+                "bufferedMovesCount": 1
+            },
+            "fighter2": {
+                "id": "Bob",
+                "name": "Bob",
+                "position": { "x": 18, "y": 18 },
+                "direction": "West",
+                "hitPoints": 3,
+                "maxHitPoints": 3,
+                "isAlive": true,
+                "isShieldActive": true,
+                "mainWeapon": "Spear",
+                "offhandItem": "Hammer",
+                "activeBonuses": [],
+                "bufferedMovesCount": 0
+            },
+            "bonuses": [
+                {
+                    "id": "99999999-8888-7777-6666-555555555555",
+                    "type": "Heart",
+                    "position": { "x": 5, "y": 14 },
+                    "hitPoints": 1,
+                    "isCollected": false,
+                    "isDestroyed": false
+                }
+            ]
+        }
+    })";
+
+}
+
+int main() {
+    const auto json = nlohmann::json::parse(FRAME);
+    const auto frame = json.get<models::MatchEventFrame>();
+
+    check(frame.matchId == "11111111-2222-3333-4444-555555555555", "the frame carries the match id");
+    check(frame.kind == "turn", "the frame carries the kind");
+    check(frame.turnNumber == 42, "the frame carries the turn number");
+
+    check(frame.events.size() == 2, "the frame carries both events");
+    check(frame.events[0].eventType == "Moved", "the event carries its type");
+    check(frame.events[0].description == "Alice moved to (2, 1)", "the event carries its description");
+    check(frame.events[0].subjectId == "Alice", "the event carries its subject");
+    check(frame.events[0].hasPosition && frame.events[0].position.x == 2, "the event carries its position");
+    check(frame.events[0].hasValue && frame.events[0].value == 1, "the event carries its value");
+
+    // The API sends null for the fields an event does not carry.
+    check(frame.events[1].subjectId.empty(), "a null subject reads as empty");
+    check(!frame.events[1].hasPosition, "a null position is not a position");
+    check(!frame.events[1].hasValue, "a null value is not a value");
+
+    check(frame.state.fighter1.name == "Alice", "the state carries the first fighter");
+    check(frame.state.fighter1.activeBonuses.size() == 1, "the active bonuses are a list of strings");
+    check(frame.state.fighter1.activeBonuses[0] == "Heart", "the first bonus is a Heart");
+    check(frame.state.fighter1.hitPoints == 2, "the fighter carries its hit points");
+    check(frame.state.bonuses.size() == 1, "the state carries the bonuses");
+    check(frame.state.bonuses[0].type == "Heart", "the bonus carries its type");
+    check(frame.state.boundsMax.x == 19, "the state carries the bounds");
+
+    // A field that is not there at all is an error the caller has to handle.
+    bool threw = false;
+    try {
+        const auto broken = nlohmann::json::parse(R"({"matchId": "x"})").get<models::MatchEventFrame>();
+        (void)broken;
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    check(threw, "a frame without its fields throws");
+
+    if (failures == 0) {
+        std::cout << "All model tests passed!\n";
+        return 0;
+    }
+    std::cerr << failures << " model test(s) failed.\n";
+    return 1;
+}
+```
+
+And in `kf.client/CMakeLists.txt`:
+
+```cmake
+add_executable(test_models
+        tests/test_models.cpp
+)
+
+target_include_directories(test_models PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/"
+)
+
+target_link_libraries(test_models PRIVATE
+        nlohmann_json::nlohmann_json
+)
+```
+
+Give `test_models` the same warning flags as its siblings (both the MSVC branch and the
+else branch).
+
 - [ ] **Step 6: Build and run the test to verify it passes**
 
 ```bash
 cd /Users/feor/projects/students/TOPAI/knights_fight/kf.client
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --target test_board -j
-./build/test_board
+# `build-release` is already configured with the fetched dependencies (cpr,
+# nlohmann_json); a fresh `-B build` would re-clone them.
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release && cmake --build build-release --target test_board test_models -j
+./build-release/test_board
+./build-release/test_models
 ```
 
-Expected: **All board tests passed!**
+Expected: **All board tests passed!** and **All model tests passed!**
 
 - [ ] **Step 7: Commit (only when the user asks)**
 
@@ -2994,6 +3230,7 @@ git commit -m "feat(client): render the battlefield as text"
 
 **Files:**
 - Create: `kf.client/include/http/SseFrameParser.h`
+- Create: `kf.client/src/http/SseFrameParser.cpp`
 - Create: `kf.client/include/http/SseClient.h`
 - Create: `kf.client/src/http/SseClient.cpp`
 - Modify: `kf.client/CMakeLists.txt`
@@ -3078,8 +3315,10 @@ int main() {
 
 ```bash
 cd /Users/feor/projects/students/TOPAI/knights_fight/kf.client
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target test_sse -j
+# `build-release` is already configured with the fetched dependencies (cpr,
+# nlohmann_json); a fresh `-B build` would re-clone them.
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release --target test_sse -j
 ```
 
 Expected: the build fails — `http/SseFrameParser.h` does not exist.
@@ -3160,10 +3399,11 @@ namespace http {
             const auto end = _buffer.find("\n\n");
             if (end == std::string::npos) break;
 
-            const auto block = std::string_view(_buffer).substr(0, end);
+            // The block is read before the buffer is trimmed: a view into the
+            // buffer would dangle the moment the erase moves its contents.
+            auto payload = payloadOf(std::string_view(_buffer).substr(0, end));
             _buffer.erase(0, end + 2);
 
-            auto payload = payloadOf(block);
             if (!payload.empty()) {
                 frames.push_back(std::move(payload));
             }
@@ -3198,7 +3438,9 @@ namespace http {
 
         /// Reads the stream until it ends. It blocks for as long as the server keeps
         /// the connection open, so it belongs on a thread of its own.
-        void run();
+        /// Returns the HTTP status the server answered: 200 when the stream ran,
+        /// 404 for a match that does not exist, 0 when the server was never reached.
+        auto run() -> int;
 
     private:
         std::string _url;
@@ -3223,12 +3465,12 @@ namespace http {
     SseClient::SseClient(std::string url, FrameHandler handler)
         : _url(std::move(url)), _handler(std::move(handler)) {}
 
-    void SseClient::run() {
+    auto SseClient::run() -> int {
         SseFrameParser parser;
 
         // CPR hands the received chunks to the callback as they arrive. The callback
         // returning false would abort the transfer, so it always returns true.
-        cpr::Get(
+        const auto response = cpr::Get(
             cpr::Url{_url},
             cpr::Header{{"Accept", "text/event-stream"}},
             cpr::WriteCallback{[&parser, this](std::string data, intptr_t) {
@@ -3239,6 +3481,8 @@ namespace http {
             }},
             cpr::Timeout{0}
         );
+
+        return response.status_code;
     }
 
 }
@@ -3264,12 +3508,15 @@ target_link_libraries(test_sse PRIVATE
 )
 ```
 
+Give `test_sse` the same warning flags as its siblings (both the MSVC branch and the
+else branch).
+
 - [ ] **Step 6: Build and run the test to verify it passes**
 
 ```bash
 cd /Users/feor/projects/students/TOPAI/knights_fight/kf.client
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --target test_sse -j
-./build/test_sse
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release && cmake --build build-release --target test_sse -j
+./build-release/test_sse
 ```
 
 Expected: **All SSE tests passed!**
@@ -3278,7 +3525,7 @@ Expected: **All SSE tests passed!**
 
 ```bash
 cd /Users/feor/projects/students/TOPAI/knights_fight/kf.client
-cmake --build build -j
+cmake --build build-release -j
 ```
 
 Expected: the build succeeds.
@@ -3324,8 +3571,8 @@ In `kf.client/tests/test_config.cpp`, add to the defaults test:
 
 ```bash
 cd /Users/feor/projects/students/TOPAI/knights_fight/kf.client
-cmake --build build --target test_config -j
-./build/test_config
+cmake --build build-release --target test_config -j
+./build-release/test_config
 ```
 
 Expected: the build fails — `AppConfig` has no `matchStateUrl`.
@@ -3357,7 +3604,7 @@ and in `assignUrl`:
 
 ```bash
 cd /Users/feor/projects/students/TOPAI/knights_fight/kf.client
-cmake --build build --target test_config -j && ./build/test_config
+cmake --build build-release --target test_config -j && ./build-release/test_config
 ```
 
 Expected: **All configuration tests passed!**
@@ -3526,23 +3773,41 @@ and the two implementations, right after `executeLobby`:
         services::MatchService matches(http, cfg_);
 
         http::SseClient stream(matches.streamUrl(args[0]), [&](std::string_view frame) {
-            auto parsed = services::MatchService::parseFrame(std::string(frame));
-            if (!parsed) {
-                std::cerr << std::format("   [!] {}\n", parsed.error());
-                return;
-            }
+            // The handler runs inside a libcurl write callback. An exception
+            // unwinding through the C frames is undefined behaviour, so nothing
+            // in here is allowed to escape.
+            try {
+                auto parsed = services::MatchService::parseFrame(std::string(frame));
+                if (!parsed) {
+                    std::cerr << std::format("   [!] {}\n", parsed.error());
+                    return;
+                }
 
-            for (const auto& event : parsed->events) {
-                std::cout << std::format("   turn {} · {}: {}\n",
-                    parsed->turnNumber, event.eventType, event.description);
-            }
+                for (const auto& event : parsed->events) {
+                    std::cout << std::format("   turn {} · {}: {}\n",
+                        parsed->turnNumber, event.eventType, event.description);
+                }
 
-            std::cout << game::renderBoard(parsed->state);
-            std::cout << std::flush;
+                std::cout << game::renderBoard(parsed->state);
+                std::cout << std::flush;
+            } catch (const std::exception& e) {
+                std::cerr << std::format("   [!] The frame could not be shown: {}\n", e.what());
+            }
         });
 
         std::cout << std::format("Watching match {} - press Ctrl-C to stop.\n", args[0]);
-        stream.run();
+        std::cout << std::flush;
+
+        const auto status = stream.run();
+        if (status == 404) {
+            std::cerr << "   [!] There is no match with that id.\n";
+            return 1;
+        }
+        if (status != 200) {
+            std::cerr << std::format("   [!] The stream ended (HTTP {}).\n", status);
+            return 1;
+        }
+
         return 0;
     }
 ```
@@ -3555,6 +3820,23 @@ Add the includes to `kf.client/src/cli/CliApp.cpp`:
 #include "services/MatchService.h"
 ```
 
+- [ ] **Step 6b: List the new commands in the usage text**
+
+`kf.client/src/cli/CliApp.cpp` — `printUsage` lists every command. Add the two new ones
+next to `lobby`:
+
+```cpp
+        std::cerr << "  match   <match_id>                            Show a match's board and fighters once\n";
+        std::cerr << "  watch   <match_id>                            Follow a match's event stream\n";
+```
+
+and two examples next to the `lobby` one:
+
+```cpp
+        std::cerr << std::format("  {} match 6f1c2f0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f\n", programName);
+        std::cerr << std::format("  {} watch 6f1c2f0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f\n", programName);
+```
+
 - [ ] **Step 7: Register the sources**
 
 In `kf.client/CMakeLists.txt`, add `src/services/MatchService.cpp` to the `kf_client` sources.
@@ -3563,7 +3845,9 @@ In `kf.client/CMakeLists.txt`, add `src/services/MatchService.cpp` to the `kf_cl
 
 ```bash
 cd /Users/feor/projects/students/TOPAI/knights_fight/kf.client
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
+# `build-release` is already configured with the fetched dependencies (cpr,
+# nlohmann_json); a fresh `-B build` would re-clone them.
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release && cmake --build build-release -j
 ```
 
 Expected: the build succeeds.
@@ -3673,8 +3957,12 @@ Add to `kf.client/src/cli/CliApp.cpp`, after `executeWatch`:
         }
 
         std::string matchId;
+        std::string lobbyMessage;
         try {
             auto body = nlohmann::json::parse(ready.text);
+            if (body.contains("message") && body["message"].is_string()) {
+                lobbyMessage = body["message"].get<std::string>();
+            }
             if (body.contains("matchId") && body["matchId"].is_string()) {
                 matchId = body["matchId"].get<std::string>();
             }
@@ -3683,6 +3971,9 @@ Add to `kf.client/src/cli/CliApp.cpp`, after `executeWatch`:
         }
 
         if (matchId.empty()) {
+            if (!lobbyMessage.empty()) {
+                std::cerr << std::format("   [!] {}\n", lobbyMessage);
+            }
             std::cerr << "   [!] No opponent showed up - there is no match to play.\n";
             return 1;
         }
@@ -3712,12 +4003,24 @@ Add to `kf.client/src/cli/CliApp.cpp`, after `executeWatch`:
             std::size_t printedEvents = 0;
             bool updated = false;
             bool stopping = false;
+            // The HTTP status the stream answered. 200 means the stream ran, 404
+            // that there is no such match, 0 that the server was never reached.
+            int streamStatus = 0;
         };
         auto prompt = std::make_shared<Prompt>();
 
-        http::SseClient stream(matches.streamUrl(matchId), [prompt](std::string_view frame) {
+        // The stream is held by a shared pointer: the reader thread outlives this
+        // function, and a reference to a local would dangle the moment the prompt
+        // returns.
+        auto stream = std::make_shared<http::SseClient>(
+            matches.streamUrl(matchId), [prompt](std::string_view frame) {
             auto parsed = services::MatchService::parseFrame(std::string(frame));
-            if (!parsed) return;
+            if (!parsed) {
+                // A frame the client cannot read must not freeze the board in
+                // silence - the watch command says so too.
+                std::cerr << std::format("   [!] {}\n", parsed.error());
+                return;
+            }
 
             {
                 std::lock_guard<std::mutex> lock(prompt->mutex);
@@ -3728,10 +4031,16 @@ Add to `kf.client/src/cli/CliApp.cpp`, after `executeWatch`:
                     prompt->events.push_back(event);
                 }
                 if (prompt->events.size() > 50) {
+                    const auto excess = prompt->events.size() - 50;
                     prompt->events.erase(
                         prompt->events.begin(),
-                        prompt->events.begin()
-                            + static_cast<std::ptrdiff_t>(prompt->events.size() - 50));
+                        prompt->events.begin() + static_cast<std::ptrdiff_t>(excess));
+
+                    // The counter counts events, and the list just lost its oldest
+                    // ones - without this the new events would never be printed.
+                    prompt->printedEvents = prompt->printedEvents > excess
+                        ? prompt->printedEvents - excess
+                        : 0;
                 }
                 prompt->updated = true;
             }
@@ -3740,10 +4049,11 @@ Add to `kf.client/src/cli/CliApp.cpp`, after `executeWatch`:
 
         // The stream thread owns the connection - cpr::Get blocks for as long as the
         // server keeps it open.
-        std::thread reader([&stream, prompt]() {
-            stream.run();
+        std::thread reader([stream, prompt]() {
+            const auto status = stream->run();
             {
                 std::lock_guard<std::mutex> lock(prompt->mutex);
+                prompt->streamStatus = status;
                 prompt->stopping = true;
             }
             prompt->changed.notify_all();
@@ -3822,8 +4132,7 @@ Add to `kf.client/src/cli/CliApp.cpp`, after `executeWatch`:
                     std::cout << game::renderBoard(prompt->state);
                 } else if (command.empty()) {
                     // An empty line only asks for a redraw.
-                } else if (command == "move" || command == "hit_main" || command == "hit_off"
-                           || command == "turn left" || command == "turn right") {
+                } else if (services::UdpCommandService::isStandardGameCommand(command)) {
                     auto sent = udpService.sendCommand(name, otpSeed, command);
                     if (!sent) {
                         std::cerr << std::format("   [!] {}\n", sent.error());
@@ -3844,6 +4153,23 @@ Add to `kf.client/src/cli/CliApp.cpp`, after `executeWatch`:
         // right after this function returns, so they are left to finish on their own.
         input.detach();
         reader.detach();
+
+        int status = 0;
+        {
+            std::lock_guard<std::mutex> lock(prompt->mutex);
+            status = prompt->streamStatus;
+        }
+
+        // A stream that never ran must not look like a successful session.
+        if (status != 200) {
+            if (status == 404) {
+                std::cerr << "   [!] There is no match with that id.\n";
+            } else {
+                std::cerr << std::format("   [!] The stream ended (HTTP {}).\n", status);
+            }
+            return 1;
+        }
+
         return 0;
     }
 ```
@@ -3868,6 +4194,21 @@ and the includes to `kf.client/src/cli/CliApp.cpp`:
 The UDP client is built exactly the way `executeSendCmd` builds it, so the prompt sends over the
 same socket as the `send-cmd` command.
 
+- [ ] **Step 3b: List the command in the usage text**
+
+`kf.client/src/cli/CliApp.cpp` — `printUsage` lists every command. Add the new one next to
+`watch`:
+
+```cpp
+        std::cerr << "  play    <name> <secret|jwt>                    Join the lobby and play from an interactive prompt\n";
+```
+
+and an example next to the `watch` one:
+
+```cpp
+        std::cerr << std::format("  {} play Alice s3cret\n", programName);
+```
+
 - [ ] **Step 4: Document the command**
 
 In `kf.client/readme.md`, add to the command list:
@@ -3882,7 +4223,9 @@ In `kf.client/readme.md`, add to the command list:
 
 ```bash
 cd /Users/feor/projects/students/TOPAI/knights_fight/kf.client
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
+# `build-release` is already configured with the fetched dependencies (cpr,
+# nlohmann_json); a fresh `-B build` would re-clone them.
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release && cmake --build build-release -j
 ```
 
 Expected: the build succeeds.
@@ -3891,7 +4234,9 @@ Expected: the build succeeds.
 
 ```bash
 cd /Users/feor/projects/students/TOPAI/knights_fight/kf.client
-./build/test_config && ./build/test_otp && ./build/test_udp && ./build/test_board && ./build/test_sse
+./build-release/test_config && ./build-release/test_otp && ./build-release/test_udp
+./build-release/test_board && ./build-release/test_models && ./build-release/test_sse
+./build-release/test_match
 ```
 
 Expected: all of them pass.
@@ -3926,25 +4271,27 @@ dotnet test kf.api.Tests --nologo
 cd kf.web_ui && bun run test && bun run lint && bun run build
 
 # 5. The client builds and its tests pass
-cd ../kf.client && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
-./build/test_config && ./build/test_otp && ./build/test_udp && ./build/test_board && ./build/test_sse
+cd ../kf.client && cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release && cmake --build build-release -j
+./build-release/test_config && ./build-release/test_otp && ./build-release/test_udp \
+    && ./build-release/test_board && ./build-release/test_models \
+    && ./build-release/test_sse && ./build-release/test_match
 ```
 
 Expected: the build succeeds, **28** engine tests pass, **246** API tests pass, the web UI
-tests/lint/build are green, and the five client test executables pass.
+tests/lint/build are green, and the **seven** client test executables pass.
 
 Then, with the API running, walk the manual scenario:
 
 ```bash
 # Two challengers fight - the second one starts the match
-./kf.client/build/kf_client ready Alice s3cret true
-./kf.client/build/kf_client ready Bob s3cret true
+./kf.client/build-release/kf_client ready Alice s3cret true
+./kf.client/build-release/kf_client ready Bob s3cret true
 
 # The board of that match
-./kf.client/build/kf_client match <match-id>
+./kf.client/build-release/kf_client match <match-id>
 
 # The live board and the events
-./kf.client/build/kf_client watch <match-id>
+./kf.client/build-release/kf_client watch <match-id>
 
 # The web UI renderer
 open http://localhost:5173/match/<match-id>
@@ -3962,3 +4309,184 @@ Update the two contract documents at the end of the work — they are part of th
   events** section describes the stream and the state endpoint.
 - `AGENTS.md`: the *API contract as implemented* table gains the two rows, and the *Web UI* section
   notes that `/match/{id}` is a route of its own.
+
+---
+
+# Fix wave — the whole-branch review findings
+
+The final whole-branch review of this feature returned **Needs fixes**. It reported four Important
+findings and a handful of cosmetic ones; the ledger triaged the rest as known-and-accepted. This
+section is the requirements for the **single** fix wave that follows. It is part of the plan: the
+implementer works from this section, and the plan stays the source of truth.
+
+Every finding below is reproduced from the review. Nothing else is in scope.
+
+## F1 — The camelCase wire contract that both clients depend on is pinned by no test (Important)
+
+The C++ client parses the state case-sensitively (`kf.client/include/models/MatchState.h` reads
+`j.at("matchId")`, `j.at("hitPoints")`, …) and the web UI's TypeScript types are compile-time only.
+The API's own contract tests deserialize with `PropertyNameCaseInsensitive = true`, so they would
+still pass if the API started emitting `MatchId` / `HitPoints`. Nothing asserts the *raw* body, and
+the web UI's `MatchPage.test.tsx` mocks the whole `@/entities/match` module — so its URL assertion
+checks the mock's literal, not the production one.
+
+**Fix, API side.** Add a test to `kf.api.Tests/EndpointContractTests.cs` that reads the **raw body**
+of `GET api/match/{id}/state` and asserts the camelCase spelling is what goes over the wire:
+the body contains `"matchId"` and does **not** contain `"MatchId"`. The same assertion must hold for
+the first SSE frame of `GET api/match/{id}/stream` — read the raw `data:` line of the first frame
+and assert it contains `"matchId"` and not `"MatchId"`.
+
+**Fix, web UI side.** Add `kf.web_ui/src/entities/match/api.test.ts`. It must **not** mock the
+`@/entities/match` module — that is exactly the mistake that made the existing assertion vacuous.
+It must exercise the real `apiClient` from `@/shared/api/client` and assert the final URL.
+
+The working recipe (verified in this repository — ky 2.x rejects a relative URL under jsdom, because
+`new globalThis.Request('/api/...')` has no base outside a browser):
+
+```ts
+class FakeRequest {
+    url: string;
+    constructor(input: unknown, init?: RequestInit) {
+        this.url = new URL(String(input), 'http://localhost/').toString();
+        this.headers = new Headers(init?.headers);
+    }
+    clone() {
+        return new FakeRequest(this.url);
+    }
+}
+vi.stubGlobal('Request', FakeRequest);
+vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ matchId: 'x' }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+})));
+```
+
+With that stub in place, `await matchApi.getState('abc-123')` resolves through the real ky and the
+stubbed fetch observes `http://localhost/api/match/abc-123/state`. Assert the URL ends with
+`/api/match/<id>/state` and that `matchApi.streamUrl('<id>')` is exactly `/api/match/<id>/stream`.
+
+## F2 — `SseClient::run()` discards cpr's error code, so a broken stream exits 0 and says nothing (Important)
+
+`kf.client/src/http/SseClient.cpp` returns only `response.status_code`. Once the response headers
+have arrived, cpr's `status_code` stays **200** even when the transfer is later aborted (libcurl
+keeps the last `CURLINFO_RESPONSE_CODE`), and `response.error.message` — which does describe the
+reset — is dropped. So a mid-stream reset prints nothing and the command exits **0**, which
+contradicts `kf.client/readme.md` ("A stream that ends badly is reported and the command exits with
+a non-zero code.").
+
+**Fix.** `SseClient::run()` must report the transport error as well as the status. The suggested
+signature is:
+
+```cpp
+[[nodiscard]] auto run() -> std::expected<int, std::string>;
+```
+
+— the `int` is the HTTP status (200 when the stream ran, 404 when there is no such match, 0 when the
+server was never reached) and the `std::string` is the transport error message, empty when there was
+none. `run()` becomes `[[nodiscard]]` (it exists for its return value).
+
+cpr 1.10.5 fills `response.error` **only** from a curl error code, never from an HTTP status — a 404
+arrives with `error.code == cpr::ErrorCode::OK` and `status_code == 404`. That distinction is what
+keeps "no match with that id" apart from "the connection died".
+
+**Failure rule** — in **both** `executeWatch` (`kf.client/src/cli/CliApp.cpp`) and the reader thread
+of `runMatchPrompt`:
+
+- status `404` → "There is no match with that id.", exit **1**;
+- status other than `200` → "The stream ended (HTTP n)." plus the transport error message when there
+  is one, exit **1**;
+- status `200` **and** a transport error → the stream died mid-flight → the same error report and
+  exit **1**. This is the case the review is about: a 200 that is not a success.
+
+`runMatchPrompt` already tracks `streamEnded` so that a session the player ended with `quit` is not
+mistaken for a broken stream — keep that distinction: a *clean* end (the player quit, the stream is
+still running) is not a failure, a *transport error* is.
+
+`kf.client/readme.md` must stay true after the change; if its wording no longer matches the
+behaviour, fix the readme in the same wave.
+
+## F3 — `play` detaches two threads that are still inside `std::cin` and libcurl when `main` returns (Important)
+
+`kf.client/src/cli/CliApp.cpp` ends the prompt with `input.detach(); reader.detach();` and returns
+immediately. At that moment the stdin thread is blocked inside `std::getline(std::cin, line)` and the
+reader thread is blocked inside `curl_easy_perform`. `main` then returns, `std::exit` runs the static
+destructors — including the `std::ios_base::Init` teardown that destroys `std::cin`'s filebuf and
+`std::cout`'s — while the detached threads are still inside them. That is a data race and the
+practical symptom is an occasional crash or hang when the player quits.
+
+**Fix.** When the process ends, **no thread may be inside `std::cin`, `std::cout` or libcurl**.
+Two acceptable routes:
+
+1. **Terminate without running the static destructors.** Compute the exit code first (including the
+   failure rule of F2), flush `std::cout` and `std::cerr`, then end the process with
+   `std::quick_exit(code)` or `std::_Exit(code)`. A comment must explain why the destructors are
+   skipped.
+2. **Join both threads.** Make the stdin thread poll fd 0 with a timeout so it can observe the
+   stopping flag and return, and interrupt the curl transfer so the reader thread can return. Then
+   both threads are joined before the function returns — `detach()` must be gone.
+
+Route 1 is the cheapest and the one to take unless route 2 is already half-built. Either way
+`detach()` on those two threads must not survive the wave.
+
+## F4 — Cosmetic: the defeated card's `bg-slate-50` is dead CSS
+
+`kf.web_ui/src/widgets/match/MatchHud.tsx` puts `bg-slate-50` on the defeated card, but Tailwind v4
+emits `bg-slate-50` before `bg-white`, so `bg-white` wins and the class never shows. Drop the dead
+class — the defeated state stays visible through `opacity-70`, `border-slate-300` and the
+"Defeated" label.
+
+## F5 — Cosmetic: `role="grid"` with 400 direct children is an invalid ARIA grid
+
+`kf.web_ui/src/widgets/match/Board.tsx` marks the grid `role="grid"` but has no `role="row"` and no
+`role="gridcell"` — 400 direct children of a grid role. Either build the row structure, or drop the
+grid role in favour of `role="img"` with an `aria-label` that describes the board. The `data-cell`
+attributes the tests rely on must survive either way.
+
+## F6 — Cosmetic: the bonus glyph under a fighter is invisible
+
+`kf.web_ui/src/widgets/match/Board.tsx` absolutely positions the bonus glyph *behind* the opaque
+fighter token, so in the browser the glyph is hidden — the DOM assertions pass, the screen shows
+nothing. Render the glyph where it can be seen (beside or over the token, or offset from it) while
+keeping the `data-bonus` / `data-dimmed` attributes and the `title` tooltip.
+
+## F7 — A pre-existing clock-dependent flake in the newcomers test
+
+Found while running the fix wave's verification: `bun run test` fails in
+`kf.web_ui/src/widgets/newcomers/NewcomersWidget.test.tsx` with
+
+```
+expect(container.textContent).not.toContain('Knight_15');
+```
+
+The assertion is on the **concatenated** text of the whole panel. Each list item
+renders the name and the registration time in two sibling elements
+(`kf.web_ui/src/widgets/newcomers/NewcomersList.tsx`), so the text of the item
+named `Knight_1` is `Knight_1` followed by the time — and when the local clock
+is in the 5 o'clock hour the time starts with `5`, so the concatenation reads
+`Knight_15:38:09 AM` and the substring `Knight_15` is found. The test fails
+once a day, in the 5 AM and 5 PM hours, and passes the rest of the time.
+
+This has nothing to do with the match feature; it is a pre-existing defect that
+only shows up at a certain time of day, and it breaks the "the web UI is green"
+gate. Fix it in this wave: assert on the **name element** of each list item
+rather than on the concatenated text of the panel, so the assertion cannot see
+the time at all.
+
+## Fix-wave verification
+
+```bash
+# The API is green
+dotnet build knights_fight.slnx
+dotnet test kf.api.Tests
+
+# The web UI is green
+cd kf.web_ui && bun run test && bun run lint && bun run build
+
+# The client builds and its tests pass
+cd ../kf.client && cmake --build build-release -j
+./build-release/test_config && ./build-release/test_otp && ./build-release/test_udp \
+    && ./build-release/test_board && ./build-release/test_models \
+    && ./build-release/test_sse && ./build-release/test_match
+```
+
+The engine is not touched by this wave: `kf.game.Tests` stays at **28** passing tests.

@@ -31,27 +31,32 @@ docker compose -f dev.compose.yaml down -v
 ## 2. API
 
 ```bash
-dotnet run --project kf.api/kf.api.csproj --urls http://localhost:8080
+dotnet run --project kf.api/kf.api.csproj --urls http://localhost:5000
 ```
 
-The HTTP API listens on **8080**, and the UDP game protocol listens on **5050**. Migrations are applied automatically at startup. Watch the console for `Now listening on: http://localhost:8080` and `UDP server listening on port 5050`.
+The HTTP API listens on **5000**, and the UDP game protocol listens on **5051** in development — production and the container keep **5050**. Migrations are applied automatically at startup. Watch the console for `Now listening on: http://localhost:5000` and `UDP server listening on port 5051`.
 
-On Windows the game port is often already owned by a system service, and the API then refuses to start rather than run with a dead game channel — see [Troubleshooting](#troubleshooting) for how to find the owner, or run with the launch profile, which uses 5051 in development:
-
-```bash
-dotnet run --project kf.api/kf.api.csproj --profile http
-```
+`dotnet run` uses the first launch profile in `Properties/launchSettings.json` — the `http` profile, which sets `ASPNETCORE_ENVIRONMENT=Development` and `applicationUrl` `http://localhost:5000`. The `--urls` flag above only overrides the URL; the environment still selects the development UDP port. On Windows the production game port is often already owned by a system service, and the API then refuses to start rather than run with a dead game channel — see [Troubleshooting](#troubleshooting) for how to find the owner, and `--no-launch-profile` to run without the profile.
 
 Verify it:
 
 ```bash
-curl -s "http://localhost:8080/api/leaderboard?limit=20" | jq
-curl -s "http://localhost:8080/api/challengers?page=0&page_size=5" | jq
-curl -s "http://localhost:8080/api/matches" | jq
-curl -s "http://localhost:8080/api/lobby" | jq
+curl -s "http://localhost:5000/api/leaderboard?limit=20" | jq
+curl -s "http://localhost:5000/api/challenger?page=0&page_size=5" | jq
+curl -s "http://localhost:5000/api/match" | jq
+curl -s "http://localhost:5000/api/lobby/status" | jq
 ```
 
-No auth header is needed for any of those routes.
+No auth header is needed for any of those routes. `GET /api/lobby` is served as an alias of the lobby status route.
+
+A live match has two routes of its own — take the id from `/api/match`:
+
+```bash
+curl -s "http://localhost:5000/api/match/<id>/state" | jq
+curl -sN --max-time 3 "http://localhost:5000/api/match/<id>/stream"
+```
+
+The first is the one-shot state of the match — the board, the fighters, the bonuses. The second is the SSE stream of that match: the state first, then every resolved turn. Every frame carries the whole snapshot.
 
 ## 3. Web UI
 
@@ -64,7 +69,7 @@ bun run test       # vitest run
 bun run lint       # oxlint
 ```
 
-The Vite dev server proxies `/api` to `http://localhost:8080` — start the API first.
+The Vite dev server proxies `/api` to `http://localhost:5000` — start the API first.
 
 One exception: the **SSE stream** cannot go through the dev proxy, because Vite buffers streaming responses. The client points `EventSource` straight at the API in development (`API_ORIGIN` in `src/shared/api/client.ts`). The newcomers panel also polls every 5 s, so the panel still works if the stream does not.
 
@@ -85,16 +90,22 @@ cd kf.client
 cmake -DCMAKE_MAKE_PROGRAM=$(which ninja) -DCMAKE_CXX_COMPILER=$(which clang++) -G Ninja -S . -B build
 cmake --build build -j
 ./build/kf_client create Alice s3cret
+./build/kf_client match <match_id>     # the board and the fighters, once
+./build/kf_client watch <match_id>     # the event stream, redrawn on every frame
+./build/kf_client play Alice s3cret    # join the lobby and play from a prompt
 ```
 
 Requires vcpkg packages: `curl openssl cpr nlohmann-json`.
+
+The client talks to `http://localhost:5000/api` by default (`kf.client/include/cfg/AppConfig.h`). Its game commands go to UDP **5050** by default, while the development API listens on **5051** — pass `--udp-port 5051` (or `KF_CLIENT_UDP_PORT=5051`) when you talk to a development server.
 
 ## Ports cheat sheet
 
 | Port | Protocol | What runs there |
 |---|---|---|
-| 8080 | HTTP | ASP.NET API |
-| 5050 | UDP | Game command protocol (`UdpCommandService`) — one listener per UDP port; development runs use **5051** (`appsettings.Development.json`), see [Troubleshooting](#troubleshooting) |
+| 5000 | HTTP | ASP.NET API **in development** — `Properties/launchSettings.json`; the Vite dev proxy and the client's `AppConfig.h` target it |
+| 8080 | HTTP | ASP.NET API **inside the container** — `ASPNETCORE_HTTP_PORTS=8080`, the Dockerfile's `EXPOSE` and nginx's `proxy_pass http://kf-api:8080`. Not published to the host by `compose.yaml` |
+| 5050 | UDP | Game command protocol (`UdpCommandService`) — one listener per UDP port; production and the container use **5050**, development runs use **5051** (`appsettings.Development.json`), see [Troubleshooting](#troubleshooting) |
 | 8081 | HTTP | Web UI container (`WEB_PORT` in compose) |
 | 5173 | HTTP | Vite dev server |
 | 5432 | TCP | Postgres (`127.0.0.1:5432` in dev) |
@@ -150,12 +161,12 @@ The compose build paths match the current layout: `compose.yaml` points at `kf.a
 
 **API refuses to start with `Only one usage of a socket address (protocol/network address/port) is normally permitted`** — the UDP game port is already claimed by another listener. `UdpCommandService` claims its port while starting up and lets a refused bind fail the app, because HTTP running with a dead game-command channel is a quieter failure than a startup you can read. One listener per UDP port is an OS-wide rule: another API instance does it, and on Windows system services (`svchost` media/streaming) squat on UDP ports globally. Find the owner with `netstat -ano -p udp | findstr ":5050"` on Windows (`netstat -abnone` as administrator names the process) or `lsof -nP -iUDP:5050` on Linux, then stop it or move this run: `UdpSettings__Port=5051` in the environment overrides `appsettings.json` for that process only. `appsettings.Development.json` already carries 5051 and is loaded when `ASPNETCORE_ENVIRONMENT=Development`, which the launch profile in `Properties/launchSettings.json` sets — production and the container keep **5050**, so the documented protocol port never moves.
 
-**"Address already in use" on 8080** — another API instance is already running. Find it with `lsof -nP -iTCP:8080 -sTCP:LISTEN` and stop it, or reuse it.
+**"Address already in use" on 5000** — another API instance is already running. Find it with `lsof -nP -iTCP:5000 -sTCP:LISTEN` and stop it, or reuse it.
 
-**The leaderboard shows "Couldn't load the leaderboard"** — the API is not running on 8080, or the Vite proxy is pointed elsewhere. `vite.config.ts` proxies `/api` to `http://localhost:8080`.
+**The leaderboard shows "Couldn't load the leaderboard"** — the API is not running on 5000, or the Vite proxy is pointed elsewhere. `vite.config.ts` proxies `/api` to `http://localhost:5000`.
 
 **The newcomers panel updates but the timestamp never changes** — that panel is fed by SSE, and the dev proxy buffers streams. The panel falls back to 5 s polling; the clock in the leaderboard header is the reliable indicator that auto-refresh is running.
 
 **`bun run build` fails with a type error** — the build runs `tsc -b` first on purpose. Fix the type error rather than skipping the typecheck.
 
-**Curl returns 404 for a route you can see in the source** — check for singular/plural drift and remember that routing is case-insensitive but not plural-insensitive. `GET /api/challengers` is the live route; `GET /api/challenger` still works as a legacy alias.
+**Curl returns 404 for a route you can see in the source** — check for singular/plural drift and remember that routing is case-insensitive but not plural-insensitive. The collection routes are singular: `GET /api/challenger` and `GET /api/match` — a plural URL does not resolve. There is **one** challenger collection route, not two: `POST` and `GET` share the path `api/challenger` and differ only by the method.

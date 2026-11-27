@@ -19,8 +19,8 @@ The repository holds three clients and one server:
 # 1. Database — POSTGRES_PW must be set in the shell environment
 docker compose -f dev.compose.yaml up -d
 
-# 2. API — HTTP listens on 8080
-dotnet run --project kf.api/kf.api.csproj --urls http://localhost:8080
+# 2. API — HTTP listens on 5000
+dotnet run --project kf.api/kf.api.csproj --urls http://localhost:5000
 
 # 3. Web UI — Bun is the package manager and script runner
 cd kf.web_ui && bun install && bun run dev     # http://localhost:5173
@@ -38,21 +38,22 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 
 | Method | URL | Purpose | Auth |
 |---|---|---|---|
-| GET | `api/Auth/public-key` | Server RSA-2048 public key (PEM) | none |
-| POST | `api/Auth/login` | Authenticate → JWT + OTP seed | none (RSA-encrypted body) |
+| GET | `api/auth/public-key` | Server RSA-2048 public key (PEM) | none |
+| POST | `api/auth/login` | Authenticate → JWT + OTP seed | none (RSA-encrypted body) |
 | POST | `api/challenger` | Register a challenger | none (RSA-encrypted body) |
-| GET | `api/challengers` | Newest challengers first, paged (`page`, `page_size`) | none |
-| GET | `api/challenger` | Legacy alias of `api/challengers` | none |
-| GET | `api/challengers/stream` | SSE stream of newcomer events | none |
-| GET | `api/challengers/{id}/avatar` | A challenger's avatar (PNG) | none |
-| POST | `api/challengers/{id}/avatar` | Upload or replace a challenger's avatar | **Bearer JWT** |
+| GET | `api/challenger` | Newest challengers first, paged (`page`, `page_size`) | none |
+| GET | `api/challenger/stream` | SSE stream of newcomer events | none |
+| GET | `api/challenger/{id}/avatar` | A challenger's avatar (PNG) | none |
+| POST | `api/challenger/{id}/avatar` | Upload or replace a challenger's avatar | **Bearer JWT** |
 | GET | `api/leaderboard` | Ranked challengers (`limit`, 1–100) | none |
-| GET | `api/matches` | Live matches | none |
-| GET | `api/matches/{id}` | A single live match | none |
+| GET | `api/match` | Live matches | none |
+| GET | `api/match/{id}` | A single live match | none |
+| GET | `api/match/{id}/state` | The current state of one match — the board, the fighters, the bonuses | none |
+| GET | `api/match/{id}/stream` | SSE stream of one match: the state first, then every resolved turn | none |
 | POST | `api/lobby` | Join the waiting list; holds the request until a match starts, `408` when none does | **Bearer JWT** |
-| GET | `api/lobby` | Lobby status — waiting count, queue, and the live match of every fighter | none |
-| GET | `/api/test` | Bearer-token check endpoint | **Bearer JWT** |
-| GET | `/api/test-otp` | Validate a TOTP code | none |
+| GET | `api/lobby/status` (alias `api/lobby`) | Lobby status — waiting count, queue, and the live match of every fighter | none |
+| GET | `/api/test/auth` | Bearer-token check endpoint | **Bearer JWT** |
+| GET | `/api/test/otp` | Validate a TOTP code | none |
 
 `kf.api.Tests/EndpointContractTests.cs` asserts this route table and the response shapes against a live host.
 
@@ -67,23 +68,33 @@ Every challenger has an avatar, shown on the leaderboard and in the newcomers pa
 - A player may upload a **PNG or JPG** when registering or replacing an avatar via `kf.client`. The image is center-cropped to a square and scaled to **50×50 px**, then stored in the database as a PNG blob (`Challengers.AvatarBlob`).
 - The format is decided by the file's magic bytes, never by the request's `Content-Type` header. Images larger than 4096×4096 are rejected before decoding; uploads are capped at 5 MB.
 - A player who chooses nothing is assigned a **random one of ten default avatars** when the challenger is created. The defaults live in `kf.api/Assets/avatars/` and are embedded in the API; the row stores the index (`Challengers.DefaultAvatarIndex`).
-- Avatars are served by `GET api/challengers/{id}/avatar` and carry an `ETag`.
-- `POST api/challengers/{id}/avatar` replaces an avatar and needs a **Bearer JWT** whose `sub` claim is the challenger's id — the same JWT `POST api/Auth/login` returns.
+- Avatars are served by `GET api/challenger/{id}/avatar` and carry an `ETag`.
+- `POST api/challenger/{id}/avatar` replaces an avatar and needs a **Bearer JWT** whose `sub` claim is the challenger's id — the same JWT `POST api/auth/login` returns.
+
+### Match state and events
+
+A match can be watched: the API publishes the state of one match and every turn it resolves.
+
+- `GET api/match/{id}/state` — the snapshot of one match: the two fighters with their hit points, the bounds of the board, the bonuses, the turn number, the status and the winner.
+- `GET api/match/{id}/stream` — the Server-Sent Events stream of that match. The **first** frame is the state (`kind: "state"`), then every resolved turn arrives as `kind: "turn"` with the events of that turn.
+- Every frame carries the **whole** snapshot, never a delta — so a late subscriber is correct at once, and a dropped frame costs the narration, not the board.
+- The stream is **anonymous**, like every endpoint except `GET /api/test/auth`, `POST /api/lobby` and `POST api/challenger/{id}/avatar`.
+- The consumers are the web UI's `/match/{id}` page and the desktop client's `match`, `watch` and `play` commands.
 
 ### Original assignment endpoints → status
 
 | Specified | Status | Implemented as |
 |---|---|---|
-| `POST /auth` | implemented, renamed | `POST api/Auth/login` |
+| `POST /auth` | implemented, renamed | `POST api/auth/login` |
 | `POST /signin` | implemented, renamed | `POST api/challenger` |
 | `GET /leaderboard` | implemented | `GET api/leaderboard` |
 | `POST /lobby` | implemented | `POST api/lobby` |
-| `GET /matches?{filter}` | implemented | `GET api/matches` |
-| `GET /matches/{id}` | implemented | `GET api/matches/{id}` |
+| `GET /matches?{filter}` | implemented | `GET api/match` |
+| `GET /matches/{id}` | implemented | `GET api/match/{id}` |
 
 ### Authorization
 
-`[Authorize]` is applied to two routes — `GET /api/test` and `POST /api/lobby`. There is no fallback policy and no global auth filter, so every other endpoint is anonymous. The encrypted POST bodies carry their own protection: the payload is sealed with the server's RSA-OAEP-SHA256 public key, and the plaintext secret is hashed with SHA3-512 before storage.
+`[Authorize]` is applied to three routes — `GET /api/test/auth`, `POST /api/lobby` and `POST api/challenger/{id}/avatar`. There is no fallback policy and no global auth filter, so every other endpoint is anonymous. The encrypted POST bodies carry their own protection: the payload is sealed with the server's RSA-OAEP-SHA256 public key, and the plaintext secret is hashed with SHA3-512 before storage.
 
 The web UI therefore needs **no** auth flow. The full login flow (client keypair → encrypted login → JWT + OTP seed → TOTP) lives in `kf.client`.
 
@@ -91,7 +102,8 @@ The web UI therefore needs **no** auth flow. The full login flow (client keypair
 
 | Port | Protocol | Owner |
 |---|---|---|
-| 8080 | HTTP | ASP.NET API (`launchSettings.json`, Dockerfile, `kf.client` `AppConfig.h`) |
+| 5000 | HTTP | ASP.NET API **in development** — `kf.api/Properties/launchSettings.json`; the Vite dev proxy and the client's `AppConfig.h` target it |
+| 8080 | HTTP | ASP.NET API **inside the container** — `ASPNETCORE_HTTP_PORTS=8080`, the Dockerfile's `EXPOSE`, and nginx's `proxy_pass http://kf-api:8080`. Not published to the host |
 | 8081 | HTTP | Web UI container (`compose.yaml`, `WEB_PORT`) |
 | 5050 | UDP | Game command protocol — `UdpCommandService` listens here |
 | 5173 | HTTP | Vite dev server (`kf.web_ui`) |
@@ -196,7 +208,6 @@ MVP covers: spawn, sword / spear / shield, movement, hits.
 ### Next
 
 - Persist match results so the leaderboard reflects real fights.
-- A live match view for the web UI.
 
 ---
 

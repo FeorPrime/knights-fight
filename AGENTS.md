@@ -43,6 +43,10 @@ cd kf.client && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build 
 - `kf.api.Tests/` — xUnit test project (unit tests + `EndpointContractTests.cs`); 225 tests
 - `kf.web_ui/` — React 19 + Vite 8 + Tailwind 4 + Zustand + React Query SPA (Bun, Vitest)
 - `kf.client/` — C++23 desktop client (CMake, OpenSSL, cpr, nlohmann-json)
+  - `include/game/`, `src/game/` — the `game` namespace: the text board renderer
+  - `include/models/MatchState.h` — the match state with its fighters and its bonuses
+  - `include/http/SseClient.h`, `include/http/SseFrameParser.h` — the Server-Sent Events client
+  - `include/services/MatchService.h` — the match state endpoint and the stream frames
 - `compose-modules/` — nginx + postgres compose fragments; `compose.yaml` — full stack
 - `readme.md` — project overview and endpoint table; `dev.readme.md` — local workflow; `kf.client/readme.md` — desktop client
 - `docs/superpowers/` — implementation plans and design specs (tracked in git)
@@ -60,9 +64,9 @@ The API surface is described in **three** places. They are supposed to agree; ke
 
 ### The routes are singular
 
-`ApiMap.cs` defines every collection route in the **singular**. The prose tables in `readme.md` and `dev.readme.md` were written against an earlier, plural scheme and have not caught up. The code is authoritative:
+`ApiMap.cs` defines every collection route in the **singular**. Both `readme.md` and `dev.readme.md` follow the code now — the names in the first column below are what the docs used to say. The code is authoritative:
 
-| Documented as | Actually served |
+| The docs used to say | Actually served |
 |---|---|
 | `api/challengers` | `api/challenger` |
 | `api/challengers/stream` | `api/challenger/stream` |
@@ -78,8 +82,10 @@ Routing is case-insensitive, so `api/Auth` vs `api/auth` does not matter — but
 
 ### Remaining drift between the docs and the code
 
-`readme.md` and `dev.readme.md` still say the dev API is on 8080 and still use the plural route
-names in their examples (`api/matches`, `api/challengers`). The code is authoritative.
+There is none left. `readme.md` and `dev.readme.md` are both aligned with the code: the singular
+routes, the dev port 5000 and the two match routes are in their tables, the dev port 5051 is
+named where it matters, and neither document claims a legacy alias that the API does not serve.
+The code is authoritative.
 
 The two client-side bugs that used to live here are **fixed**: `kf.client/src/cfg/ConfigLoader.cpp`
 now uses the singular `/challenger/{id}/avatar`, and the client's default base URL is
@@ -116,6 +122,8 @@ Every route comes from `ApiMap.cs`.
 | GET | `api/leaderboard` | `ApiMap.Leaderboard.GET_TOP` | none (`limit`, clamped 1–100, default 20) |
 | GET | `api/match` | `ApiMap.Match.GET_ALL` | none |
 | GET | `api/match/{id}` | `ApiMap.Match.GET_BY_ID` | none |
+| GET | `api/match/{id}/state` | `ApiMap.Match.STATE` | none |
+| GET | `api/match/{id}/stream` | `ApiMap.Match.STREAM` | none (SSE) |
 | POST | `api/lobby` | `ApiMap.Lobby.JOIN` | `[Authorize]` (Bearer JWT) — the caller is the JWT, not the body |
 | GET | `api/lobby/status` | `ApiMap.Lobby.STATUS` | none |
 | GET | `api/lobby` | `ApiMap.Lobby.JOIN` (alias) | none |
@@ -171,6 +179,7 @@ ready endpoint use it, so the match id and the opponent are reported the same wa
 - `vite.config.ts` uses `import.meta.dirname`, not `__dirname` — Vite 8's native config loader has no CommonJS globals.
 - TypeScript 7 defaults `strict` to on even though `tsconfig.app.json` never sets it — do not assume the compiler is lenient.
 - The newcomers SSE URL is `api/challenger/stream`, matching `ApiMap.Challenger.STREAM`.
+- **`/match/{id}` is a route of its own.** The board renderer lives on a dedicated page (`src/pages/match/MatchPage.tsx`, the widgets in `src/widgets/match/`), not on the dashboard — the dashboard links to it from the Current Matches widget. The page reads `GET api/match/{id}/state` and follows `GET api/match/{id}/stream` for the turns; the state query doubles as the fallback when the stream dies.
 
 ### The dev proxy buffers SSE — the client works around it
 
@@ -233,7 +242,7 @@ The encrypted POST flows (`POST /api/challenger`, `POST /api/auth/login`) need a
 - **Binding attributes belong on the override.** The framework binds the most-derived override and does not inherit binding attributes from the base — `[AsParameters]` / `[FromBody]` must sit on the override. This is called out in comments in `GetFilteredEndpoint.cs` and `EncryptedPostEndpoint.cs`; follow it.
 - **JSON:** camelCase for responses, source-generated via `AppJsonContext` (`JsonSourceGenerationOptions` with `PropertyNamingPolicy = CamelCase`). Request bodies decrypted from the envelope are deserialized with default options — PascalCase property names.
 - **Web UI:** TypeScript strict, `verbatimModuleSyntax`, `noUnusedLocals`/`noUnusedParameters` on; 4-space indent, single quotes; Tailwind utility classes inline; `cn()` helper for conditional classes; feature-first folders `entities / widgets / pages / shared / app`; barrel `index.ts` per entity and widget folder (the `shared/` folders have no barrels).
-- **Client:** the endpoint path defaults live in **two** places — `include/cfg/AppConfig.h` and the `CONFIG_KEYS` table in `src/cfg/ConfigLoader.cpp`. `AppConfig.h` says so in a comment. **Fix both or neither**: `ConfigLoader` rewrites every endpoint URL from its own table at startup, so `AppConfig.h` alone has no effect.
+- **Client:** the endpoint path defaults live in **two** places — `include/cfg/AppConfig.h` and the `CONFIG_KEYS` table in `src/cfg/ConfigLoader.cpp`. `AppConfig.h` says so in a comment. **Fix both or neither**: `ConfigLoader` rewrites every endpoint URL from its own table at startup, so `AppConfig.h` alone has no effect. The two newest keys are the match endpoints: `match-state-url` (`/match/{id}/state`) and `match-stream-url` (`/match/{id}/stream`).
 - **Crypto:** never roll your own — `CryptoService` (RSA-OAEP-SHA256 + AES-256-GCM), `OtpService`, `Base32` are the sanctioned primitives.
 
 ## Testing instructions
@@ -242,7 +251,8 @@ The encrypted POST flows (`POST /api/challenger`, `POST /api/auth/login`) need a
 - API unit tests: `dotnet test kf.api.Tests` (xUnit; OTP RFC, Base32, auth service, OTP seed provider, command processor).
 - API contract tests: `kf.api.Tests/EndpointContractTests.cs` asserts the live route table, the leaderboard ordering, the SSE stream and the paged challenger shape via `WebApplicationFactory`. It runs against an in-memory database and binds UDP to an ephemeral port, so it needs no Postgres.
 - Web UI: `cd kf.web_ui && bun run test` (Vitest, jsdom). Tests sit next to the code as `*.test.ts`.
-- `kf.client/tests/test_otp.cpp` is a **separate CMake target** (`test_otp`, a standalone executable with its own `main()`) — but it is not registered with CTest, so `ctest` finds nothing. Run it directly: `./build/test_otp`.
+- The client's tests are **separate CMake targets** — `test_config`, `test_otp`, `test_udp`, `test_board`, `test_models`, `test_sse` and `test_match`, each a standalone executable with its own `main()`. None is registered with CTest, so `ctest` finds nothing. Run them directly: `./build/test_otp`.
+- **The client tests use a counting `check` helper, not `assert`.** A release build defines `NDEBUG`, and `assert` compiles the whole file away — the executable then reports success while testing nothing.
 - All tests must pass before opening a PR.
 
 ## PR & commit conventions
