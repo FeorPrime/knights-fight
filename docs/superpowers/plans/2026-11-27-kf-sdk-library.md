@@ -892,9 +892,11 @@ Insert before the closing `} // namespace kf` of `kf.sdk/include/kf/sdk/Models.h
         std::vector<LobbyPlayer> players;
     };
 
-    /// What a fight needs: the bearer token for the protected endpoints and
-    /// the OTP seed the game commands are signed with.
+    /// What a fight needs: the bearer token for the protected endpoints, the
+    /// OTP seed the game commands are signed with, and the name of the
+    /// challenger the session belongs to.
     struct AuthSession {
+        std::string name;
         std::string jwt;
         std::string otpSeed;
     };
@@ -926,7 +928,8 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../kf.sdk ${CMAKE_CURRENT_BINARY_DI
 
 and in `kf.client/include/services/MatchService.h` replace `#include "models/MatchState.h"` with `#include "kf/sdk/Models.hpp"`, and in `kf.client/src/services/MatchService.cpp` replace `models::MatchState` with `kf::MatchState` and `models::MatchEventFrame` with `kf::MatchEventFrame`.
 
-The client's `kf_client` target also compiles `src/models/` — check that `kf.client/src/models` holds only `.cpp` files that do not exist; if it does, those files move to the SDK in Task 6. Until then the client keeps compiling them.
+The client's `kf_client` target keeps compiling `src/services/MatchService.cpp` — the
+models are header-only, so there is no `src/models` to move.
 
 - [ ] **Step 6: Build and run the test**
 
@@ -1097,7 +1100,10 @@ git mv kf.client/src/http/SseOutcome.cpp        kf.sdk/src/http/SseOutcome.cpp
 git mv kf.client/tests/test_sse.cpp             kf.sdk/tests/test_sse.cpp
 ```
 
-`kf.client/include/http/SseClient.h` and `kf.client/src/http/SseClient.cpp` are **not** moved as they are: `SseClient` becomes `IEventStream` + `CprEventStream` (Step 3), so they are deleted at the end of this task.
+`kf.client/include/http/SseClient.h` and `kf.client/src/http/SseClient.cpp` are **not** deleted
+in this task: the client's CLI still reads its stream through them until the migration plan
+rewrites the CLI. The client's copy is temporary duplication — the SDK's `CprEventStream` is
+the one that stays.
 
 - [ ] **Step 2: Rename the namespace, the guards and the error type**
 
@@ -1304,11 +1310,9 @@ namespace kf::http {
 } // namespace kf::http
 ```
 
-Delete the old client files:
-
-```bash
-git rm kf.client/include/http/SseClient.h kf.client/src/http/SseClient.cpp
-```
+The client's `SseClient` stays on disk for now — the client's CLI still reads its stream
+through it until the migration plan rewrites the CLI. The SDK's `CprEventStream` is the one
+that stays permanently.
 
 - [ ] **Step 4: Fix the moved test**
 
@@ -1939,7 +1943,15 @@ namespace kf {
             return std::unexpected(makeError(ErrorCode::Crypto, plaintext.error()));
         }
 
-        return splitLoginPayload(*plaintext);
+        auto session = splitLoginPayload(*plaintext);
+        if (!session) {
+            return std::unexpected(session.error());
+        }
+
+        // The session carries the challenger's name: the UDP packet carries the
+        // name, not the token.
+        session->name = name;
+        return session;
     }
 
 } // namespace kf
@@ -2717,13 +2729,13 @@ namespace kf {
             if (_queue.size() >= QueueCapacity) {
                 _queue.pop_front();
             }
-            _queue.push_back(std::move(frame));
+            _queue.push_back(frame);
             handlers = _handlers;
         }
         _ready.notify_all();
 
         for (const auto& handler : handlers) {
-            handler(_queue.front());
+            handler(frame);
         }
     }
 
@@ -2756,27 +2768,6 @@ namespace kf {
     }
 
 } // namespace kf
-```
-
-**Correction — the callback must receive the frame that was pushed.** The version above reads `_queue.front()` after the lock is released, which is a data race. Replace `push` with:
-
-```cpp
-    void MatchStream::push(MatchEventFrame frame) {
-        std::vector<FrameHandler> handlers;
-        {
-            std::lock_guard lock(_mutex);
-            if (_queue.size() >= QueueCapacity) {
-                _queue.pop_front();
-            }
-            _queue.push_back(frame);
-            handlers = _handlers;
-        }
-        _ready.notify_all();
-
-        for (const auto& handler : handlers) {
-            handler(frame);
-        }
-    }
 ```
 
 - [ ] **Step 6: Write the match client header and source**
@@ -3590,8 +3581,7 @@ namespace kf {
             return std::unexpected(makeError(ErrorCode::Unauthorised,
                                              "There is no session - log in first."));
         }
-        return _commands->sendCommand(_session->jwt.empty() ? std::string{} : _session->otpSeed,
-                                      _session->otpSeed, command, sequenceNumber);
+        return _commands->sendCommand(_session->name, _session->otpSeed, command, sequenceNumber);
     }
 
     auto Client::sendCommandAs(const std::string& challengerName,
@@ -3608,35 +3598,9 @@ namespace kf {
 } // namespace kf
 ```
 
-**Correction — the challenger's name is not the JWT.** `sendCommand` must use the *name* the
-login was made with, not the token. Keep the name in the session and send it:
-
-In `kf.sdk/include/kf/sdk/Models.hpp`, add the name to `AuthSession`:
-
-```cpp
-    struct AuthSession {
-        std::string name;     // the challenger the session belongs to
-        std::string jwt;
-        std::string otpSeed;
-    };
-```
-
-In `AuthClient::login`, return the name with it:
-
-```cpp
-        auto session = splitLoginPayload(*plaintext);
-        if (!session) {
-            return std::unexpected(session.error());
-        }
-        session->name = name;
-        return session;
-```
-
-And in `Client::sendCommand`:
-
-```cpp
-        return _commands->sendCommand(_session->name, _session->otpSeed, command, sequenceNumber);
-```
+The session carries the challenger's **name**, not the token — the UDP packet carries the
+name, so `sendCommand` signs with `_session->name` and `_session->otpSeed`. The name is put
+into the session by `AuthClient::login` (Task 7).
 
 - [ ] **Step 5: Register the source and the test in CMake**
 
