@@ -1,6 +1,12 @@
-// The mirror of the match state the API streams. The names follow the camelCase the
-// API produces, so a frame can be parsed with nlohmann's get<>() without a
-// translation layer.
+// The mirror of the match state the API streams. The names follow the camelCase
+// the API produces, so a payload can be read without a translation layer.
+//
+// The way in is parseMatchState and parseMatchEventFrame - and their Text
+// siblings, which take the body as text. They check the shape of the payload
+// and answer with a protocol error when it does not fit, and they never throw.
+// nlohmann's get<T>() is the convenience path for the best-effort case: it
+// fills the target when the payload fits and leaves it at its defaults when
+// it does not.
 
 #ifndef KF_SDK_MODELS_HPP
 #define KF_SDK_MODELS_HPP
@@ -9,6 +15,7 @@
 
 #include <nlohmann/json.hpp>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace kf {
@@ -80,74 +87,33 @@ namespace kf {
         MatchState state;
     };
 
-    // The from_json functions below are what nlohmann's get<T>() needs. They
-    // are the implementation of the parsing, not the API: a caller reaches
-    // for parseMatchState and parseMatchEventFrame, which do not throw.
-    inline void from_json(const nlohmann::json& j, Position& p) {
-        j.at("x").get_to(p.x);
-        j.at("y").get_to(p.y);
-    }
+    namespace detail {
 
-    inline void from_json(const nlohmann::json& j, FighterState& f) {
-        j.at("id").get_to(f.id);
-        j.at("name").get_to(f.name);
-        j.at("position").get_to(f.position);
-        j.at("direction").get_to(f.direction);
-        j.at("hitPoints").get_to(f.hitPoints);
-        j.at("maxHitPoints").get_to(f.maxHitPoints);
-        j.at("isAlive").get_to(f.isAlive);
-        j.at("isShieldActive").get_to(f.isShieldActive);
-        j.at("mainWeapon").get_to(f.mainWeapon);
-        j.at("offhandItem").get_to(f.offhandItem);
-        j.at("activeBonuses").get_to(f.activeBonuses);
-        j.at("bufferedMovesCount").get_to(f.bufferedMovesCount);
-    }
+        /// The parsers the public entry points share. Each one checks the
+        /// shape of the payload and answers with a protocol error when it does
+        /// not fit.
+        [[nodiscard]] auto parsePosition(const nlohmann::json& json) -> Result<Position>;
+        [[nodiscard]] auto parseFighterState(const nlohmann::json& json) -> Result<FighterState>;
+        [[nodiscard]] auto parseBonusState(const nlohmann::json& json) -> Result<BonusState>;
+        [[nodiscard]] auto parseMatchEvent(const nlohmann::json& json) -> Result<MatchEvent>;
 
-    inline void from_json(const nlohmann::json& j, BonusState& b) {
-        j.at("id").get_to(b.id);
-        j.at("type").get_to(b.type);
-        j.at("position").get_to(b.position);
-        j.at("hitPoints").get_to(b.hitPoints);
-        j.at("isCollected").get_to(b.isCollected);
-        j.at("isDestroyed").get_to(b.isDestroyed);
-    }
-
-    inline void from_json(const nlohmann::json& j, MatchState& s) {
-        j.at("matchId").get_to(s.matchId);
-        j.at("status").get_to(s.status);
-        j.at("winner").get_to(s.winner);
-        j.at("turnNumber").get_to(s.turnNumber);
-        j.at("boundsMin").get_to(s.boundsMin);
-        j.at("boundsMax").get_to(s.boundsMax);
-        j.at("fighter1").get_to(s.fighter1);
-        j.at("fighter2").get_to(s.fighter2);
-        j.at("bonuses").get_to(s.bonuses);
-    }
-
-    inline void from_json(const nlohmann::json& j, MatchEvent& e) {
-        j.at("eventType").get_to(e.eventType);
-        j.at("description").get_to(e.description);
-        // The API sends null for the fields an event does not carry.
-        if (j.contains("subjectId") && j.at("subjectId").is_string()) {
-            j.at("subjectId").get_to(e.subjectId);
+        /// Runs a parser and writes its answer into the target. nlohmann's
+        /// get<T>() has no error channel, so the target keeps its defaults
+        /// when the payload does not fit - and when the copy itself fails.
+        template <class T>
+        void assignIfParsed(const nlohmann::json& json, T& target,
+                            Result<T> (*parser)(const nlohmann::json&))
+        {
+            try {
+                if (const auto parsed = parser(json)) {
+                    target = *parsed;
+                }
+            } catch (...) {
+                // best effort: the target keeps its defaults
+            }
         }
-        if (j.contains("position") && j.at("position").is_object()) {
-            j.at("position").get_to(e.position);
-            e.hasPosition = true;
-        }
-        if (j.contains("value") && j.at("value").is_number()) {
-            j.at("value").get_to(e.value);
-            e.hasValue = true;
-        }
-    }
 
-    inline void from_json(const nlohmann::json& j, MatchEventFrame& f) {
-        j.at("matchId").get_to(f.matchId);
-        j.at("kind").get_to(f.kind);
-        j.at("turnNumber").get_to(f.turnNumber);
-        j.at("events").get_to(f.events);
-        j.at("state").get_to(f.state);
-    }
+    } // namespace detail
 
     /// Reads a match state out of the API's JSON. The parsing never throws:
     /// a payload that does not match the expected shape is a protocol error.
@@ -155,6 +121,41 @@ namespace kf {
 
     /// Reads one event frame out of the API's JSON.
     [[nodiscard]] auto parseMatchEventFrame(const nlohmann::json& json) -> Result<MatchEventFrame>;
+
+    /// Reads a match state out of a body of JSON. A body that is not JSON at
+    /// all is a protocol error, like a body that is JSON of the wrong shape.
+    [[nodiscard]] auto parseMatchStateText(std::string_view text) -> Result<MatchState>;
+
+    /// Reads one event frame out of a body of JSON.
+    [[nodiscard]] auto parseMatchEventFrameText(std::string_view text) -> Result<MatchEventFrame>;
+
+    // The from_json functions below are what nlohmann's get<T>() needs. They
+    // have no error channel, so they are best-effort: a payload that does not
+    // match the shape leaves the target at its defaults. The checked path is
+    // parseMatchState / parseMatchEventFrame and their Text siblings.
+    inline void from_json(const nlohmann::json& j, Position& p) {
+        detail::assignIfParsed(j, p, &detail::parsePosition);
+    }
+
+    inline void from_json(const nlohmann::json& j, FighterState& f) {
+        detail::assignIfParsed(j, f, &detail::parseFighterState);
+    }
+
+    inline void from_json(const nlohmann::json& j, BonusState& b) {
+        detail::assignIfParsed(j, b, &detail::parseBonusState);
+    }
+
+    inline void from_json(const nlohmann::json& j, MatchState& s) {
+        detail::assignIfParsed(j, s, &parseMatchState);
+    }
+
+    inline void from_json(const nlohmann::json& j, MatchEvent& e) {
+        detail::assignIfParsed(j, e, &detail::parseMatchEvent);
+    }
+
+    inline void from_json(const nlohmann::json& j, MatchEventFrame& f) {
+        detail::assignIfParsed(j, f, &parseMatchEventFrame);
+    }
 
     /// What the lobby's long poll answers. The server sends the message of its
     /// own, so a caller can show it as it is.

@@ -121,14 +121,18 @@ int main() {
     check(frame.state.boundsMax.x == 19, "the state carries the bounds");
 
     // A field that is not there at all is an error the caller has to handle.
+    // The best-effort path does not throw: the target keeps its defaults.
     bool threw = false;
+    kf::MatchEventFrame bestEffort;
     try {
-        const auto broken = nlohmann::json::parse(R"({"matchId": "x"})").get<kf::MatchEventFrame>();
-        (void)broken;
+        bestEffort = nlohmann::json::parse(R"({"matchId": "x"})").get<kf::MatchEventFrame>();
     } catch (const std::exception&) {
         threw = true;
     }
-    check(threw, "a frame without its fields throws");
+    check(!threw, "a frame without its fields does not throw");
+    check(bestEffort.matchId.empty(), "the best-effort path leaves the frame at its defaults");
+    check(bestEffort.kind.empty(), "the best-effort path leaves the kind at its defaults");
+    check(bestEffort.events.empty(), "the best-effort path leaves the events empty");
 
     // The safe entry points: the same payload, parsed without an exception
     // crossing the SDK's boundary.
@@ -136,6 +140,14 @@ int main() {
     check(parsedFrame.has_value(), "the frame is parsed into a result");
     if (parsedFrame) {
         check(parsedFrame->matchId == frame.matchId, "the parsed frame carries the match id");
+        check(parsedFrame->kind == "turn", "the parsed frame carries the kind");
+        check(parsedFrame->turnNumber == 42, "the parsed frame carries the turn number");
+        check(parsedFrame->events.size() == 2, "the parsed frame carries both events");
+        check(parsedFrame->events[0].eventType == "Moved", "the parsed event carries its type");
+        check(parsedFrame->events[0].hasPosition, "the parsed event carries its position");
+        check(parsedFrame->events[1].subjectId.empty(), "a null subject reads as empty");
+        check(!parsedFrame->events[1].hasPosition, "a null position is not a position");
+        check(!parsedFrame->events[1].hasValue, "a null value is not a value");
         check(parsedFrame->state.fighter1.name == "Alice", "the parsed frame carries the first fighter");
     }
 
@@ -143,7 +155,9 @@ int main() {
     check(parsedState.has_value(), "the state is parsed into a result");
     if (parsedState) {
         check(parsedState->fighter1.name == "Alice", "the parsed state carries the first fighter");
+        check(parsedState->fighter1.hitPoints == 2, "the parsed state carries the hit points");
         check(parsedState->boundsMax.x == 19, "the parsed state carries the bounds");
+        check(parsedState->bonuses.size() == 1, "the parsed state carries the bonuses");
     }
 
     // A payload that does not match the shape is a protocol error, not a throw.
@@ -153,6 +167,8 @@ int main() {
         check(brokenFrame.error().code == kf::ErrorCode::Protocol,
               "the refused frame carries the protocol error code");
         check(!brokenFrame.error().message.empty(), "the refused frame carries a message");
+        check(brokenFrame.error().message.find("kind") != std::string::npos,
+              "the refused frame names the field it misses");
     }
 
     const auto brokenState = kf::parseMatchState(nlohmann::json::parse(R"({"matchId": "x"})"));
@@ -160,6 +176,62 @@ int main() {
     if (!brokenState) {
         check(brokenState.error().code == kf::ErrorCode::Protocol,
               "the refused state carries the protocol error code");
+        check(brokenState.error().message.find("status") != std::string::npos,
+              "the refused state names the field it misses");
+    }
+
+    // A field that is missing inside a fighter is a protocol error too, and
+    // not a fighter that silently keeps its defaults.
+    auto withoutHitPoints = json.at("state");
+    withoutHitPoints["fighter1"].erase("hitPoints");
+    const auto brokenFighter = kf::parseMatchState(withoutHitPoints);
+    check(!brokenFighter.has_value(), "a fighter without its hit points is refused");
+    if (!brokenFighter) {
+        check(brokenFighter.error().code == kf::ErrorCode::Protocol,
+              "the refused fighter carries the protocol error code");
+        check(brokenFighter.error().message.find("hitPoints") != std::string::npos,
+              "the refused fighter names the field it misses");
+    }
+
+    // A field of the wrong type is a protocol error as well.
+    auto withWrongType = json.at("state");
+    withWrongType["turnNumber"] = "forty two";
+    const auto wrongType = kf::parseMatchState(withWrongType);
+    check(!wrongType.has_value(), "a state with a turn number of the wrong type is refused");
+    if (!wrongType) {
+        check(wrongType.error().code == kf::ErrorCode::Protocol,
+              "the wrong type carries the protocol error code");
+    }
+
+    // The text variants: the body arrives as text, so the SDK owns the syntax
+    // error as well.
+    const auto textState = kf::parseMatchStateText(json.at("state").dump());
+    check(textState.has_value(), "the state is parsed from its text");
+    if (textState) {
+        check(textState->fighter1.name == "Alice", "the state parsed from its text carries the fighter");
+    }
+
+    const auto brokenText = kf::parseMatchStateText("{ not json");
+    check(!brokenText.has_value(), "a body that is not JSON is refused");
+    if (!brokenText) {
+        check(brokenText.error().code == kf::ErrorCode::Protocol,
+              "the refused body carries the protocol error code");
+        check(brokenText.error().message.find("JSON") != std::string::npos,
+              "the refused body says it is not JSON");
+    }
+
+    const auto frameText = kf::parseMatchEventFrameText(json.dump());
+    check(frameText.has_value(), "the frame is parsed from its text");
+    if (frameText) {
+        check(frameText->matchId == "11111111-2222-3333-4444-555555555555",
+              "the frame parsed from its text carries the match id");
+    }
+
+    const auto brokenFrameText = kf::parseMatchEventFrameText("{ not json");
+    check(!brokenFrameText.has_value(), "a frame body that is not JSON is refused");
+    if (!brokenFrameText) {
+        check(brokenFrameText.error().message.find("JSON") != std::string::npos,
+              "the refused frame body says it is not JSON");
     }
 
     if (failures == 0) {

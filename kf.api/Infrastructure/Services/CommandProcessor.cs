@@ -59,9 +59,6 @@ public class CommandProcessor : ICommandProcessor
             remoteEndPoint?.ToString() ?? "unknown"
         );
 
-        // Console output as requested
-        Console.WriteLine("[COMMAND] {0}: {1}", command.ChallengerName, command.ToStringCommand());
-
         // readme: "The match must already be started" — the challenger name is the engine's
         // fighter id, so it is the only handle a UDP packet carries.
         var game = _gameManager.GetGameByChallenger(command.ChallengerName);

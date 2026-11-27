@@ -13,9 +13,11 @@ services:
       DEBUG: ${DEBUG:-false}
       CERT_DAYS: ${CERT_DAYS:-3650}
       NGINX_ENTRYPOINT_LISTEN_ON_IPV6_BY_DEFAULT: "false"
+      NGINX_ENTRYPOINT_QUIET_LOGS: "1"
     env_file:
       - ../.env
     volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/configs:/etc/nginx/configs:ro
       - ./nginx/certs:/etc/nginx/certs
       - ./nginx/entrypoint.sh:/docker-entrypoint.d/40-render-config.sh:ro

@@ -48,10 +48,11 @@ target_include_directories(kf_client PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/"
 )
 
-# The SDK comes first on purpose: it carries cpr as a private dependency, and
-# a library listed before cpr reaches the link line twice - once directly and
-# once through the SDK - which the linker warns about. Listed after it, the
-# two entries collapse into one.
+# The SDK comes first on purpose: it carries cpr as a private dependency. A
+# library listed *before* the one that carries it transitively reaches the
+# link line twice - once directly and once through the SDK - and the linker
+# warns about the duplicate. Listed *after* it, the two entries collapse into
+# one, so cpr::cpr has to stay behind kf_sdk here.
 target_link_libraries(kf_client PRIVATE
         kf_sdk
         OpenSSL::SSL

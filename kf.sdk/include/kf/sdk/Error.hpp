@@ -23,6 +23,8 @@ namespace kf {
         Conflict,         // 409 - the challenger is already in a live match
         Unauthorised,     // 401 / 403
         NotFound,         // 404
+        OutOfMemory,      // the SDK could not allocate - appended last, so the
+                          // numbers of the codes above do not move
     };
 
     /// What went wrong. The message is human-readable and safe to log: it

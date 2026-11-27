@@ -3,6 +3,7 @@ services:
     image: postgres
     container_name: kf_db
     restart: unless-stopped
+    command: ["postgres", "-c", "log_min_messages=error", "-c", "log_min_error_statement=error"]
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-kf_user}
       - POSTGRES_PASSWORD=${POSTGRES_PW:?POSTGRES_PW must be set in .env}

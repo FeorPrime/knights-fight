@@ -1,7 +1,6 @@
 #include "services/MatchService.h"
 
 #include <format>
-#include <nlohmann/json.hpp>
 
 namespace services {
 
@@ -18,26 +17,18 @@ namespace services {
                 std::format("Cannot read the match state (HTTP {}).", response->status));
         }
 
-        try {
-            auto parsed = nlohmann::json::parse(response->body);
-            kf::MatchState state;
-            parsed.get_to(state);
-            return state;
-        } catch (const std::exception& e) {
-            return std::unexpected(std::format("The match state is not valid JSON: {}", e.what()));
-        }
+        // The SDK owns the parsing of a match state, so the wire shape is
+        // known in one place only.
+        auto state = kf::parseMatchStateText(response->body);
+        if (!state) return std::unexpected(state.error().message);
+        return *state;
     }
 
     auto MatchService::parseFrame(const std::string& json)
         -> std::expected<kf::MatchEventFrame, std::string> {
-        try {
-            auto parsed = nlohmann::json::parse(json);
-            kf::MatchEventFrame frame;
-            parsed.get_to(frame);
-            return frame;
-        } catch (const std::exception& e) {
-            return std::unexpected(std::format("The event frame is not valid JSON: {}", e.what()));
-        }
+        auto frame = kf::parseMatchEventFrameText(json);
+        if (!frame) return std::unexpected(frame.error().message);
+        return *frame;
     }
 
     auto MatchService::streamUrl(const std::string& matchId) const -> std::string {

@@ -8,7 +8,7 @@ CERT_DIR="/etc/nginx/certs"
 CRT="${CERT_DIR}/server.crt"
 KEY="${CERT_DIR}/server.key"
 
-log() { echo "[cert-init] $*"; }
+log() { [ -n "${NGINX_ENTRYPOINT_QUIET_LOGS:-}" ] || echo "[cert-init] $*"; return 0; }
 
 rm -f /etc/nginx/conf.d/default.conf # remove default config
 # ---------- 1. Render nginx config ----------
