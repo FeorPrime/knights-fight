@@ -10,7 +10,7 @@
 # runs, so the binary dies with STATUS_ENTRYPOINT_NOT_FOUND and no output.
 #
 # Called by CMakeLists.txt as:
-#   cmake -DBUILD_ROOT=<build root> -DCONFIG=<configuration> -P this-file
+#   cmake -DBUILD_ROOT=<build root> -DKF_SDK_BUILD_ROOT=<kf.sdk build dir> -DCONFIG=<configuration> -P this-file
 # CONFIG is empty for a single-configuration tree.
 #
 # Copyright 0xbro. Distributed under the MIT License.
@@ -20,8 +20,23 @@ if(NOT BUILD_ROOT)
   return()
 endif()
 
-set(DEPS_DIR "${BUILD_ROOT}/_deps/cpr-build")
-if(NOT EXISTS "${DEPS_DIR}")
+# The cpr build tree lives either in this project's own build directory or in
+# the kf.sdk build directory: the SDK owns the fetch, so the tree follows it.
+# The first tree that exists wins.
+set(CPR_DEPS_CANDIDATES "${BUILD_ROOT}/_deps/cpr-build")
+if(KF_SDK_BUILD_ROOT)
+  list(APPEND CPR_DEPS_CANDIDATES "${KF_SDK_BUILD_ROOT}/_deps/cpr-build")
+endif()
+
+set(DEPS_DIR "")
+foreach(CANDIDATE IN LISTS CPR_DEPS_CANDIDATES)
+  if(EXISTS "${CANDIDATE}")
+    set(DEPS_DIR "${CANDIDATE}")
+    break()
+  endif()
+endforeach()
+
+if(NOT DEPS_DIR)
   # Nothing here was built as a cpr DLL (a static build, or a POSIX one where
   # the same step is harmless); leave the link exactly as it is.
   return()

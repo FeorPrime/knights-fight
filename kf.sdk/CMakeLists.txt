@@ -26,6 +26,10 @@ target_include_directories(kf_sdk PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 
+# nlohmann-json is PUBLIC because the public headers include it - the models'
+# from_json functions live in the headers - so its include directories have to
+# reach the consumers. cpr is PRIVATE because no public header may include
+# cpr/cpr.h: a cpr type in a public header would break every consumer.
 target_link_libraries(kf_sdk
         PUBLIC nlohmann_json::nlohmann_json
         PRIVATE OpenSSL::SSL OpenSSL::Crypto cpr::cpr

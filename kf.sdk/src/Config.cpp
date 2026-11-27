@@ -22,18 +22,27 @@ namespace kf {
         deriveEndpoints();
     }
 
-    Config::Config(std::string baseUrl) : baseUrl(std::move(baseUrl)) {
+    Config::Config(std::string baseUrl) : baseUrl_(std::move(baseUrl)) {
+        deriveEndpoints();
+    }
+
+    auto Config::baseUrl() const -> const std::string& {
+        return baseUrl_;
+    }
+
+    void Config::setBaseUrl(std::string baseUrl) {
+        baseUrl_ = std::move(baseUrl);
         deriveEndpoints();
     }
 
     void Config::deriveEndpoints() {
-        publicKeyUrl = baseUrl + "/auth/public-key";
-        loginUrl = baseUrl + "/auth/login";
-        challengerUrl = baseUrl + "/challenger";
-        lobbyUrl = baseUrl + "/lobby";
-        lobbyStatusUrl = baseUrl + "/lobby/status";
-        matchStateUrl = baseUrl + "/match/{id}/state";
-        matchStreamUrl = baseUrl + "/match/{id}/stream";
+        publicKeyUrl = baseUrl_ + "/auth/public-key";
+        loginUrl = baseUrl_ + "/auth/login";
+        challengerUrl = baseUrl_ + "/challenger";
+        lobbyUrl = baseUrl_ + "/lobby";
+        lobbyStatusUrl = baseUrl_ + "/lobby/status";
+        matchStateUrl = baseUrl_ + "/match/{id}/state";
+        matchStreamUrl = baseUrl_ + "/match/{id}/stream";
     }
 
     auto Config::matchStateUrlFor(const std::string& matchId) const -> std::string {

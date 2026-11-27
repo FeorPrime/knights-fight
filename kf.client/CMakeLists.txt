@@ -7,6 +7,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(OpenSSL REQUIRED)
 
+# The kf.sdk project owns the cpr fetch, so the cpr build tree can live in the
+# SDK's build directory rather than in this one. The post-link step below looks
+# in both places; the default is the SDK's build directory next to this source.
+get_filename_component(KF_SDK_DEFAULT_BUILD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../kf.sdk/build" ABSOLUTE)
+set(KF_SDK_BUILD_ROOT "${KF_SDK_DEFAULT_BUILD_DIR}" CACHE PATH "The build directory of the kf.sdk project")
+
 include(cmake/FetchDeps.cmake)
 
 add_executable(kf_client main.cpp
@@ -176,6 +182,7 @@ if(MSVC)
     add_custom_command(TARGET kf_client POST_BUILD
             COMMAND "${CMAKE_COMMAND}"
                     "-DBUILD_ROOT=${CMAKE_BINARY_DIR}"
+                    "-DKF_SDK_BUILD_ROOT=${KF_SDK_BUILD_ROOT}"
                     "-DCONFIG=$<CONFIG>"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/AlignCprRuntime.cmake"
             VERBATIM)

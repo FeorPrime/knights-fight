@@ -25,4 +25,13 @@ FetchContent_Declare(
         GIT_PROGRESS   TRUE
 )
 
+# cpr declares option(BUILD_SHARED_LIBS ... ON), so without this the fetched cpr
+# would be a shared library and the SDK's artifacts would carry it as a runtime
+# dependency instead of holding it inside. The value is restored right after the
+# fetch, so a parent project keeps deciding the linkage of its own targets.
+set(KF_SDK_SAVED_BUILD_SHARED_LIBS "${BUILD_SHARED_LIBS}")
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
 FetchContent_MakeAvailable(cpr nlohmann_json)
+
+set(BUILD_SHARED_LIBS "${KF_SDK_SAVED_BUILD_SHARED_LIBS}" CACHE BOOL "" FORCE)
