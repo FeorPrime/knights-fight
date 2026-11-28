@@ -1,6 +1,7 @@
 using System.Text.Json;
 using KnightFight.Api.Models.Entities;
 using KnightFight.Api.Models.Responses;
+using KnightFight.Game.Engine;
 using Microsoft.EntityFrameworkCore;
 
 namespace KnightFight.Api.Infrastructure.Services;
@@ -25,6 +26,34 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
                 existing.StartedAt = startedAt;
                 existing.FrameJson = json;
             }
+
+            if (frame.State.Status == nameof(GameStatus.Finished))
+            {
+                var f1 = await db.Challengers.FirstAsync(e => e.ChallengerName == frame.State.Fighter1.Name);
+                var f2 = await db.Challengers.FirstAsync(e => e.ChallengerName == frame.State.Fighter2.Name);
+
+                var winner = frame.State.Winner;
+
+                if (winner == nameof(GameWinner.Draw))
+                {
+                    f1.Draws++;
+                    f2.Draws++;
+                }
+
+                if (winner == nameof(GameWinner.Fighter1))
+                {
+                    f1.Wins++;
+                    f2.Loses++;
+                }
+
+                if (winner == nameof(GameWinner.Fighter2))
+                {
+                    f1.Loses++;
+                    f2.Wins++;
+                }
+                
+            }
+            
             await db.SaveChangesAsync();
         }
         finally { _gate.Release(); }
