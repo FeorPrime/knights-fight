@@ -24,10 +24,10 @@ export function Board({ state }: BoardProps) {
     // dimmed - the history of the field is part of the picture.
 
     return (
-        <div className="inline-block rounded-lg border border-slate-200 bg-white p-3">
+        <div className="w-fit mx-auto rounded-lg border border-slate-200 bg-white p-3 ">
             <div
                 className="grid gap-px"
-                style={{ gridTemplateColumns: `repeat(${BOARD_SIZE}, minmax(0, 1fr))` }}
+                style={{ gridTemplateColumns: `repeat(${BOARD_SIZE}, auto)` }}
                 role="img"
                 aria-label={`Battlefield: ${BOARD_SIZE} by ${BOARD_SIZE} squares, the two fighters and the bonuses`}
             >
