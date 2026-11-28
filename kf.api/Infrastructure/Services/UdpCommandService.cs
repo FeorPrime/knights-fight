@@ -32,7 +32,7 @@ public class UdpCommandService : IUdpCommandService
     {
         _commandProcessor = commandProcessor;
         _logger = logger;
-        _port = configuration.GetValue("UdpSettings:Port", 5051);
+        _port = configuration.GetValue("UdpSettings:Port", 5050);
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -130,6 +130,7 @@ public class UdpCommandService : IUdpCommandService
 
             // Parse to strongly-typed command
             var command = packet.ToCommand();
+            
             if (command == null)
             {
                 _packetsInvalid++;

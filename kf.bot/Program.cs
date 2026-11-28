@@ -125,6 +125,7 @@ namespace KnightFight.Bot
                         if (state.TurnNumber != lastTurn)
                         {
                             var command = BotStrategy.Choose(state, config.Name);
+                            Console.WriteLine("Turn {0}, choose: {1}",state.TurnNumber, command);
                             if (command is not null)
                             {
                                 var packet = JsonSerializer.SerializeToUtf8Bytes(new { v = 1, seq = sequence++, ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), n = config.Name, otp = BotStrategy.GenerateOtp(session.OtpSeed, DateTimeOffset.UtcNow), cmd = command });
