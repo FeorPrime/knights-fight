@@ -10,7 +10,7 @@ return await BotProgram.RunAsync(args);
 
 namespace KnightFight.Bot
 {
-    public record BotConfig(string Name, string Secret, string ApiUrl, int UdpPort);
+    public record BotConfig(string Name, string Secret, string ApiUrl, string UdpHost, int UdpPort);
 
     public static class BotProgram
     {
@@ -48,7 +48,7 @@ namespace KnightFight.Bot
                 if (create)
                 {
                     if (File.Exists(path)) throw new IOException("Config file already exists.");
-                    config = new BotConfig(args[2], Convert.ToHexString(RandomNumberGenerator.GetBytes(16)), api ?? "http://localhost:5000/api/", port ?? 5051);
+                    config = new BotConfig(args[2], Convert.ToHexString(RandomNumberGenerator.GetBytes(16)), api ?? "http://localhost:5000/api/", "127.0.0.1", port ?? 5050);
                 }
                 else
                 {
@@ -129,7 +129,7 @@ namespace KnightFight.Bot
                             if (command is not null)
                             {
                                 var packet = JsonSerializer.SerializeToUtf8Bytes(new { v = 1, seq = sequence++, ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), n = config.Name, otp = BotStrategy.GenerateOtp(session.OtpSeed, DateTimeOffset.UtcNow), cmd = command });
-                                await udp.SendAsync(packet, packet.Length, host, config.UdpPort);
+                                await udp.SendAsync(packet, packet.Length, config.UdpHost, config.UdpPort);
                             }
                             lastTurn = state.TurnNumber;
                         }
