@@ -3,7 +3,6 @@ using System.Text.Json.Serialization.Metadata;
 using KnightFight.Api.Infrastructure;
 using KnightFight.Api.Infrastructure.EndpointsMethods;
 using KnightFight.Api.Infrastructure.Services;
-using KnightFight.Api.Models.Mappers;
 using KnightFight.Api.Models.Responses;
 using KnightFight.Game.Management;
 
@@ -14,7 +13,8 @@ namespace KnightFight.Api.Features.Matches;
 /// </summary>
 public class MatchStream(
     IGameManager gameManager,
-    IMatchEventBroker broker) : StreamEndpoint<MatchEventFrameDto>(ApiMap.Match.STREAM)
+    IMatchEventBroker broker,
+    MatchHistoryStore history) : StreamEndpoint<MatchEventFrameDto>(ApiMap.Match.STREAM)
 {
     protected override JsonTypeInfo<MatchEventFrameDto> EventTypeInfo =>
         AppJsonContext.Default.MatchEventFrameDto;
@@ -56,7 +56,9 @@ public class MatchStream(
         // queued instead of lost.
         var frames = broker.Subscribe(matchId.ToString(), cancellationToken);
 
-        var snapshot = MatchMapper.ToDto(game.CreateSnapshot());
+        var snapshot = await history.GetStateAsync(matchId);
+        if (snapshot is null)
+            yield break;
         yield return new MatchEventFrameDto(
             matchId.ToString(),
             "state",
@@ -66,7 +68,8 @@ public class MatchStream(
 
         await foreach (var frame in frames.WithCancellation(cancellationToken))
         {
-            yield return frame;
+            if (frame.TurnNumber > snapshot.TurnNumber)
+                yield return frame;
         }
     }
 }

@@ -72,6 +72,119 @@ namespace KnightFight.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("KnightFight.Api.Models.Entities.MatchParticipant", b =>
+                {
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Slot")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("ChallengerId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("FighterId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("MatchId", "Slot");
+
+                    b.HasIndex("ChallengerId");
+
+                    b.ToTable("MatchParticipants", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MatchParticipants_Slot", " \"Slot\" IN (1, 2) ");
+                        });
+                });
+
+            modelBuilder.Entity("KnightFight.Api.Models.Entities.MatchResult", b =>
+                {
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("Fighter1CreditedId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("Fighter2CreditedId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TerminalTurnNumber")
+                        .HasColumnType("integer");
+
+                    b.HasKey("MatchId");
+
+                    b.HasIndex("MatchId", "TerminalTurnNumber");
+
+                    b.ToTable("MatchResults", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MatchResults_Credit", "(\"Fighter1CreditedId\" IS NULL AND \"Fighter2CreditedId\" IS NULL)\nOR (\"Fighter1CreditedId\" IS NOT NULL AND \"Fighter2CreditedId\" IS NOT NULL\n    AND \"Fighter1CreditedId\" <> \"Fighter2CreditedId\")");
+
+                            t.HasCheckConstraint("CK_MatchResults_Outcome", " \"Outcome\" IN (0, 1, 2) ");
+                        });
+                });
+
+            modelBuilder.Entity("KnightFight.Api.Models.Entities.MatchTurn", b =>
+                {
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("TurnNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("PayloadVersion")
+                        .HasColumnType("integer");
+
+                    b.HasKey("MatchId", "TurnNumber");
+
+                    b.ToTable("MatchTurns", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MatchTurns_Number", " \"TurnNumber\" >= 0 ");
+
+                            t.HasCheckConstraint("CK_MatchTurns_Version", " \"PayloadVersion\" > 0 ");
+                        });
+                });
+
+            modelBuilder.Entity("KnightFight.Api.Models.Entities.PersistedMatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("InitialSnapshotJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<int?>("LatestTurnNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Lifecycle")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Id", "LatestTurnNumber");
+
+                    b.HasIndex("StartedAt", "Id");
+
+                    b.ToTable("Matches", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Matches_Lifecycle", " \"Lifecycle\" IN ('Active', 'Finished', 'Interrupted') ");
+                        });
+                });
+
             modelBuilder.Entity("KnightFight.Api.Models.Entities.StoredMatchTurn", b =>
                 {
                     b.Property<Guid>("MatchId")
@@ -90,6 +203,46 @@ namespace KnightFight.Api.Migrations
                     b.HasKey("MatchId", "TurnNumber");
 
                     b.ToTable("StoredMatchTurns");
+                });
+
+            modelBuilder.Entity("KnightFight.Api.Models.Entities.MatchParticipant", b =>
+                {
+                    b.HasOne("KnightFight.Api.Models.Entities.ChallengerModel", null)
+                        .WithMany()
+                        .HasForeignKey("ChallengerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("KnightFight.Api.Models.Entities.PersistedMatch", null)
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("KnightFight.Api.Models.Entities.MatchResult", b =>
+                {
+                    b.HasOne("KnightFight.Api.Models.Entities.MatchTurn", null)
+                        .WithMany()
+                        .HasForeignKey("MatchId", "TerminalTurnNumber")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("KnightFight.Api.Models.Entities.MatchTurn", b =>
+                {
+                    b.HasOne("KnightFight.Api.Models.Entities.PersistedMatch", null)
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("KnightFight.Api.Models.Entities.PersistedMatch", b =>
+                {
+                    b.HasOne("KnightFight.Api.Models.Entities.MatchTurn", null)
+                        .WithMany()
+                        .HasForeignKey("Id", "LatestTurnNumber")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

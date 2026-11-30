@@ -8,9 +8,15 @@ public class KfContext(DbContextOptions<KfContext> options) : DbContext(options)
     public DbSet<ChallengerModel> Challengers => Set<ChallengerModel>();
     public DbSet<StoredMatchTurn> StoredMatchTurns => Set<StoredMatchTurn>();
 
+    public DbSet<PersistedMatch> Matches => Set<PersistedMatch>();
+    public DbSet<MatchParticipant> MatchParticipants => Set<MatchParticipant>();
+    public DbSet<MatchTurn> MatchTurns => Set<MatchTurn>();
+    public DbSet<MatchResult> MatchResults => Set<MatchResult>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        ConfigureMatches(modelBuilder);
         modelBuilder.Entity<StoredMatchTurn>().HasKey(t => new { t.MatchId, t.TurnNumber });
         
         modelBuilder.Entity<ChallengerModel>()
@@ -33,6 +39,53 @@ public class KfContext(DbContextOptions<KfContext> options) : DbContext(options)
         
     }
     
+    private static void ConfigureMatches(ModelBuilder modelBuilder)
+    {
+        var match = modelBuilder.Entity<PersistedMatch>();
+        match.ToTable("Matches", table => table.HasCheckConstraint(
+            "CK_Matches_Lifecycle", """ "Lifecycle" IN ('Active', 'Finished', 'Interrupted') """));
+        match.Property(m => m.Lifecycle).HasConversion<string>();
+        match.Property(m => m.InitialSnapshotJson).HasColumnType("jsonb");
+        match.HasIndex(m => new { m.StartedAt, m.Id });
+        match.HasOne<MatchTurn>().WithMany()
+            .HasForeignKey(m => new { m.Id, m.LatestTurnNumber })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        var participant = modelBuilder.Entity<MatchParticipant>();
+        participant.ToTable("MatchParticipants", table => table.HasCheckConstraint(
+            "CK_MatchParticipants_Slot", """ "Slot" IN (1, 2) """));
+        participant.HasKey(p => new { p.MatchId, p.Slot });
+        participant.HasOne<PersistedMatch>().WithMany().HasForeignKey(p => p.MatchId);
+        participant.HasOne<ChallengerModel>().WithMany().HasForeignKey(p => p.ChallengerId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        var turn = modelBuilder.Entity<MatchTurn>();
+        turn.ToTable("MatchTurns", table =>
+        {
+            table.HasCheckConstraint("CK_MatchTurns_Number", """ "TurnNumber" >= 0 """);
+            table.HasCheckConstraint("CK_MatchTurns_Version", """ "PayloadVersion" > 0 """);
+        });
+        turn.HasKey(t => new { t.MatchId, t.TurnNumber });
+        turn.HasOne<PersistedMatch>().WithMany().HasForeignKey(t => t.MatchId)
+            .OnDelete(DeleteBehavior.Restrict);
+        turn.Property(t => t.PayloadJson).HasColumnType("jsonb");
+
+        var result = modelBuilder.Entity<MatchResult>();
+        result.ToTable("MatchResults", table =>
+        {
+            table.HasCheckConstraint("CK_MatchResults_Outcome", """ "Outcome" IN (0, 1, 2) """);
+            table.HasCheckConstraint("CK_MatchResults_Credit", """
+                ("Fighter1CreditedId" IS NULL AND "Fighter2CreditedId" IS NULL)
+                OR ("Fighter1CreditedId" IS NOT NULL AND "Fighter2CreditedId" IS NOT NULL
+                    AND "Fighter1CreditedId" <> "Fighter2CreditedId")
+                """);
+        });
+        result.HasKey(r => r.MatchId);
+        result.HasOne<MatchTurn>().WithMany()
+            .HasForeignKey(r => new { r.MatchId, r.TerminalTurnNumber })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+
     public override int SaveChanges()
     {
         ApplyTimestamps();

@@ -3,12 +3,11 @@ using System.Text.Json.Serialization.Metadata;
 using KnightFight.Api.Infrastructure;
 using KnightFight.Api.Infrastructure.EndpointsMethods;
 using KnightFight.Api.Models.Responses;
-using KnightFight.Game.Engine;
-using KnightFight.Game.Management;
+using KnightFight.Api.Infrastructure.Services;
 
 namespace KnightFight.Api.Features.Matches;
 
-public class MatchCollectionStream(IGameManager gameManager)
+public class MatchCollectionStream(MatchHistoryStore history)
     : StreamEndpoint<MatchDto[]>(ApiMap.Match.COLLECTION_STREAM)
 {
     protected override JsonTypeInfo<MatchDto[]> EventTypeInfo => AppJsonContext.Default.MatchDtoArray;
@@ -27,17 +26,8 @@ public class MatchCollectionStream(IGameManager gameManager)
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var matches = gameManager.GetAllGames()
-                .Select(game => (Game: game, Snapshot: game.CreateSnapshot()))
-                .Where(item => item.Snapshot.Status == GameStatus.InProgress)
-                .Select(item => new MatchDto(
-                    item.Snapshot.GameId.ToString(),
-                    item.Snapshot.Fighter1.Name,
-                    item.Snapshot.Fighter2.Name,
-                    item.Snapshot.Status.ToString(),
-                    item.Game.StartedAt))
-                .OrderBy(match => match.Id, StringComparer.Ordinal)
-                .ToArray();
+            var matches = (await history.GetMatchesAsync(activeOnly: true))
+                .OrderBy(match => match.Id, StringComparer.Ordinal).ToArray();
 
             if (previous is null || !previous.SequenceEqual(matches))
             {

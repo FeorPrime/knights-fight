@@ -5,6 +5,7 @@ using KnightFight.Api.Infrastructure.Services;
 using KnightFight.Api.Infrastructure.Services.Crypto;
 using KnightFight.Api.Infrastructure.Services.Images;
 using KnightFight.Game.Management;
+using KnightFight.Api.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -12,7 +13,22 @@ using Npgsql;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 using Scalar.AspNetCore;
 
-var builder = WebApplication.CreateBuilder(args);
+var importMode = args.FirstOrDefault() is "match-history-inventory" or "match-history-backfill";
+var builder = WebApplication.CreateBuilder(importMode ? args[1..] : args);
+
+if (importMode)
+{
+    var options = new DbContextOptionsBuilder<KfContext>().UseNpgsql(BuildConnectionString()).Options;
+    using var cancellation = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, eventArgs) =>
+    {
+        eventArgs.Cancel = true;
+        cancellation.Cancel();
+    };
+    Environment.ExitCode = await new LegacyMatchImporter(options, Console.Out)
+        .RunAsync(args[0] == "match-history-backfill", cancellation.Token);
+    return;
+}
 
 builder.Services.AddOpenApi();
 
@@ -76,7 +92,7 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-ApplyMigrations(app);
+await InitializeDatabaseAsync(app);
 
 app.MapOpenApi("/api/openapi/{documentName}.json");
 app.MapScalarApiReference("/api/scalar", options => options.WithOpenApiRoutePattern("/api/openapi/{documentName}.json"));
@@ -101,8 +117,7 @@ return;
 string BuildConnectionString()
 {
     var cs = builder.Configuration.GetConnectionString("DefaultConnection");
-    var csb = BuildNpgsqlConnectionString();
-    return cs ?? csb.ConnectionString;
+    return cs ?? BuildNpgsqlConnectionString().ConnectionString;
 }
 
 NpgsqlConnectionStringBuilder BuildNpgsqlConnectionString()
@@ -129,13 +144,20 @@ Action<NpgsqlDbContextOptionsBuilder>? BuildNpgsqlOptions()
     };
 }
 
-void ApplyMigrations(WebApplication webApplication)
+async Task InitializeDatabaseAsync(WebApplication webApplication)
 {
     using var scope = webApplication.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<KfContext>();
     if (dbContext.Database.IsRelational())
     {
-        dbContext.Database.Migrate();
+        await dbContext.Database.MigrateAsync();
+        var importOptions = new DbContextOptionsBuilder<KfContext>().UseNpgsql(BuildConnectionString()).Options;
+        if (await new LegacyMatchImporter(importOptions, Console.Out).RunAsync(true, includeImported: false) != 0)
+            throw new InvalidOperationException("Match history backfill failed. See the startup import report.");
+
+        await dbContext.Matches.Where(m => m.Lifecycle == MatchLifecycle.Active)
+            .ExecuteUpdateAsync(updates => updates.SetProperty(m => m.Lifecycle,
+                MatchLifecycle.Interrupted));
     }
     else
     {

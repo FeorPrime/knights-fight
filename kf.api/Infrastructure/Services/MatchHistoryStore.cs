@@ -1,107 +1,237 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using KnightFight.Api.Models.Entities;
 using KnightFight.Api.Models.Responses;
-using KnightFight.Game.Engine;
 using Microsoft.EntityFrameworkCore;
 
 namespace KnightFight.Api.Infrastructure.Services;
 
 public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
 {
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _preparing = new();
+
+    internal bool IsPreparingTurn(Guid id) => _preparing.ContainsKey(id);
+    internal void BeginTurn(Guid id) => _preparing.TryAdd(id, 0);
+    internal void EndTurn(Guid id) => _preparing.TryRemove(id, out _);
+
+    public async Task StartMatchAsync(MatchStateDto state, DateTime startedAt)
+    {
+        var id = Guid.Parse(state.MatchId);
+        await using var db = await contextFactory.CreateDbContextAsync();
+        if (await db.Matches.AnyAsync(match => match.Id == id))
+            return;
+
+        await AddMatchAsync(db, id, state, startedAt,
+            new JsonObject
+            {
+                ["version"] = 1,
+                ["state"] = JsonSerializer.SerializeToNode(state, AppJsonContext.Default.MatchStateDto)
+            }.ToJsonString());
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<PersistedMatch> AddMatchAsync(
+        KfContext db, Guid id, MatchStateDto state, DateTime startedAt, string? initialSnapshot)
+    {
+        var match = new PersistedMatch { Id = id, StartedAt = startedAt, InitialSnapshotJson = initialSnapshot };
+        db.Matches.Add(match);
+        var fighters = new[] { state.Fighter1, state.Fighter2 };
+        for (var index = 0; index < fighters.Length; index++)
+        {
+            var fighter = fighters[index];
+            var ids = await db.Challengers.Where(c => c.ChallengerName == fighter.Id)
+                .Select(c => c.Id).Take(2).ToListAsync();
+            db.MatchParticipants.Add(new MatchParticipant
+            {
+                MatchId = id,
+                Slot = index + 1,
+                FighterId = fighter.Id,
+                DisplayName = fighter.Name,
+                ChallengerId = ids.Count == 1 ? ids[0] : null
+            });
+        }
+
+        return match;
+    }
 
     public async Task SaveTurnAsync(MatchEventFrameDto frame, DateTime startedAt)
     {
         var id = Guid.Parse(frame.MatchId);
-        var json = JsonSerializer.Serialize(frame, AppJsonContext.Default.MatchEventFrameDto);
-        await _gate.WaitAsync();
-        try
+        var payload = LegacyMatchImporter.Encode(frame);
+        await using var db = await contextFactory.CreateDbContextAsync();
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            await using var db = await contextFactory.CreateDbContextAsync();
-            var existing = await db.StoredMatchTurns.FindAsync(id, frame.TurnNumber);
-            if (existing == null)
-                db.StoredMatchTurns.Add(new StoredMatchTurn { MatchId = id, TurnNumber = frame.TurnNumber, StartedAt = startedAt, FrameJson = json });
-            else
+            db.ChangeTracker.Clear();
+            await using var transaction = db.Database.IsRelational()
+                ? await db.Database.BeginTransactionAsync() : null;
+            if (transaction is not null)
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT 1 FROM \"Matches\" WHERE \"Id\" = {id} FOR UPDATE");
+
+            var existing = await db.MatchTurns.FindAsync(id, frame.TurnNumber);
+            if (existing is not null)
             {
-                existing.StartedAt = startedAt;
-                existing.FrameJson = json;
+                if (existing.PayloadVersion != 1 ||
+                    !JsonNode.DeepEquals(JsonNode.Parse(existing.PayloadJson), JsonNode.Parse(payload)))
+                    throw new InvalidDataException($"Conflicting match {id} turn {frame.TurnNumber}.");
+                return;
             }
 
-            if (frame.State.Status == nameof(GameStatus.Finished))
-            {
-                var f1 = await db.Challengers.FirstAsync(e => e.ChallengerName == frame.State.Fighter1.Name);
-                var f2 = await db.Challengers.FirstAsync(e => e.ChallengerName == frame.State.Fighter2.Name);
+            var match = await db.Matches.FindAsync(id)
+                ?? await AddMatchAsync(db, id, frame.State, startedAt, null);
+            if (match.Lifecycle != MatchLifecycle.Active ||
+                (match.LatestTurnNumber is int head && frame.TurnNumber != head + 1) ||
+                (match.LatestTurnNumber is null && match.InitialSnapshotJson is not null && frame.TurnNumber != 1))
+                throw new InvalidDataException($"Match {id} cannot append turn {frame.TurnNumber}.");
 
-                var winner = frame.State.Winner;
-
-                if (winner == nameof(GameWinner.Draw))
-                {
-                    f1.Draws++;
-                    f2.Draws++;
-                }
-
-                if (winner == nameof(GameWinner.Fighter1))
-                {
-                    f1.Wins++;
-                    f2.Loses++;
-                }
-
-                if (winner == nameof(GameWinner.Fighter2))
-                {
-                    f1.Loses++;
-                    f2.Wins++;
-                }
-                
-            }
-            
             await db.SaveChangesAsync();
+            db.MatchTurns.Add(new MatchTurn
+            {
+                MatchId = id, TurnNumber = frame.TurnNumber, PayloadVersion = 1, PayloadJson = payload
+            });
+            db.StoredMatchTurns.Add(new StoredMatchTurn
+            {
+                MatchId = id, TurnNumber = frame.TurnNumber, StartedAt = match.StartedAt,
+                FrameJson = JsonSerializer.Serialize(frame, AppJsonContext.Default.MatchEventFrameDto)
+            });
+            await db.SaveChangesAsync();
+            match.LatestTurnNumber = frame.TurnNumber;
+            if (frame.State.Status == "Finished")
+            {
+                match.Lifecycle = MatchLifecycle.Finished;
+                await RecordResultAsync(db, id, frame);
+            }
+
+            await db.SaveChangesAsync();
+            if (transaction is not null)
+                await transaction.CommitAsync();
+        });
+    }
+
+    private static async Task RecordResultAsync(KfContext db, Guid id, MatchEventFrameDto frame)
+    {
+        var outcome = frame.State.Winner switch
+        {
+            "Draw" => 0, "Fighter1" => 1, "Fighter2" => 2,
+            _ => throw new InvalidDataException($"Match {id} finished without an outcome.")
+        };
+        var slots = await Participants(db, id);
+        var result = new MatchResult { MatchId = id, TerminalTurnNumber = frame.TurnNumber, Outcome = outcome };
+        db.MatchResults.Add(result);
+        if (slots[0].ChallengerId is not long first || slots[1].ChallengerId is not long second || first == second)
+            return;
+
+        // Lock and update in challenger ID order for concurrent transactions.
+        var credits = new[] { (Id: first, Slot: 1), (Id: second, Slot: 2) }.OrderBy(c => c.Id);
+        if (db.Database.IsRelational())
+        {
+            foreach (var credit in credits)
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Challengers\" WHERE \"Id\" = {credit.Id} FOR UPDATE");
         }
-        finally { _gate.Release(); }
+
+        var challengers = await db.Challengers.Where(c => c.Id == first || c.Id == second)
+            .OrderBy(c => c.Id).ToListAsync();
+        if (challengers.Count != 2)
+            return;
+
+        result.Fighter1CreditedId = first;
+        result.Fighter2CreditedId = second;
+        foreach (var challenger in challengers)
+        {
+            var slot = challenger.Id == first ? 1 : 2;
+            if (outcome == 0) challenger.Draws++;
+            else if (outcome == slot) challenger.Wins++;
+            else challenger.Loses++;
+        }
     }
 
     public async Task<List<MatchEventFrameDto>> GetHistoryAsync(Guid id)
     {
         await using var db = await contextFactory.CreateDbContextAsync();
-        var rows = await db.StoredMatchTurns.AsNoTracking().Where(t => t.MatchId == id)
+        var rows = await db.MatchTurns.AsNoTracking().Where(t => t.MatchId == id)
             .OrderBy(t => t.TurnNumber).ToListAsync();
-        return rows.Select(t => Deserialize(t.FrameJson)).ToList();
+        if (rows.Count == 0)
+            return [];
+
+        var slots = await Participants(db, id);
+        return rows.Select(t => LegacyMatchImporter.RestoreFrame(t, slots[0], slots[1])).ToList();
     }
 
-    public async Task<List<MatchDto>> GetMatchesAsync()
+    private static Task<List<MatchParticipant>> Participants(KfContext db, Guid id) =>
+        db.MatchParticipants.AsNoTracking().Where(p => p.MatchId == id).OrderBy(p => p.Slot).ToListAsync();
+
+    private static IQueryable<MatchSummary> Summaries(KfContext db) =>
+        from match in db.Matches
+        join first in db.MatchParticipants.Where(p => p.Slot == 1) on match.Id equals first.MatchId
+        join second in db.MatchParticipants.Where(p => p.Slot == 2) on match.Id equals second.MatchId
+        select new MatchSummary
+        {
+            Id = match.Id, StartedAt = match.StartedAt, Lifecycle = match.Lifecycle,
+            First = first.DisplayName, Second = second.DisplayName
+        };
+
+    private sealed class MatchSummary
+    {
+        public Guid Id { get; init; }
+        public DateTime StartedAt { get; init; }
+        public MatchLifecycle Lifecycle { get; init; }
+        public required string First { get; init; }
+        public required string Second { get; init; }
+
+        public MatchDto ToDto() => new(Id.ToString(), First, Second,
+            Lifecycle == MatchLifecycle.Finished ? "Finished" : "InProgress", StartedAt);
+    }
+
+    public async Task<List<MatchDto>> GetMatchesAsync(bool activeOnly = false)
     {
         await using var db = await contextFactory.CreateDbContextAsync();
-        var rows = await db.StoredMatchTurns.AsNoTracking().GroupBy(t => t.MatchId)
-            .Select(g => g.OrderByDescending(t => t.TurnNumber).First()).ToListAsync();
-        return rows.Select(ToMatch)
-            .OrderByDescending(m => m.StartedAt).ToList();
+        var query = Summaries(db);
+        if (activeOnly)
+            query = query.Where(m => m.Lifecycle == MatchLifecycle.Active);
+        return (await query.OrderByDescending(m => m.StartedAt).ThenBy(m => m.Id).ToListAsync())
+            .Select(m => m.ToDto()).ToList();
+    }
+
+    public async Task<List<NewsItemDto>> GetRecentResultsAsync(int limit)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync();
+        return await (from match in Summaries(db)
+                      join result in db.MatchResults on match.Id equals result.MatchId
+                      orderby match.StartedAt descending, match.Id
+                      select new NewsItemDto(match.Id, match.First, match.Second,
+                          result.Outcome == 0 ? "draw" : result.Outcome == 1 ? "fighter1" : "fighter2",
+                          match.StartedAt)).Take(limit).ToListAsync();
     }
 
     public async Task<MatchStateDto?> GetStateAsync(Guid id)
     {
-        var row = await GetLatestAsync(id);
-        return row == null ? null : Deserialize(row.FrameJson).State;
+        await using var db = await contextFactory.CreateDbContextAsync();
+        var match = await db.Matches.FindAsync(id);
+        if (match?.LatestTurnNumber is not int head)
+            return match?.InitialSnapshotJson is string initial
+                ? ReadInitialSnapshot(initial) : null;
+
+        var turn = await db.MatchTurns.FindAsync(id, head)
+            ?? throw new InvalidDataException($"Match {id} head is missing.");
+        var slots = await Participants(db, id);
+        return LegacyMatchImporter.RestoreFrame(turn, slots[0], slots[1]).State;
+    }
+
+    private static MatchStateDto ReadInitialSnapshot(string json)
+    {
+        var snapshot = JsonNode.Parse(json);
+        if (snapshot?["version"]?.GetValue<int>() != 1)
+            throw new InvalidDataException("Unsupported initial match snapshot version.");
+
+        return snapshot["state"].Deserialize(AppJsonContext.Default.MatchStateDto)
+            ?? throw new InvalidDataException("Initial match snapshot is missing.");
     }
 
     public async Task<MatchDto?> GetMatchAsync(Guid id)
     {
-        var row = await GetLatestAsync(id);
-        return row == null ? null : ToMatch(row);
-    }
-
-    private async Task<StoredMatchTurn?> GetLatestAsync(Guid id)
-    {
         await using var db = await contextFactory.CreateDbContextAsync();
-        return await db.StoredMatchTurns.AsNoTracking().Where(t => t.MatchId == id)
-            .OrderByDescending(t => t.TurnNumber).FirstOrDefaultAsync();
-    }
-
-    private static MatchEventFrameDto Deserialize(string json) =>
-        JsonSerializer.Deserialize(json, AppJsonContext.Default.MatchEventFrameDto)
-        ?? throw new InvalidOperationException("Stored match frame is null");
-
-    private static MatchDto ToMatch(StoredMatchTurn row)
-    {
-        var state = Deserialize(row.FrameJson).State;
-        return new MatchDto(row.MatchId.ToString(), state.Fighter1.Name, state.Fighter2.Name, state.Status, row.StartedAt);
+        var summary = await Summaries(db).SingleOrDefaultAsync(m => m.Id == id);
+        return summary?.ToDto();
     }
 }

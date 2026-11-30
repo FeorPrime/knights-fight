@@ -1,3 +1,4 @@
+using KnightFight.Api.Models.Mappers;
 using KnightFight.Game.Engine;
 using KnightFight.Game.Management;
 
@@ -7,7 +8,8 @@ namespace KnightFight.Api.Infrastructure.Services;
 public sealed class LobbyMatchService(
     IOtpSeedsProvider seedsProvider,
     IMatchmaker matchmaker,
-    IGameManager gameManager) : ILobbyMatchService
+    IGameManager gameManager,
+    MatchHistoryStore? history = null) : ILobbyMatchService
 {
     // Two players can press "ready" at the same moment. Without this gate both requests
     // would read the same ready set and create the same fight twice.
@@ -32,7 +34,7 @@ public sealed class LobbyMatchService(
 
                 var candidate = new MatchCandidate(user.Name, user.Name, user.ReadySince ?? user.LastActive);
 
-                if (gameManager.GetGameByChallenger(candidate.Id) is { Status: GameStatus.InProgress })
+                if (FindRunningMatch(candidate.Id) is not null)
                 {
                     await seedsProvider.SetReady(candidate.Id, false);
                     continue;
@@ -53,11 +55,10 @@ public sealed class LobbyMatchService(
             {
                 // The fighter id is the challenger name - the lobby store, the OTP check and
                 // the UDP packet all use the name as well.
-                var game = gameManager.CreateGame(
-                    pair.First.Id,
-                    pair.Second.Id,
-                    pair.First.Name,
-                    pair.Second.Name);
+                var game = await gameManager.CreatePersistedGameAsync(
+                    pair.First.Id, pair.Second.Id, pair.First.Name, pair.Second.Name,
+                    game => history?.StartMatchAsync(MatchMapper.ToDto(game.CreateSnapshot()), game.StartedAt)
+                        ?? Task.CompletedTask);
 
                 started.Add(new StartedMatch(
                     game.Id,
@@ -83,8 +84,9 @@ public sealed class LobbyMatchService(
     {
         // The fighter id is the challenger name - the lobby store, the OTP check and
         // the UDP packet all use the name as well.
-        var game = gameManager.GetGameByChallenger(challengerName);
-        if (game is null || game.Status != GameStatus.InProgress)
+        var game = gameManager.GetGamesByChallenger(challengerName).FirstOrDefault(game =>
+            game.Status == GameStatus.InProgress || history?.IsPreparingTurn(game.Id) == true);
+        if (game is null)
         {
             return null;
         }
@@ -104,7 +106,7 @@ public sealed class LobbyMatchService(
             game.Id,
             challengerName,
             opponent,
-            game.Status.ToString(),
+            nameof(GameStatus.InProgress),
             game.StartedAt);
     }
 }

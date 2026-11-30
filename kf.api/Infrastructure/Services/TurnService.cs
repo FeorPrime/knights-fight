@@ -16,7 +16,7 @@ public class TurnService : ITurnService
     private readonly IGameManager _gameManager;
     private readonly IMatchEventBroker _matchEvents;
     private readonly MatchHistoryStore _history;
-    private readonly Queue<(MatchEventFrameDto Frame, DateTime StartedAt)> _pending = new();
+    private readonly Dictionary<Guid, (MatchEventFrameDto Frame, DateTime StartedAt)> _pending = new();
     private readonly SemaphoreSlim _turnGate = new(1, 1);
     private readonly ILogger<TurnService> _logger;
 
@@ -82,49 +82,57 @@ public class TurnService : ITurnService
 
     private async Task ResolveTurnsAsync()
     {
-        await FlushPendingAsync();
-        var starts = _gameManager.GetActiveGames().ToDictionary(g => g.Id, g => g.StartedAt);
-        // The manager only ticks in-progress matches; finished ones keep their snapshot
-        // so the match endpoints can still report the result.
-        foreach (var (gameId, result) in _gameManager.TickAllActiveGames())
+        foreach (var game in _gameManager.GetActiveGames())
         {
-            // The events of a resolved turn are the narration of the match - the stream
-            // hands them to whoever is watching.
-            var frame = new MatchEventFrameDto(
-                gameId.ToString(),
-                "turn",
-                result.TurnNumber,
-                result.Events.Select(MatchMapper.ToDto).ToList(),
-                MatchMapper.ToDto(result.StateAfterTurn));
-            var startedAt = starts.TryGetValue(gameId, out var start)
-                ? start : _gameManager.GetGame(gameId)?.StartedAt ?? DateTime.UtcNow;
-            _pending.Enqueue((frame, startedAt));
-            try { await _matchEvents.PublishAsync(frame); }
-            catch (Exception ex) { _logger.LogError(ex, "Failed to publish match {MatchId} turn {TurnNumber}", gameId, frame.TurnNumber); }
+            if (_pending.ContainsKey(game.Id))
+                continue;
 
-            _logger.LogDebug(
-                "Match {GameId} turn {TurnNumber}: actions {Action1}/{Action2}, events {Events}, status {Status}",
-                gameId,
-                result.TurnNumber,
-                result.Fighter1Action,
-                result.Fighter2Action,
-                result.Events.Count,
-                result.StateAfterTurn.Status);
-        }
-        await FlushPendingAsync();
-    }
+            try
+            {
+                var snapshot = game.CreateSnapshot();
+                if (snapshot.TurnNumber == 0)
+                    await _history.StartMatchAsync(MatchMapper.ToDto(snapshot), game.StartedAt);
+                _history.BeginTurn(game.Id);
+                var result = _gameManager.TickGame(game.Id);
+                if (result is null)
+                {
+                    _history.EndTurn(game.Id);
+                    continue;
+                }
 
-    private async Task FlushPendingAsync()
-    {
-        while (_pending.TryPeek(out var item))
-        {
-            try { await _history.SaveTurnAsync(item.Frame, item.StartedAt); }
+                var frame = new MatchEventFrameDto(
+                    game.Id.ToString(), "turn", result.TurnNumber,
+                    result.Events.Select(MatchMapper.ToDto).ToList(),
+                    MatchMapper.ToDto(result.StateAfterTurn));
+                _pending.Add(game.Id, (frame, game.StartedAt));
+            }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Failed to persist match {MatchId} turn {TurnNumber}; will retry", item.Frame.MatchId, item.Frame.TurnNumber);
-                return;
+                _history.EndTurn(game.Id);
+                _logger.LogError(ex, "Failed to prepare match {MatchId} turn", game.Id);
             }
-            _pending.Dequeue();
+        }
+
+        foreach (var (id, item) in _pending.ToArray())
+        {
+            try
+            {
+                await _history.SaveTurnAsync(item.Frame, item.StartedAt);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to persist match {MatchId} turn {TurnNumber}; will retry",
+                    id, item.Frame.TurnNumber);
+                continue;
+            }
+
+            _pending.Remove(id);
+            _history.EndTurn(id);
+            try { await _matchEvents.PublishAsync(item.Frame); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to publish match {MatchId} turn {TurnNumber}", id, item.Frame.TurnNumber);
+            }
         }
     }
 

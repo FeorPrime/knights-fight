@@ -19,6 +19,10 @@ public interface IGameManager
         GameConfig? config = null,
         IRandomProvider? randomProvider = null);
 
+    Task<IGame> CreatePersistedGameAsync(
+        string challenger1Id, string challenger2Id, string challenger1Name, string challenger2Name,
+        Func<IGame, Task> persist);
+
     /// <summary>
     /// Finds a game by its unique ID.
     /// </summary>

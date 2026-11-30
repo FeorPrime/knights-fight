@@ -26,10 +26,28 @@ public sealed class GameManager : IGameManager
         GameConfig? config = null,
         IRandomProvider? randomProvider = null)
     {
+        var game = BuildGame(challenger1Id, challenger2Id, challenger1Name, challenger2Name, config, randomProvider);
+        Register(game);
+        return game;
+    }
+
+    public async Task<IGame> CreatePersistedGameAsync(
+        string challenger1Id, string challenger2Id, string challenger1Name, string challenger2Name,
+        Func<IGame, Task> persist)
+    {
+        var game = BuildGame(challenger1Id, challenger2Id, challenger1Name, challenger2Name, null, null);
+        await persist(game);
+        Register(game);
+        return game;
+    }
+
+    private IGame BuildGame(string challenger1Id, string challenger2Id,
+        string? challenger1Name, string? challenger2Name, GameConfig? config, IRandomProvider? randomProvider)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(challenger1Id);
         ArgumentException.ThrowIfNullOrWhiteSpace(challenger2Id);
 
-        var game = new Engine.Game(
+        return new Engine.Game(
             challenger1Id,
             challenger2Id,
             challenger1Name,
@@ -40,12 +58,13 @@ public sealed class GameManager : IGameManager
             _timeProvider
         );
 
+    }
+
+    private void Register(IGame game)
+    {
+        IndexChallenger(game.Fighter1.Id, game.Id);
+        IndexChallenger(game.Fighter2.Id, game.Id);
         _games[game.Id] = game;
-
-        IndexChallenger(challenger1Id, game.Id);
-        IndexChallenger(challenger2Id, game.Id);
-
-        return game;
     }
 
     public IGame? GetGame(Guid gameId) =>
