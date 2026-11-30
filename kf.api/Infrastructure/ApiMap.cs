@@ -43,4 +43,9 @@ public static partial class ApiMap
         public const string JOIN = $"{API_ROOT}/lobby";
         public const string STATUS = $"{API_ROOT}/lobby/status";
     }
+
+    public static class News
+    {
+        public const string GET_FEED = $"{API_ROOT}/news";
+    }
 }

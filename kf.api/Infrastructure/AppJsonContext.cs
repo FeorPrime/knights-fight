@@ -30,6 +30,9 @@ namespace KnightFight.Api.Infrastructure;
 [JsonSerializable(typeof(PositionDto))]
 [JsonSerializable(typeof(MatchEventDto))]
 [JsonSerializable(typeof(MatchEventFrameDto))]
+[JsonSerializable(typeof(NewsItemDto))]
+[JsonSerializable(typeof(List<NewsItemDto>))]
+[JsonSerializable(typeof(NewsItemDto[]))]
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     PropertyNameCaseInsensitive = true,

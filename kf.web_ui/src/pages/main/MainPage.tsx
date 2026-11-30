@@ -3,6 +3,8 @@ import { LeaderboardWidget } from '@/widgets/leaderboard';
 import { CurrentMatchesWidget, LiveMatchesWidget } from '@/widgets/current-matches';
 import { LobbyWidget } from '@/widgets/lobby';
 
+import { NewsWidget } from '@/widgets/news';
+
 export function MainPage() {
     const { activeView } = useViewStore();
 
@@ -13,6 +15,7 @@ export function MainPage() {
             {activeView === 'live' && <LiveMatchesWidget />}
             {activeView === 'random' && <LiveMatchesWidget random />}
             {activeView === 'lobby' && <LobbyWidget />}
+            {activeView === 'news' && <NewsWidget />}
             {activeView === 'docs' && (
                 <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
                     <h2 className="text-lg font-semibold text-slate-900">API Documentation</h2>

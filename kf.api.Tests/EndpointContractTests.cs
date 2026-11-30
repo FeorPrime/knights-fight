@@ -884,4 +884,71 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
         var missing = await _client.GetAsync($"/api/match/{Guid.NewGuid()}");
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
+
+    [Fact]
+    public async Task GetNewsFeed_ReturnsFinishedFightsNewestFirst()
+    {
+        var store = _factory.Services.GetRequiredService<MatchHistoryStore>();
+        var older = Guid.NewGuid();
+        var newer = Guid.NewGuid();
+        var unfinished = Guid.NewGuid();
+        var start = DateTime.UtcNow;
+
+        await store.SaveTurnAsync(Frame(older, 3, "Finished", "Fighter1"), start.AddMinutes(-10));
+        await store.SaveTurnAsync(Frame(unfinished, 1, "InProgress", "None"), start.AddMinutes(-1));
+        await store.SaveTurnAsync(Frame(newer, 5, "Finished", "Fighter2"), start);
+
+        var response = await _client.GetAsync("/api/news");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var items = await response.Content.ReadFromJsonAsync<List<NewsItemDto>>(JsonOptions);
+        Assert.NotNull(items);
+
+        // The database is shared across the tests in this class — earlier tests
+        // may have left finished fights behind — so only the matches seeded here
+        // are asserted on, in their relative order.
+        var mine = items.Where(i => i.MatchId == newer || i.MatchId == older).ToList();
+        Assert.Equal(2, mine.Count);
+
+        Assert.Equal(newer, mine[0].MatchId);
+        Assert.Equal("fighter2", mine[0].Outcome);
+        Assert.Equal("Alice", mine[0].Fighter1);
+        Assert.Equal("Bob", mine[0].Fighter2);
+        Assert.Equal(older, mine[1].MatchId);
+        Assert.Equal("fighter1", mine[1].Outcome);
+
+        Assert.DoesNotContain(items, i => i.MatchId == unfinished);
+    }
+
+    [Fact]
+    public async Task GetNewsFeed_ReportsDraws_AndClampsLimitToOneMinimum()
+    {
+        var store = _factory.Services.GetRequiredService<MatchHistoryStore>();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var start = DateTime.UtcNow;
+
+        await store.SaveTurnAsync(Frame(first, 2, "Finished", "Draw"), start.AddMinutes(-5));
+        await store.SaveTurnAsync(Frame(second, 2, "Finished", "Draw"), start);
+
+        // limit=0 clamps to 1: only the newest draw comes back.
+        var response = await _client.GetAsync("/api/news?limit=0");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var items = await response.Content.ReadFromJsonAsync<List<NewsItemDto>>(JsonOptions);
+        Assert.NotNull(items);
+        var item = Assert.Single(items);
+        Assert.Equal(second, item.MatchId);
+        Assert.Equal("draw", item.Outcome);
+        Assert.Equal("Alice", item.Fighter1);
+        Assert.Equal("Bob", item.Fighter2);
+    }
+
+    private static MatchEventFrameDto Frame(Guid id, int turn, string status, string winner)
+    {
+        var pos = new PositionDto(1, 2);
+        FighterStateDto Fighter(string name) => new(name, name, pos, "North", 10, 10, true, false, "Sword", "None", [], 0);
+        var state = new MatchStateDto(id.ToString(), status, winner, turn, pos, pos, Fighter("Alice"), Fighter("Bob"), []);
+        return new MatchEventFrameDto(id.ToString(), "turn", turn, [new MatchEventDto("Attack", "hit", "Alice", pos, 3)], state);
+    }
 }

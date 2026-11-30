@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type ViewKey = 'leaderboard' | 'matches' | 'live' | 'random' | 'lobby' | 'docs';
+export type ViewKey = 'leaderboard' | 'matches' | 'live' | 'random' | 'lobby' | 'docs' | 'news';
 
 type ViewStore = {
     activeView: ViewKey;
@@ -19,4 +19,5 @@ export const VIEW_LABELS: Record<ViewKey, string> = {
     random: 'Random Live Match',
     lobby: 'Lobby',
     docs: 'API Documentation',
+    news: 'News',
 };
