@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useViewStore } from '@/app/model/viewStore';
 import type { Challenger, ChallengersPage } from '@/entities/challenger';
 
 const { list } = vi.hoisted(() => ({ list: vi.fn() }));
@@ -78,6 +79,27 @@ async function renderWidget() {
     return { container, root, queryClient };
 }
 
+/**
+ * jsdom has no matchMedia. Installing a mobile-matching one flips the widget
+ * into its phone layout; deleting it restores the default (desktop) behavior.
+ */
+function installMobileMatchMedia() {
+    window.matchMedia = ((query: string) => ({
+        matches: query === '(max-width: 767px)',
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+}
+
+function uninstallMatchMedia() {
+    delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+}
+
 describe('isNewcomer & filterNewcomers', () => {
     it('identifies challengers registered within 15 minutes as newcomers', () => {
         const now = 1_000_000_000_000;
@@ -128,6 +150,8 @@ describe('NewcomersWidget', () => {
     beforeEach(() => {
         globalThis.IS_REACT_ACT_ENVIRONMENT = true;
         vi.useFakeTimers();
+        // The store is module-global — a previous test may have hidden the panel.
+        useViewStore.setState({ newcomersOpen: true });
         list.mockReset();
         createSSE.mockReset();
         createSSE.mockImplementation((_url: string, onMessage: (msg: Challenger) => void) => {
@@ -140,6 +164,7 @@ describe('NewcomersWidget', () => {
 
     afterEach(() => {
         vi.useRealTimers();
+        uninstallMatchMedia();
         document.body.innerHTML = '';
     });
 
@@ -227,5 +252,65 @@ describe('NewcomersWidget', () => {
         expect(names).toContain('Knight_99');
         // The 15th old challenger should have been pushed out
         expect(names).not.toContain('Knight_15');
+    });
+
+    it('hides the panel when the hide button is clicked and pops it back from the chip', async () => {
+        list.mockResolvedValue(makePage([]));
+        const { container } = await renderWidget();
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+        });
+
+        const panel = container.querySelector('aside[aria-label="Newcomers"]');
+        expect(panel).not.toBeNull();
+        expect(panel?.className).toContain('translate-x-0');
+
+        await act(async () => {
+            container.querySelector<HTMLButtonElement>('[aria-label="Hide newcomers"]')?.click();
+        });
+
+        expect(panel?.className).toContain('translate-x-full');
+        expect(panel?.getAttribute('aria-hidden')).toBe('true');
+        const chip = container.querySelector('[aria-label="Show newcomers"]');
+        expect(chip).not.toBeNull();
+
+        await act(async () => {
+            (chip as HTMLButtonElement)?.click();
+        });
+
+        expect(panel?.className).toContain('translate-x-0');
+        expect(container.querySelector('[aria-label="Show newcomers"]')).toBeNull();
+    });
+
+    it('starts collapsed on mobile and opens a slide-over from the floating button', async () => {
+        installMobileMatchMedia();
+        list.mockResolvedValue(makePage([makeChallenger(1, 1)]));
+        const { container } = await renderWidget();
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+        });
+
+        // Nothing covers the page: no dialog and no permanent panel — only the FAB.
+        expect(container.querySelector('[role="dialog"]')).toBeNull();
+        expect(container.querySelector('aside')).toBeNull();
+        const fab = container.querySelector('[aria-label="Show newcomers"]');
+        expect(fab).not.toBeNull();
+
+        await act(async () => {
+            (fab as HTMLButtonElement)?.click();
+        });
+
+        const dialog = container.querySelector('[role="dialog"]');
+        expect(dialog).not.toBeNull();
+        expect(namesOf(container)).toContain('Knight_1');
+
+        // The backdrop (the aside's previous sibling) closes the slide-over again.
+        await act(async () => {
+            (dialog?.previousElementSibling as HTMLElement)?.click();
+        });
+        expect(container.querySelector('[role="dialog"]')).toBeNull();
+        expect(container.querySelector('[aria-label="Show newcomers"]')).not.toBeNull();
     });
 });

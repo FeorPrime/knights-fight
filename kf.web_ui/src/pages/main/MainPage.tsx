@@ -1,4 +1,5 @@
 import { useViewStore } from '@/app/model/viewStore';
+import { cn } from '@/shared/lib/cn';
 import { LeaderboardWidget } from '@/widgets/leaderboard';
 import { CurrentMatchesWidget, LiveMatchesWidget } from '@/widgets/current-matches';
 import { LobbyWidget } from '@/widgets/lobby';
@@ -6,10 +7,12 @@ import { LobbyWidget } from '@/widgets/lobby';
 import { NewsWidget } from '@/widgets/news';
 
 export function MainPage() {
-    const { activeView } = useViewStore();
+    const { activeView, newcomersOpen } = useViewStore();
 
+    // The gutter keeps the page clear of the newcomers drawer on desktop, but
+    // only while the drawer is open — hiding the widget reclaims the space.
     return (
-        <main className="max-w-7xl mx-auto px-6 py-8 pr-[22rem]">
+        <main className={cn('max-w-7xl mx-auto px-6 py-8', newcomersOpen && 'lg:pr-[22rem]')}>
             {activeView === 'leaderboard' && <LeaderboardWidget />}
             {activeView === 'matches' && <CurrentMatchesWidget />}
             {activeView === 'live' && <LiveMatchesWidget />}

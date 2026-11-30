@@ -5,11 +5,15 @@ export type ViewKey = 'leaderboard' | 'matches' | 'live' | 'random' | 'lobby' | 
 type ViewStore = {
     activeView: ViewKey;
     setActiveView: (view: ViewKey) => void;
+    newcomersOpen: boolean;
+    setNewcomersOpen: (open: boolean) => void;
 };
 
 export const useViewStore = create<ViewStore>((set) => ({
     activeView: 'leaderboard',
     setActiveView: (view) => set({ activeView: view }),
+    newcomersOpen: true,
+    setNewcomersOpen: (open) => set({ newcomersOpen: open }),
 }));
 
 export const VIEW_LABELS: Record<ViewKey, string> = {
