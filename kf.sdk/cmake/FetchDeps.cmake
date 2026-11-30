@@ -42,6 +42,13 @@ endif()
 set(BUILD_SHARED_LIBS OFF)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
+# The installed package must be able to find nlohmann_json in the install
+# prefix. As a subproject the fetched nlohmann does not install its config
+# unless JSON_Install is on - and it defaults to off.
+if(KF_SDK_INSTALL)
+    set(JSON_Install ON CACHE BOOL "" FORCE)
+endif()
+
 FetchContent_MakeAvailable(cpr nlohmann_json)
 
 # Restore the caller's state exactly: the cache entry as it was - or none at

@@ -3,6 +3,7 @@
 //
 
 #include "kf/sdk/crypto/Base32.h"
+#include "CryptoError.hpp"
 #include <cctype>
 
 namespace kf::crypto {
@@ -49,7 +50,7 @@ namespace kf::crypto {
     }
 
     auto base32Decode(std::string_view in)
-        -> std::expected<std::vector<std::byte>, std::string>
+        -> kf::Result<std::vector<std::byte>>
     {
         if (in.empty()) return std::vector<std::byte>{};
 
@@ -72,7 +73,7 @@ namespace kf::crypto {
             } else if (c >= '2' && c <= '7') {
                 val = c - '2' + 26;
             } else {
-                return std::unexpected(std::string("Invalid character in Base32 string: ") + c);
+                return cryptoError(std::string("Invalid character in Base32 string: ") + c);
             }
 
             buffer = (buffer << 5) | val;

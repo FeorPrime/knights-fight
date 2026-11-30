@@ -5,6 +5,8 @@
 #ifndef KF_SDK_CRYPTO_OPENSSLRSAENCRYPTOR_HPP
 #define KF_SDK_CRYPTO_OPENSSLRSAENCRYPTOR_HPP
 
+#include "kf/sdk/Error.hpp"
+
 #include "kf/sdk/crypto/IRsaEncryptor.h"
 #include <cstddef>
 #include <openssl/evp.h>
@@ -21,10 +23,10 @@ namespace kf::crypto {
         OpensslRsaEncryptor& operator=(const OpensslRsaEncryptor&) = delete;
 
         auto loadPublicKeyPem(std::string_view pem)
-            -> std::expected<void, std::string> override;
+            -> kf::Result<void> override;
 
         [[nodiscard]] auto encrypt(std::span<const std::byte> plaintext)
-            -> std::expected<std::vector<std::byte>, std::string> override;
+            -> kf::Result<std::vector<std::byte>> override;
 
     private:
         struct PkeyDeleter { void operator()(EVP_PKEY* p) const; };

@@ -5,6 +5,8 @@
 #ifndef KF_SDK_CRYPTO_BASE64_HPP
 #define KF_SDK_CRYPTO_BASE64_HPP
 
+#include "kf/sdk/Error.hpp"
+
 #include <expected>
 #include <span>
 #include <string>
@@ -16,10 +18,10 @@ namespace kf::crypto {
     [[nodiscard]] auto base64Encode(std::span<const std::byte> in) -> std::string;
     [[nodiscard]] auto base64Encode(std::string_view in) -> std::string;
     [[nodiscard]] auto base64Decode(std::string_view in)
-        -> std::expected<std::vector<std::byte>, std::string>;
+        -> kf::Result<std::vector<std::byte>>;
     /// Decodes base64url (the JWT flavour): '-' and '_' stand in for '+' and '/'.
     [[nodiscard]] auto base64UrlDecode(std::string_view in)
-        -> std::expected<std::string, std::string>;
+        -> kf::Result<std::string>;
 
 }
 

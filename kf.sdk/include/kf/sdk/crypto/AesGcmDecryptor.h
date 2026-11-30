@@ -5,6 +5,8 @@
 #ifndef KF_SDK_CRYPTO_AESGCMDECRYPTOR_HPP
 #define KF_SDK_CRYPTO_AESGCMDECRYPTOR_HPP
 
+#include "kf/sdk/Error.hpp"
+
 #include <expected>
 #include <span>
 #include <string>
@@ -20,7 +22,7 @@ namespace kf::crypto {
                                           std::span<const std::byte> nonce,
                                           std::span<const std::byte> ciphertext,
                                           std::span<const std::byte> tag)
-            -> std::expected<std::string, std::string>;
+            -> kf::Result<std::string>;
     };
 
 }

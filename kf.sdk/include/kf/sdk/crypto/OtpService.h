@@ -5,6 +5,8 @@
 #ifndef KF_SDK_CRYPTO_OTPSERVICE_HPP
 #define KF_SDK_CRYPTO_OTPSERVICE_HPP
 
+#include "kf/sdk/Error.hpp"
+
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -34,14 +36,14 @@ namespace kf::crypto {
             uint64_t counter,
             int digits = DEFAULT_DIGITS,
             OtpHashAlgorithm algorithm = OtpHashAlgorithm::Sha1)
-            -> std::expected<std::string, std::string>;
+            -> kf::Result<std::string>;
 
         [[nodiscard]] static auto generateHotp(
             std::string_view seed,
             uint64_t counter,
             int digits = DEFAULT_DIGITS,
             OtpHashAlgorithm algorithm = OtpHashAlgorithm::Sha1)
-            -> std::expected<std::string, std::string>;
+            -> kf::Result<std::string>;
 
         [[nodiscard]] static auto generateTotp(
             std::span<const std::byte> seedBytes,
@@ -49,7 +51,7 @@ namespace kf::crypto {
             int stepSeconds = DEFAULT_STEP_SECONDS,
             int digits = DEFAULT_DIGITS,
             OtpHashAlgorithm algorithm = OtpHashAlgorithm::Sha1)
-            -> std::expected<std::string, std::string>;
+            -> kf::Result<std::string>;
 
         [[nodiscard]] static auto generateTotp(
             std::string_view seed,
@@ -57,7 +59,7 @@ namespace kf::crypto {
             int stepSeconds = DEFAULT_STEP_SECONDS,
             int digits = DEFAULT_DIGITS,
             OtpHashAlgorithm algorithm = OtpHashAlgorithm::Sha1)
-            -> std::expected<std::string, std::string>;
+            -> kf::Result<std::string>;
     };
 
 }

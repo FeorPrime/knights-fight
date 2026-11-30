@@ -3,6 +3,7 @@
 //
 
 #include "kf/sdk/crypto/OtpService.h"
+#include "CryptoError.hpp"
 #include "kf/sdk/crypto/Base32.h"
 #include "kf/sdk/crypto/Base64.h"
 
@@ -38,13 +39,13 @@ namespace kf::crypto {
         uint64_t counter,
         int digits,
         OtpHashAlgorithm algorithm)
-        -> std::expected<std::string, std::string>
+        -> kf::Result<std::string>
     {
         if (seedBytes.empty()) {
-            return std::unexpected("Seed bytes cannot be empty");
+            return cryptoError("Seed bytes cannot be empty");
         }
         if (digits < 1 || digits > 9) {
-            return std::unexpected("Digits must be between 1 and 9");
+            return cryptoError("Digits must be between 1 and 9");
         }
 
         const EVP_MD* md = nullptr;
@@ -53,7 +54,7 @@ namespace kf::crypto {
             case OtpHashAlgorithm::Sha256: md = EVP_sha256(); break;
             case OtpHashAlgorithm::Sha512: md = EVP_sha512(); break;
             default:
-                return std::unexpected("Unsupported hash algorithm");
+                return cryptoError("Unsupported hash algorithm");
         }
 
         std::array<unsigned char, 8> counterBytes{};
@@ -70,16 +71,16 @@ namespace kf::crypto {
                   seedBytes.data(), static_cast<int>(seedBytes.size()),
                   counterBytes.data(), counterBytes.size(),
                   hash, &hashLen)) {
-            return std::unexpected("HMAC computation failed");
+            return cryptoError("HMAC computation failed");
         }
 
         if (hashLen == 0) {
-            return std::unexpected("Empty HMAC result");
+            return cryptoError("Empty HMAC result");
         }
 
         int offset = hash[hashLen - 1] & 0x0F;
         if (offset + 4 > static_cast<int>(hashLen)) {
-            return std::unexpected("Invalid HMAC offset");
+            return cryptoError("Invalid HMAC offset");
         }
 
         uint32_t binary = ((static_cast<uint32_t>(hash[offset]) & 0x7F) << 24)
@@ -101,11 +102,11 @@ namespace kf::crypto {
         uint64_t counter,
         int digits,
         OtpHashAlgorithm algorithm)
-        -> std::expected<std::string, std::string>
+        -> kf::Result<std::string>
     {
         auto seedBytes = resolveSeedBytes(seed);
         if (seedBytes.empty()) {
-            return std::unexpected("Seed cannot be empty or invalid");
+            return cryptoError("Seed cannot be empty or invalid");
         }
         return generateHotp(seedBytes, counter, digits, algorithm);
     }
@@ -116,10 +117,10 @@ namespace kf::crypto {
         int stepSeconds,
         int digits,
         OtpHashAlgorithm algorithm)
-        -> std::expected<std::string, std::string>
+        -> kf::Result<std::string>
     {
         if (stepSeconds <= 0) {
-            return std::unexpected("Step seconds must be greater than zero");
+            return cryptoError("Step seconds must be greater than zero");
         }
 
         int64_t timestamp = unixSeconds.has_value()
@@ -128,7 +129,7 @@ namespace kf::crypto {
                   std::chrono::system_clock::now().time_since_epoch()).count();
 
         if (timestamp < 0) {
-            return std::unexpected("Timestamp cannot be negative");
+            return cryptoError("Timestamp cannot be negative");
         }
 
         uint64_t counter = static_cast<uint64_t>(timestamp / stepSeconds);
@@ -141,11 +142,11 @@ namespace kf::crypto {
         int stepSeconds,
         int digits,
         OtpHashAlgorithm algorithm)
-        -> std::expected<std::string, std::string>
+        -> kf::Result<std::string>
     {
         auto seedBytes = resolveSeedBytes(seed);
         if (seedBytes.empty()) {
-            return std::unexpected("Seed cannot be empty or invalid");
+            return cryptoError("Seed cannot be empty or invalid");
         }
         return generateTotp(seedBytes, unixSeconds, stepSeconds, digits, algorithm);
     }

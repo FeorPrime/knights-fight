@@ -10,6 +10,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(KF_SDK_BUILD_TESTS "Build the kf.sdk tests" ON)
+# The install rules and the exported package are for the SDK's own build; a
+# parent project that embeds the SDK (the desktop client) does not want them.
+option(KF_SDK_INSTALL "Generate the install rules for kf.sdk" ${PROJECT_IS_TOP_LEVEL})
 
 find_package(OpenSSL REQUIRED)
 
@@ -22,6 +25,12 @@ add_library(kf_sdk STATIC
         src/Config.cpp
         src/Enums.cpp
         src/Models.cpp
+        src/AuthClient.cpp
+        src/LobbyClient.cpp
+        src/MatchClient.cpp
+        src/MatchStream.cpp
+        src/CommandClient.cpp
+        src/Client.cpp
         src/crypto/Base32.cpp
         src/crypto/Base64.cpp
         src/crypto/OtpService.cpp
@@ -33,10 +42,12 @@ add_library(kf_sdk STATIC
         src/http/CprEventStream.cpp
         src/http/SseFrameParser.cpp
         src/http/SseOutcome.cpp
+        src/udp/UdpClient.cpp
 )
 
 target_include_directories(kf_sdk PUBLIC
-        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+        "$<INSTALL_INTERFACE:include>"
 )
 
 # nlohmann-json is PUBLIC because the public headers include it - the models'
@@ -62,6 +73,11 @@ endif()
 add_library(kf_sdk_c SHARED src/cabi/kf_sdk.cpp)
 
 target_link_libraries(kf_sdk_c PRIVATE kf_sdk)
+
+# The names a consumer uses: kf::sdk and kf::sdk_c. Without these the export
+# would spell them kf::kf_sdk and kf::kf_sdk_c.
+set_target_properties(kf_sdk PROPERTIES EXPORT_NAME sdk)
+set_target_properties(kf_sdk_c PROPERTIES EXPORT_NAME sdk_c)
 
 set_target_properties(kf_sdk_c PROPERTIES
         CXX_VISIBILITY_PRESET hidden
@@ -138,4 +154,57 @@ if(KF_SDK_BUILD_TESTS)
     else()
         target_compile_options(test_cabi PRIVATE -Wall -Wextra -Wpedantic)
     endif()
+
+    # The clients of the facade. Their fakes live under tests/support, so the
+    # project root is on the include path of each one.
+    foreach(kf_test test_udp test_auth test_lobby test_match test_stream test_command test_client)
+        add_executable(${kf_test} tests/${kf_test}.cpp)
+        target_link_libraries(${kf_test} PRIVATE kf_sdk)
+        target_include_directories(${kf_test} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+        if(MSVC)
+            target_compile_options(${kf_test} PRIVATE /W4 /utf-8)
+        else()
+            target_compile_options(${kf_test} PRIVATE -Wall -Wextra -Wpedantic)
+        endif()
+    endforeach()
+endif()
+
+if(KF_SDK_INSTALL)
+    include(GNUInstallDirs)
+    include(CMakePackageConfigHelpers)
+
+    # cpr installs its own config only when it uses the system libcurl.
+    if(CPR_USE_SYSTEM_CURL)
+        set(KF_SDK_CPR_EXPORTABLE ON)
+    else()
+        set(KF_SDK_CPR_EXPORTABLE OFF)
+    endif()
+
+    install(TARGETS kf_sdk kf_sdk_c
+            EXPORT kf_sdk_targets
+            ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+            INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+    install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+    install(EXPORT kf_sdk_targets
+            FILE kf.sdkTargets.cmake
+            NAMESPACE kf::
+            DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/kf.sdk)
+
+    configure_package_config_file(cmake/kf.sdkConfig.cmake.in
+            "${CMAKE_CURRENT_BINARY_DIR}/kf.sdkConfig.cmake"
+            INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/kf.sdk)
+
+    write_basic_package_version_file(
+            "${CMAKE_CURRENT_BINARY_DIR}/kf.sdkConfigVersion.cmake"
+            VERSION ${PROJECT_VERSION}
+            COMPATIBILITY SameMajorVersion)
+
+    install(FILES
+            "${CMAKE_CURRENT_BINARY_DIR}/kf.sdkConfig.cmake"
+            "${CMAKE_CURRENT_BINARY_DIR}/kf.sdkConfigVersion.cmake"
+            DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/kf.sdk)
 endif()

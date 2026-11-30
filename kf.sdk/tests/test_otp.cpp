@@ -6,6 +6,7 @@
 #include "kf/sdk/crypto/OtpService.h"
 #include "kf/sdk/crypto/Base32.h"
 #include "kf/sdk/crypto/Base64.h"
+#include "kf/sdk/crypto/JwtPayload.h"
 
 #include <format>
 #include <iostream>
@@ -147,10 +148,33 @@ void test_rfc6238() {
     std::cout << "[✓] RFC 6238 TOTP SHA-512 test vectors passed.\n";
 }
 
+void test_errors_are_kf_errors() {
+    // The crypto primitives answer with kf::Error, like the rest of the SDK.
+    const auto badSeed = kf::crypto::base32Decode("not!base32");
+    check(!badSeed.has_value(), "an invalid Base32 seed is refused");
+    check(!badSeed && badSeed.error().code == kf::ErrorCode::Crypto,
+          "an invalid Base32 seed is a Crypto error");
+    check(!badSeed && !badSeed.error().message.empty(), "the Base32 error carries a message");
+
+    const auto noDigits = kf::crypto::OtpService::generateHotp(std::string_view{"GEZDGNBV"}, 0, 0);
+    check(!noDigits && noDigits.error().code == kf::ErrorCode::Crypto,
+          "zero digits is a Crypto error");
+
+    const auto badJwt = kf::crypto::extractSubject("no-dots-here");
+    check(!badJwt && badJwt.error().code == kf::ErrorCode::Protocol,
+          "a JWT without a payload is a Protocol error");
+
+    // header.{"sub":"42"}.signature
+    const auto goodJwt = kf::crypto::extractSubject("e30.eyJzdWIiOiI0MiJ9.sig");
+    check(goodJwt && *goodJwt == 42, "the subject of a well-formed JWT is read");
+    std::cout << "[✓] Crypto errors are kf::Error.\n";
+}
+
 int main() {
     test_base32();
     test_rfc4226();
     test_rfc6238();
+    test_errors_are_kf_errors();
 
     if (failures == 0) {
         std::cout << "All OTP tests passed!\n";

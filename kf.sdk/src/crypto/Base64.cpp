@@ -3,6 +3,7 @@
 //
 
 #include "kf/sdk/crypto/Base64.h"
+#include "CryptoError.hpp"
 #include <cstddef>
 #include <span>
 #include <openssl/bio.h>
@@ -33,7 +34,7 @@ namespace kf::crypto {
     }
 
     auto base64Decode(std::string_view in)
-        -> std::expected<std::vector<std::byte>, std::string>
+        -> kf::Result<std::vector<std::byte>>
     {
         if (in.empty()) return std::vector<std::byte>{};
         BIO* b64 = BIO_new(BIO_f_base64());
@@ -44,12 +45,12 @@ namespace kf::crypto {
         std::vector<std::byte> out(in.size());
         int n = BIO_read(mem, out.data(), static_cast<int>(out.size()));
         BIO_free_all(b64);
-        if (n < 0) return std::unexpected<std::string>("base64 decode failed");
+        if (n < 0) return cryptoError("base64 decode failed");
         out.resize(static_cast<std::size_t>(n));
         return out;
     }
 
-    auto base64UrlDecode(std::string_view in) -> std::expected<std::string, std::string> {
+    auto base64UrlDecode(std::string_view in) -> kf::Result<std::string> {
         std::string translated;
         translated.reserve(in.size() + 4);
         for (const char c : in) {
