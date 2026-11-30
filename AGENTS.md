@@ -47,7 +47,7 @@ cd kf.client && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build 
   - `include/models/` — the request and response models of the auth and challenger endpoints
   - `include/http/SseClient.h`, `include/http/SseFrameParser.h` — the Server-Sent Events client
   - `include/services/MatchService.h` — the match state endpoint and the stream frames
-- `kf.sdk/` — the C++23 protocol library the client links: the error vocabulary, the configuration, the enums, the crypto primitives (`kf/sdk/crypto/`), the match models (`kf/sdk/Models.hpp`) and the UDP packet (`kf/sdk/UdpPacket.hpp`)
+- `kf.sdk/` — the C++23 protocol library the client links: the error vocabulary, the configuration, the enums, the crypto primitives (`kf/sdk/crypto/`), the match models (`kf/sdk/Models.hpp`) and the UDP packet (`kf/sdk/UdpPacket.hpp`). Its `kf/sdk/c/` headers and the `kf_sdk_c` shared library are the **C ABI** — the seam a bot in another language binds to; the usage documentation lives in `kf.sdk/docs/`
 - `compose-modules/` — nginx + postgres compose fragments; `compose.yaml` — full stack
 - `readme.md` — project overview and endpoint table; `dev.readme.md` — local workflow; `kf.client/readme.md` — desktop client
 - `docs/superpowers/` — implementation plans and design specs (tracked in git)
@@ -252,7 +252,7 @@ The encrypted POST flows (`POST /api/challenger`, `POST /api/auth/login`) need a
 - API unit tests: `dotnet test kf.api.Tests` (xUnit; OTP RFC, Base32, auth service, OTP seed provider, command processor).
 - API contract tests: `kf.api.Tests/EndpointContractTests.cs` asserts the live route table, the leaderboard ordering, the SSE stream and the paged challenger shape via `WebApplicationFactory`. It runs against an in-memory database and binds UDP to an ephemeral port, so it needs no Postgres.
 - Web UI: `cd kf.web_ui && bun run test` (Vitest, jsdom). Tests sit next to the code as `*.test.ts`.
-- The client's tests are **separate CMake targets** — `test_config`, `test_udp`, `test_board`, `test_sse` and `test_match`, each a standalone executable with its own `main()`. None is registered with CTest, so `ctest` finds nothing. Run them directly: `./build/test_config`. The protocol code lives in the SDK now, so `test_models`, `test_otp` and the rest belong to `kf.sdk`, whose tests (`test_sdk`, `test_enums`, `test_models`, `test_otp`) follow the same pattern.
+- The client's tests are **separate CMake targets** — `test_config`, `test_udp`, `test_board`, `test_sse` and `test_match`, each a standalone executable with its own `main()`. None is registered with CTest, so `ctest` finds nothing. Run them directly: `./build/test_config`. The protocol code lives in the SDK now, so `test_models`, `test_otp` and the rest belong to `kf.sdk`, whose tests (`test_sdk`, `test_enums`, `test_models`, `test_otp`, `test_sse`, `test_cabi`) follow the same pattern.
 - **The client tests use a counting `check` helper, not `assert`.** A release build defines `NDEBUG`, and `assert` compiles the whole file away — the executable then reports success while testing nothing.
 - All tests must pass before opening a PR.
 

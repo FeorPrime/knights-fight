@@ -20,4 +20,6 @@ bin/
 certs/
 *.swp
 bots/
+__pycache__/
+.pytest_cache/
 

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Kf.Sdk</RootNamespace>
+    <AssemblyName>Kf.Sdk</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The tests check the layout of the native structs, so they need them. -->
+    <InternalsVisibleTo Include="Kf.Sdk.Tests" />
+  </ItemGroup>
+
+</Project>

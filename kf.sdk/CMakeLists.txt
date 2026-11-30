@@ -56,6 +56,32 @@ else()
     target_compile_options(kf_sdk PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# The C ABI: the shared library a bot in another language loads. Only the
+# kf_sdk_* symbols are exported - everything else stays hidden, so the C++
+# internals of the SDK never become part of the contract.
+add_library(kf_sdk_c SHARED src/cabi/kf_sdk.cpp)
+
+target_link_libraries(kf_sdk_c PRIVATE kf_sdk)
+
+set_target_properties(kf_sdk_c PROPERTIES
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+        POSITION_INDEPENDENT_CODE ON
+)
+
+target_compile_definitions(kf_sdk_c PRIVATE KF_SDK_BUILDING_SHARED)
+
+target_include_directories(kf_sdk_c PUBLIC
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+        "$<INSTALL_INTERFACE:include>"
+)
+
+if(MSVC)
+    target_compile_options(kf_sdk_c PRIVATE /W4 /utf-8)
+else()
+    target_compile_options(kf_sdk_c PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 if(KF_SDK_BUILD_TESTS)
     add_executable(test_sdk tests/test_sdk.cpp)
     target_link_libraries(test_sdk PRIVATE kf_sdk)
@@ -101,4 +127,15 @@ if(KF_SDK_BUILD_TESTS)
     # know where they are no matter where the executable is started from.
     file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" KF_SDK_SOURCE_DIR)
     target_compile_definitions(test_sse PRIVATE KF_SDK_SOURCE_DIR="${KF_SDK_SOURCE_DIR}")
+
+    # The C ABI is called the way a foreign language calls it: through the C
+    # header of the shared library.
+    add_executable(test_cabi tests/test_cabi.cpp)
+    target_link_libraries(test_cabi PRIVATE kf_sdk_c)
+    target_compile_definitions(test_cabi PRIVATE KF_SDK_USING_SHARED)
+    if(MSVC)
+        target_compile_options(test_cabi PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(test_cabi PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
 endif()
