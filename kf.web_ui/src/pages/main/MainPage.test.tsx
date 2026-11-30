@@ -8,7 +8,6 @@ import { MainPage } from './MainPage';
 vi.mock('@/widgets/leaderboard', () => ({ LeaderboardWidget: () => null }));
 vi.mock('@/widgets/current-matches', () => ({ CurrentMatchesWidget: () => null }));
 vi.mock('@/widgets/lobby', () => ({ LobbyWidget: () => null }));
-
 vi.mock('@/widgets/news', () => ({ NewsWidget: () => null }));
 
 describe('API documentation view', () => {
@@ -34,7 +33,11 @@ describe('API documentation view', () => {
 
         expect(useViewStore.getState().activeView).toBe('docs');
         expect(Array.from(container.querySelectorAll('main a')).map((link) => link.getAttribute('href')))
-            .toEqual(['/api/swagger', '/api/scalar']);
+            .toEqual(expect.arrayContaining([
+                '/api/swagger', '/api/scalar', '/sdk/kf-sdk.zip',
+                '/sdk/docs/kf-sdk-usage-guide.pptx', '/sdk/docs/kf-sdk-usage-guide.ru.pptx',
+                '/sdk/docs/README.md', '/sdk/docs/getting-started.md',
+            ]));
         await act(async () => { root.unmount(); });
     });
 });

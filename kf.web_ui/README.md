@@ -32,8 +32,7 @@ bun run preview   # serve the production build
 The image is a two-stage build: Bun compiles the app, nginx serves the static output.
 
 ```bash
-cd kf.web_ui
-docker build -t kf.web_ui:latest .
+docker build -f kf.web_ui/Dockerfile -t kf.web_ui:latest .
 docker run --rm --network <api-network> -p 8081:80 kf.web_ui:latest
 ```
 
@@ -136,3 +135,15 @@ Bun was chosen after running both against this project (identical dependencies, 
 Both work, but Bun keeps `package.json` as the only manifest — no `deno.json` — and does not drag in a second opinionated toolchain. Deno's `deno fmt` would reformat the whole codebase (2-space, 80-column, double quotes against this project's 4-space, single-quote style) and `deno check` / `deno lint` duplicate the existing `tsc` and oxlint.
 
 `package.json` pins `"packageManager": "bun@1.3.13"` so Corepack and CI pick the right tool.
+
+## SDK downloads
+
+The API Documentation tab links to the compiled SDK, the English and Russian
+presentations, and the Markdown guides. Local `bun run dev` and `bun run build`
+package the SDK for the host and require CMake 3.28+, a C++23 toolchain, Git,
+OpenSSL, and libcurl development files. The web container packages the SDK
+for its Linux build architecture using Debian 13.
+
+Extract the ZIP and point `CMAKE_PREFIX_PATH` at its top-level directory.
+Use `find_package(kf.sdk CONFIG REQUIRED)` and link `kf::sdk` or `kf::sdk_c`.
+The archive includes `INSTALL.txt` and the SDK guides.

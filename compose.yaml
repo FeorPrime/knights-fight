@@ -36,8 +36,8 @@ services:
     env_file:
       - .env
     build:
-      context: kf.web_ui
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: kf.web_ui/Dockerfile
     networks:
       - frontend
 

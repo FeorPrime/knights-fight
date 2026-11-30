@@ -5,6 +5,8 @@
   "type": "module",
   "packageManager": "bun@1.3.13",
   "scripts": {
+    "predev": "sh scripts/package-sdk.sh",
+    "prebuild": "sh scripts/package-sdk.sh",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",

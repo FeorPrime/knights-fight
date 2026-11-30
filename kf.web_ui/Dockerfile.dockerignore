@@ -1,0 +1,14 @@
+**
+!kf.web_ui/
+!kf.web_ui/**
+kf.web_ui/.env*
+kf.web_ui/node_modules
+kf.web_ui/dist
+kf.web_ui/public/sdk
+!kf.sdk/
+!kf.sdk/CMakeLists.txt
+!kf.sdk/cmake/**
+!kf.sdk/include/**
+!kf.sdk/src/**
+!kf.sdk/docs/*.md
+!kf.sdk/docs/kf-sdk-usage-guide*.pptx

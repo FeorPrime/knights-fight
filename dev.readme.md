@@ -76,8 +76,7 @@ One exception: the **SSE stream** cannot go through the dev proxy, because Vite 
 ## 4. Web UI container
 
 ```bash
-cd kf.web_ui
-docker build -t kf.web_ui:latest .
+docker build -f kf.web_ui/Dockerfile -t kf.web_ui:latest .
 docker run --rm -p 8081:80 kf.web_ui:latest
 ```
 
