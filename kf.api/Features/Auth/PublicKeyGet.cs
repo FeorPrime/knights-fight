@@ -9,15 +9,19 @@ public class PublicKeyGet() : GetEndpoint(ApiMap.Auth.GET_PUBLIC_KEY)
     [Tags("Auth")]
     [EndpointSummary("provides public key for encrypted endpoints")]
     [EndpointDescription("provides public key for encrypted endpoints")]
-    public override Task<IResult> Handler()
+    public override async Task<IResult> Handler()
     {
         try
         {
-            return Task.FromResult(Results.Ok(CryptoService.GetPublicKeyPem()));
+            // The key is awaited and wrapped: the SDK and both clients read the
+            // PEM from a "result" field. Passing the Task<string> itself to
+            // Results.Ok serializes the Task, not the key.
+            var pem = await CryptoService.GetPublicKeyPem();
+            return Results.Ok(new { result = pem });
         }
         catch (Exception exception)
         {
-            return Task.FromException<IResult>(exception);
+            return Results.Problem(exception.Message, statusCode: StatusCodes.Status500InternalServerError);
         }
     }
 }

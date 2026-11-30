@@ -39,7 +39,7 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 
 | Method | URL | Purpose | Auth |
 |---|---|---|---|
-| GET | `api/auth/public-key` | Server RSA-2048 public key (PEM) | none |
+| GET | `api/auth/public-key` | Server RSA-2048 public key — `{"result":"<PEM>"}` | none |
 | POST | `api/auth/login` | Authenticate → JWT + OTP seed | none (RSA-encrypted body) |
 | POST | `api/challenger` | Register a challenger | none (RSA-encrypted body) |
 | GET | `api/challenger` | Newest challengers first, paged (`page`, `page_size`) | none |

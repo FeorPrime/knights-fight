@@ -86,6 +86,19 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task PublicKey_ReturnsTheServerKeyAsResult()
+    {
+        var response = await _client.GetAsync("/api/auth/public-key");
+        response.EnsureSuccessStatusCode();
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(body.TryGetProperty("result", out var result), "the response carries a 'result' field");
+        var pem = result.GetString();
+        Assert.NotNull(pem);
+        Assert.StartsWith("-----BEGIN PUBLIC KEY-----", pem);
+    }
+
+    [Fact]
     public async Task GetChallengers_ReturnsExpectedShapeAndPagination()
     {
         await _factory.SeedDatabaseAsync(ctx =>
