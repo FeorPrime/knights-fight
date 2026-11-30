@@ -23,14 +23,7 @@ add_executable(kf_client main.cpp
         src/cli/CliApp.cpp
         src/cfg/ConfigLoader.cpp
         src/game/BoardRenderer.cpp
-        src/services/AuthService.cpp
         src/services/AvatarService.cpp
-        src/services/ChallengerService.cpp
-        src/services/KeyService.cpp
-        src/services/MatchService.cpp
-        src/services/UdpCommandService.cpp
-        src/http/SseClient.cpp
-        src/udp/UdpClient.cpp
 )
 
 target_include_directories(kf_client PRIVATE
@@ -38,36 +31,14 @@ target_include_directories(kf_client PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/"
 )
 
-# The SDK comes first on purpose: it carries cpr as a private dependency. A
-# library listed *before* the one that carries it transitively reaches the
-# link line twice - once directly and once through the SDK - and the linker
-# warns about the duplicate. Listed *after* it, the two entries collapse into
-# one, so cpr::cpr has to stay behind kf_sdk here.
+# The SDK carries cpr and OpenSSL as its own dependencies; the client only
+# needs the JSON library for the configuration file.
 target_link_libraries(kf_client PRIVATE
         kf_sdk
-        OpenSSL::SSL
-        OpenSSL::Crypto
-        cpr::cpr
         nlohmann_json::nlohmann_json
 )
 
-add_executable(test_udp
-        tests/test_udp.cpp
-        src/services/UdpCommandService.cpp
-        src/udp/UdpClient.cpp
-)
-
-target_include_directories(test_udp PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/"
-)
-
-target_link_libraries(test_udp PRIVATE
-        OpenSSL::SSL
-        OpenSSL::Crypto
-        nlohmann_json::nlohmann_json
-        kf_sdk
-)
+target_compile_options(kf_client PRIVATE -Wall -Wextra -Wpedantic)
 
 add_executable(test_config
         tests/test_config.cpp
@@ -98,28 +69,11 @@ target_link_libraries(test_board PRIVATE
         kf_sdk
 )
 
-add_executable(test_match
-        tests/test_match.cpp
-        src/services/MatchService.cpp
-)
-
-target_include_directories(test_match PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/"
-)
-
-target_link_libraries(test_match PRIVATE
-        nlohmann_json::nlohmann_json
-        kf_sdk
-)
-
 # Platform-specific niceties
 if(MSVC)
     target_compile_options(kf_client PRIVATE /W4 /utf-8)
-    target_compile_options(test_udp PRIVATE /W4 /utf-8)
     target_compile_options(test_config PRIVATE /W4 /utf-8)
     target_compile_options(test_board PRIVATE /W4 /utf-8)
-    target_compile_options(test_match PRIVATE /W4 /utf-8)
 
     # cpr comes from the SDK's fetch, but vcpkg's post-link step fills the slot
     # beside the executable with the cpr.dll of its own package, which is the
@@ -139,9 +93,6 @@ if(MSVC)
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/AlignCprRuntime.cmake"
             VERBATIM)
 else()
-    target_compile_options(kf_client PRIVATE -Wall -Wextra -Wpedantic)
-    target_compile_options(test_udp PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_config PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_board PRIVATE -Wall -Wextra -Wpedantic)
-    target_compile_options(test_match PRIVATE -Wall -Wextra -Wpedantic)
 endif()

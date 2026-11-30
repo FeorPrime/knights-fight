@@ -2,7 +2,7 @@
 
 C++23 desktop client for KnightFight.
 
-This is the **only** component that implements the full encrypted auth flow: it generates an RSA keypair, encrypts payloads with the server's public key, decrypts the returned JWT + OTP seed, and validates a TOTP code. The web UI deliberately does none of this — it calls anonymous endpoints only.
+This is the **application**: the CLI, the layered configuration, the text board and the avatar upload. The encrypted auth flow itself lives in `kf.sdk` — the library the client links — and the CLI runs on its `kf::Client` facade. The web UI deliberately does none of this — it calls anonymous endpoints only.
 
 ## Requirements
 
@@ -256,33 +256,30 @@ Note the HTTP API listens on **5000** in development; HTTP never runs on 5050 or
 
 ```shell
 ./build/test_config
-./build/test_udp
 ./build/test_board
-./build/test_match
 ```
 
-The four files under `tests/` are standalone executables with their own `main()`; none is registered with CTest — there is no `enable_testing()` or `add_test()` in `CMakeLists.txt`, so `ctest` finds nothing. Run them directly. They use a counting `check` helper and not `assert`: a release build defines `NDEBUG`, and `assert` would compile the whole file away, so the executable would report success while testing nothing. The SDK's own tests (`kf.sdk/build/test_sdk`, `test_enums`, `test_models`, `test_otp`, `test_sse`) are separate executables in the SDK's build directory — the client does not build them.
+The two files under `tests/` are standalone executables with their own `main()`; none is registered with CTest — there is no `enable_testing()` or `add_test()` in `CMakeLists.txt`, so `ctest` finds nothing. Run them directly. They use a counting `check` helper and not `assert`: a release build defines `NDEBUG`, and `assert` would compile the whole file away, so the executable would report success while testing nothing. The protocol tests (`test_sdk`, `test_enums`, `test_models`, `test_otp`, `test_sse`, `test_cabi`, `test_udp`, `test_auth`, `test_lobby`, `test_match`, `test_stream`, `test_command`, `test_client`) are separate executables in `kf.sdk/build/` — the client does not build them.
 
 ## Layout
 
 ```
-include/          # public headers — cfg, game, http, models, services, udp, cli
+include/          # public headers — cfg, cli, game, services
 src/
 ├── cfg/          # AppConfig defaults and the layered configuration loader
-├── cli/          # the command line front end
+├── cli/          # the command line front end, on kf::Client
 ├── game/         # the text board renderer
-├── http/         # the SSE client - its own copy, until the CLI is rewritten against the SDK
-├── services/     # AuthService, ChallengerService, KeyService, AvatarService, UdpCommandService, MatchService
-├── udp/          # the UDP game-protocol client
-└── models/       # the request/response models of the auth and challenger endpoints
-tests/            # test_config.cpp, test_udp.cpp, test_board.cpp, test_match.cpp
+└── services/     # AvatarService - the one service the client still owns
+tests/            # test_config.cpp, test_board.cpp
 ```
 
-The HTTP client sits behind `kf::http::IHttpClient` of the SDK and the UDP client behind `udp::IUdpClient`, so the services can be exercised without a live server. The protocol — the match models, the UDP packet, the error vocabulary — belongs to the **kf.sdk** library next door, which the client links; the client keeps the CLI, the configuration, the board and the avatar upload.
+The CLI translates `cfg::AppConfig` into a `kf::Config` once (in `CliApp::sdkConfig`) and then uses only `kf::Client`: `createChallenger`, `login`, `joinLobby`, `lobbyStatus`, `matchState`, `openStream` and `sendCommand`. The text board, the configuration and the avatar upload stay in the client; everything else — the crypto, the HTTP and SSE transport, the UDP packet, the models and the session — belongs to **kf.sdk**.
+
+The migration is complete: `docs/superpowers/plans/2026-11-27-kf-client-sdk-migration.md`, Tasks 15–18.
 
 ## Known issues
 
 - **Fixed: `kf_client.exe` was unstartable on Windows** (it wrote nothing and exited `0xC0000139` / `-1073741511`, also with `--help`, in the Ninja `build\`, the VS `out\build\x64-Debug\`, `cmake-build-debug-visual-studio\` and a fresh `build-win\`). The source was never at fault: two unrelated cpr builds coexist on Windows, and vcpkg's post-link step put its own `cpr.dll` beside the executable — the loader resolves by base name and opens that one, whose export table is missing names our objects demanded (cpr's `Parameters(std::initializer_list<Parameter>)` constructor, demanded in Release, which Debug's codegen happened not to ask for: one configuration ran, the other did not). `cmake/AlignCprRuntime.cmake`, run as a post-link step from `CMakeLists.txt`, puts the cpr this project built back there; `src/cli/CliApp.cpp` is unchanged. The incremental link kept the old import table while an earlier source-level attempt was being tested, so that attempt looked like it changed nothing until the `.ilk` was dropped — see the "Windows (MSVC + vcpkg)" section. **Since the client took the SDK, the client links a static cpr and imports no `cpr.dll`**, so the step has nothing to align and does nothing; the Windows build has not been re-run since, so the Windows configuration is unverified here.
 - **Unverified on Windows: the client's cpr is static now.** The SDK's fetch forces `BUILD_SHARED_LIBS OFF`, so cpr is linked into `kf_client.exe` and the executable imports `libcurl` (and OpenSSL) instead of `cpr.dll`. cpr's public headers include `<curl/curl.h>`, and libcurl's `curl.h` keys its import/export decoration on **`CURL_STATICLIB`** — `#ifdef CURL_STATICLIB` leaves `CURL_EXTERN` empty, and on `_WIN32` without it `CURL_EXTERN` becomes `__declspec(dllimport)`. cpr 1.10.5 never defines `CURL_STATICLIB` (`grep -rn CURL_STATICLIB cpr-src/` → no match), so cpr's headers leave `CURL_EXTERN` as `dllimport`. With a *dynamic* libcurl (vcpkg's default triplet) that is right; with a *static* libcurl (vcpkg's `x64-windows-static` triplet) the same headers ask for `dllimport` symbols that the static library does not export, and the link would fail. The client's fetch uses `CPR_USE_SYSTEM_CURL=ON`, so the libcurl is whatever `find_package(CURL)` resolves — on this machine the system libcurl, a shared one. Nothing in this repository pins the Windows triplet, so the static-libcurl case is a risk nobody has exercised yet.
-- **Windows warnings that `/W4` keeps loud:** `C4996` on `getenv` in `src/cfg/ConfigLoader.cpp:95`, `C4244` narrowing `__int64`→`long` inside `std::expected<long, std::string>` instantiated from `src/crypto/JwtPayload.cpp:30`, and `C4101` unreferenced local in `src/cli/CliApp.cpp:425`. They are not fatal and the link succeeds; treat them as separate clean-up work, not as the startup defect above.
+- **Windows warnings that `/W4` keeps loud:** `C4996` on `getenv` in `src/cfg/ConfigLoader.cpp:95`. It is not fatal and the link succeeds; treat it as separate clean-up work, not as the startup defect above. The two others once listed here are gone from the source: the `C4244` narrowing in `kf.sdk/src/crypto/JwtPayload.cpp` is an explicit cast now, and the unreferenced local in `src/cli/CliApp.cpp` left with the rewrite onto `kf::Client`. No Windows build has confirmed it.
 - **Fixed: `test_udp` depended on the wall clock.** `services::UdpCommandService::createPacket` generates the TOTP from the current time and ignores the packet timestamp it is handed, so the old test asserted the RFC 4226 code for T = 59 s on the packet and failed once the clock left that step — nobody saw it, because the release build defined `NDEBUG` and the assertion was compiled away. The test now checks the code of the seed at T = 59 s on its own (a fixed value) and the code of the packet against the current 30-second step, so it is deterministic again. The service still reads the clock: a packet is signed for the moment it is created.
