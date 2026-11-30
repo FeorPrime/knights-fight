@@ -130,30 +130,29 @@ catch (...)                    -> ErrorCode::Protocol
 
 An allocation failure is not a protocol error, which is why `OutOfMemory` exists.
 
-## The one inconsistency: the crypto primitives
+## The crypto primitives
 
-The crypto primitives predate the error vocabulary and report a **plain message** instead:
+The crypto primitives use the same vocabulary as the rest of the SDK:
 
 ```cpp
 // kf/sdk/crypto/OtpService.h
 [[nodiscard]] static auto generateTotp(std::string_view seed, ...)
-    -> std::expected<std::string, std::string>;      // a string, not a kf::Error
+    -> kf::Result<std::string>;
 ```
 
 The same holds for `base32Decode`, `base64Decode`, `base64UrlDecode`, `ClientKeyManager`,
-`OpensslRsaEncryptor`, `AesGcmDecryptor` and `extractSubject`.
-
-So a crypto failure gives you the reason but not the machine-readable code:
+`OpensslRsaEncryptor`, `AesGcmDecryptor` and `extractSubject`. A failure of the primitive
+itself is `ErrorCode::Crypto`; a JWT that does not have the expected shape is
+`ErrorCode::Protocol`:
 
 ```cpp
 const auto code = kf::crypto::OtpService::generateTotp(seed);
 if (!code) {
-    std::cerr << code.error() << "\n";   // the message itself
+    report(code.error().code, code.error().message);
 }
 ```
 
-Everything that speaks HTTP or parses a payload uses `kf::Result<T>`. The gap is listed in
-[status.md](status.md).
+The message never carries key material, a seed or a plaintext.
 
 ## The same vocabulary in the C ABI
 

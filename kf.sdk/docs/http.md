@@ -269,8 +269,9 @@ ended well and there is nothing to say.**
 
 ## The whole exchange, end to end
 
-The SDK supplies the pieces; **the call that ties them together is not built yet** — see
-[status.md](status.md).
+The SDK supplies the pieces; `kf::MatchClient` and `kf::MatchStream` tie them
+together (`kf::Client::matchState` and `openStream` are the facade calls). The
+manual exchange below is what they do under the hood. See [client.md](client.md).
 
 ```cpp
 const kf::Config config;

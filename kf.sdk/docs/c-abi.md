@@ -229,8 +229,15 @@ while (running) {
 | a frame arrived | `KF_SDK_OK`, `frame.has_frame == 1` |
 | the wait expired | `KF_SDK_OK`, `frame.has_frame == 0` |
 | the stream was closed | `KF_SDK_ERR_TIMEOUT` |
-| the stream ended with a failure | `KF_SDK_ERR_HTTP_STATUS` or `KF_SDK_ERR_TRANSPORT` |
+| the stream ended with a transport failure | `KF_SDK_ERR_TRANSPORT` |
+| the stream ended with an HTTP status | the code of that status — `KF_SDK_ERR_NOT_FOUND` for a 404, `KF_SDK_ERR_UNAUTHORISED` for 401/403, else `KF_SDK_ERR_HTTP_STATUS`; `http_status` is set |
 | the stream ended cleanly | `KF_SDK_ERR_TIMEOUT` |
+
+The stream is the facade's `kf::MatchStream`; the ABI only copies its frames into
+`kf_sdk_frame`. `kf_sdk_stream_close` silences the callbacks and makes the next call answer
+`KF_SDK_ERR_TIMEOUT`; a call that is already waiting runs to its own timeout.
+`kf_sdk_stream_destroy` never blocks: a stream still connected is released on a
+background thread once the server closes the transfer.
 
 ### The callback
 
@@ -374,24 +381,10 @@ int main(void) {
 - **It does not print anything.** The SDK never writes to stdout or stderr — the caller
   prints, and the caller chooses the format.
 - **It does not carry a secret in an error.** The message of an error is safe to log.
-- **It does not know the lobby's models.** The lobby payloads are read into the plain
-  structs by hand; the C++ API has no parser for them yet (see
-  [status.md](status.md)).
-- **It keeps its own session.** The client of the ABI holds the name, the token and the
-  seed, because the `kf::Client` facade — the C++ API's own entry point — is not built
-  yet. When it arrives, the ABI will call it instead.
+- **The client calls share the C++ facade.** The ABI converts the results of
+  `kf::Client` calls into C structs. The facade owns the session and UDP transport.
 
 ## The gaps of the ABI
 
-These are real, and they are listed in [status.md](status.md) as well:
-
-1. **The UDP socket lives in the ABI.** The SDK has no UDP transport of its own yet, so the
-   datagram is sent from the ABI's own translation unit. It moves into the SDK when the
-   transport arrives.
-2. **The session logic is written twice.** The ABI does the handshake, the lobby and the
-   commands itself; the C++ facade will do the same. One of them has to go when the facade
-   is built.
-3. **The lobby is parsed by hand.** The lobby payloads are read field by field in the ABI,
-   because the SDK has no `parseLobbyStatus`.
-4. **A long value is cut.** A name longer than its buffer is truncated, and the ABI cannot
-   say so — the count only counts the entries, not the length of a string.
+A name longer than its fixed buffer is truncated silently. The count fields
+give the number of entries. See [status.md](status.md).

@@ -39,9 +39,47 @@ another language loads. See [c-abi.md](c-abi.md).
 
 | Option | Default | What it does |
 |---|---|---|
-| `KF_SDK_BUILD_TESTS` | `ON` | builds the six test executables. Set it to `OFF` when the SDK is a dependency of another project — the desktop client does exactly that |
+| `KF_SDK_BUILD_TESTS` | `ON` | builds the thirteen test executables. Set it to `OFF` when the SDK is a dependency of another project — the desktop client does exactly that |
+| `KF_SDK_INSTALL` | `ON` when the SDK is the top-level project, `OFF` under `add_subdirectory` | generates the install rules and the exported CMake package |
 
 ## Linking it into your project
+
+There are two ways: install the package and `find_package` it, or add the
+sources as a subdirectory.
+
+### The installed package
+
+```shell
+cmake -S kf.sdk -B kf.sdk/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/kf-sdk
+cmake --build kf.sdk/build --parallel
+cmake --install kf.sdk/build
+```
+
+The prefix then holds the headers, `libkf_sdk.a`, `libkf_sdk_c` and the package
+config (`lib/cmake/kf.sdk/`), plus the configs of cpr and nlohmann-json that the
+package depends on.
+
+```cmake
+find_package(kf.sdk REQUIRED)            # -DCMAKE_PREFIX_PATH=/opt/kf-sdk
+
+add_executable(my_bot src/main.cpp)
+target_link_libraries(my_bot PRIVATE kf::sdk)      # the C++ library
+# target_link_libraries(my_bot PRIVATE kf::sdk_c)  # the C ABI shared library
+```
+
+`kf.sdk/tests/consumer/` is a project that does exactly this — it is the proof
+that the export works:
+
+```shell
+cmake -S kf.sdk/tests/consumer -B kf.sdk/build/consumer -DCMAKE_PREFIX_PATH=/opt/kf-sdk
+cmake --build kf.sdk/build/consumer && ./kf.sdk/build/consumer/kf_sdk_consumer
+```
+
+The package needs the system libcurl configuration (`CPR_USE_SYSTEM_CURL=ON`,
+the default). With a bundled cURL, cpr cannot be exported, and the package's
+config stops with a message that says so — use `add_subdirectory` then.
+
+### As a subdirectory
 
 The SDK is a CMake target. Add it as a subdirectory and link `kf_sdk`:
 
@@ -142,6 +180,13 @@ CTest**, so `ctest` finds nothing — run them directly:
 ./kf.sdk/build/test_otp       # Base32, Base64 and the RFC 4226 / RFC 6238 vectors
 ./kf.sdk/build/test_sse       # the SSE frame parser and the stream outcome
 ./kf.sdk/build/test_cabi      # the C ABI, called the way a foreign language calls it
+./kf.sdk/build/test_udp       # the packet and the UDP transport
+./kf.sdk/build/test_auth      # the public key, the envelope and the session
+./kf.sdk/build/test_lobby     # the long poll, ready/unready and the queue
+./kf.sdk/build/test_match     # the state endpoint and the stream's factory
+./kf.sdk/build/test_stream    # the frames, poll, callback and the end
+./kf.sdk/build/test_command   # the packet, the TOTP and the send
+./kf.sdk/build/test_client    # the facade - the session and the commands
 ```
 
 They use a counting `check` helper and **not** `assert`: a release build defines `NDEBUG`,

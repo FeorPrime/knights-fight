@@ -15,9 +15,9 @@ Everything the encrypted handshake and the signed game commands need.
 
 The namespace is `kf::crypto`.
 
-> **These primitives report a plain message, not `kf::Error`.** They predate the SDK's
-> error vocabulary: they answer with `std::expected<T, std::string>`. See
-> [errors.md](errors.md).
+> **These primitives answer with `kf::Result<T>`**, like the rest of the SDK. A failure of
+> the primitive is `ErrorCode::Crypto`; a malformed JWT in `extractSubject` is
+> `ErrorCode::Protocol`. See [errors.md](errors.md).
 
 ## Base32
 
@@ -151,8 +151,8 @@ without the secret travelling back.
 
 ```cpp
 kf::crypto::ClientKeyManager keys;
-if (!keys.generate()) {
-    std::cerr << keys.generate().error() << "\n";   // careful: call generate() once
+if (const auto generated = keys.generate(); !generated) {
+    std::cerr << generated.error().message << "\n";
     return;
 }
 
@@ -182,8 +182,8 @@ const auto keyResponse = http.get(config.publicKeyUrl, {});
 if (!keyResponse) { /* ... */ }
 
 kf::crypto::OpensslRsaEncryptor encryptor;
-if (!encryptor.loadPublicKeyPem(keyResponse->body)) {
-    std::cerr << encryptor.loadPublicKeyPem(keyResponse->body).error() << "\n";
+if (const auto loaded = encryptor.loadPublicKeyPem(keyResponse->body); !loaded) {
+    std::cerr << loaded.error().message << "\n";
     return;
 }
 
@@ -243,8 +243,9 @@ The token's payload is base64url — `base64UrlDecode` is what reads it.
 
 ## The handshake, end to end
 
-The steps the API expects, in order. The SDK supplies the primitives; **the call that ties
-them together is not built yet** — see [status.md](status.md).
+The steps the API expects, in order. `kf::AuthClient::login` runs the whole
+sequence (and `kf::Client::login` is the facade call); the primitives below are
+what it uses. See [client.md](client.md).
 
 1. `GET /auth/public-key` → the server's PEM public key.
 2. `OpensslRsaEncryptor::loadPublicKeyPem` → the key.

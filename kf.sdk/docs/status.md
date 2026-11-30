@@ -3,6 +3,10 @@
 This page is the honest map of the library. **The code is the truth**; where this page and
 the code disagree, the code wins.
 
+_Last verified against the code: 2026-12-01. All thirteen C++ test executables and all four
+wrapper suites pass on macOS; no Windows build has been run (gap 8). The plan index is
+[`docs/superpowers/plans/README.md`](../../docs/superpowers/plans/README.md)._
+
 ## What exists today
 
 | Area | Header | Tests |
@@ -14,11 +18,15 @@ the code disagree, the code wins.
 | The UDP packet | `kf/sdk/UdpPacket.hpp` | — |
 | The crypto primitives | `kf/sdk/crypto/*.h` | `test_otp` |
 | The HTTP transport and the event stream | `kf/sdk/http/*.hpp` | `test_sse` |
+| The UDP transport | `kf/sdk/udp/*.hpp` | `test_udp` |
+| The facade and the clients | `kf/sdk/Client.hpp`, `AuthClient.hpp`, `LobbyClient.hpp`, `MatchClient.hpp`, `MatchStream.hpp`, `CommandClient.hpp` | `test_client`, `test_auth`, `test_lobby`, `test_match`, `test_stream`, `test_command` |
 | The C ABI | `kf/sdk/c/kf_sdk.h` | `test_cabi` |
 | The Python wrapper | `kf.sdk/wrappers/python` | `pytest tests` |
 | The C# wrapper | `kf.sdk/wrappers/dotnet` | `dotnet test` |
+| The Rust wrapper | `kf.sdk/wrappers/rust` | `cargo test` |
+| The Go wrapper | `kf.sdk/wrappers/go` | `go test ./...` |
 
-Six test executables, each with its own `main()`:
+Thirteen test executables, each with its own `main()`:
 
 ```shell
 ./kf.sdk/build/test_sdk
@@ -27,50 +35,53 @@ Six test executables, each with its own `main()`:
 ./kf.sdk/build/test_otp
 ./kf.sdk/build/test_sse
 ./kf.sdk/build/test_cabi
+./kf.sdk/build/test_udp
+./kf.sdk/build/test_auth
+./kf.sdk/build/test_lobby
+./kf.sdk/build/test_match
+./kf.sdk/build/test_stream
+./kf.sdk/build/test_command
+./kf.sdk/build/test_client
 ```
 
-And the two wrappers, each with its own suite:
+And the four wrappers, each with its own suite:
 
 ```shell
 cd kf.sdk/wrappers/python && python3 -m pytest tests
 cd kf.sdk/wrappers/dotnet && dotnet test Kf.Sdk.Tests/Kf.Sdk.Tests.csproj
+cd kf.sdk/wrappers/rust && cargo test --offline
+cd kf.sdk/wrappers/go && go test ./...
 ```
 
 ## What is NOT built yet
 
-The SDK is **not** yet a client. These are the pieces that turn the primitives into a
-usable API — the code that answers "log in, wait for a match, play".
+The SDK is a client and an installable package now. What remains:
 
 | Missing | What it would give | Planned in |
 |---|---|---|
-| **`kf::Client`** — the facade | one object that holds the configuration, the HTTP client and the session; `login`, `joinLobby`, `lobbyStatus`, `matchState`, `openStream`, `sendCommand` | the library plan, Task 11 |
-| **The auth client** | register a challenger, log in, run the encrypted handshake end to end | the library plan, Task 7 |
-| **The lobby client** | the long poll that waits for an opponent, and the lobby status | the library plan, Task 8 |
-| **The match client** | the state, the stream, the frames — on top of `IEventStream` | the library plan, Task 9 |
-| **The command client** | the UDP transport, the per-command TOTP, the sequence numbers | the library plan, Tasks 6 and 10 |
-| **The install and the export** | `cmake --install`, a findable package, the exported targets | the library plan, Task 13 |
-| **The Rust and Go wrappers** | the same C ABI in two more languages | a separate plan, `docs/superpowers/plans/2026-11-28-kf-sdk-language-wrappers.md` |
+| **The shared example bots** | one short bot per language, the same one four times | the wrappers plan, Task 5 |
 
-Until the facade exists, a bot has to assemble the pieces itself: the configuration, the
-transport, the crypto and the parsing. That is what the examples in this documentation
-show.
+`cmake --install` produces the package `kf.sdk` with the targets `kf::sdk` and
+`kf::sdk_c`; `kf.sdk/tests/consumer/` builds against it. See
+[getting-started.md](getting-started.md).
+
+The facade exists: a bot can log in, wait in the lobby, read a match, follow
+its stream and send signed commands through `kf::Client` without assembling
+the primitives itself. See [client.md](client.md).
+
+The C ABI is a thin layer over `kf::Client`: registration, login, lobby, match
+state, UDP commands and the event stream (`kf::MatchStream`) all run through the
+facade. The ABI holds no session, socket or HTTP client of its own.
 
 ## The known gaps in what does exist
 
 These are real, and they are listed here rather than hidden.
 
-### 1. The crypto primitives do not use `kf::Error`
+### 1. The crypto primitives use `kf::Error`
 
-`kf::crypto::*` answers with `std::expected<T, std::string>` — a plain message, not the
-machine-readable error. The rest of the SDK uses `kf::Result<T>`.
-
-```cpp
-const auto code = kf::crypto::OtpService::generateTotp(seed);
-code.error();   // a std::string, not a kf::Error
-```
-
-The primitives predate the error vocabulary. The fix is mechanical — map the message onto
-`ErrorCode::Crypto` — but it is a change in the crypto layer's public signature.
+Closed. `kf::crypto::*` answers with `kf::Result<T>` like the rest of the SDK: a primitive
+that fails reports `ErrorCode::Crypto`, a malformed JWT `ErrorCode::Protocol`. `test_otp`
+checks both.
 
 ### 2. `UdpPacket`'s `from_json` can throw
 
@@ -86,11 +97,12 @@ const auto packet = json.get<kf::UdpPacket>();   // throws on a malformed packet
 The models do not have this problem — their `from_json` is best-effort and cannot throw.
 The packet's should be made the same way.
 
-### 3. The lobby models have no parser
+### 3. The lobby has no public parser
 
-`LobbyJoin`, `LobbyPlayer` and `LobbyStatus` are plain structs. There is no
-`parseLobbyStatus` yet, and `AuthSession` is filled by hand. The task that reads the
-lobby's payloads will add them.
+`LobbyJoin`, `LobbyPlayer` and `LobbyStatus` are plain structs.
+`LobbyClient::status()` parses the status payload, but there is still no
+public `parseLobbyStatus` beside `parseMatchState`, so a caller that reads the
+lobby without the client has to parse it by hand.
 
 ### 4. `Config` does not normalise the base URL
 
@@ -138,29 +150,21 @@ are known and neither has been exercised:
 Nothing in this repository pins the Windows triplet, so the static case is a risk nobody
 has taken yet.
 
-### 9. The UDP socket lives in the C ABI
+### 9–11. C ABI protocol and lobby parsing
 
-The SDK has no UDP transport of its own yet — the packet is there, the socket is not. The
-C ABI therefore sends the datagram from its own translation unit
-(`src/cabi/kf_sdk.cpp`), with the POSIX and the Winsock branches side by side.
+Closed. Registration, login, lobby reads and joins, match state, UDP commands and
+the event stream share the facade implementations; the ABI translates the
+structs and the status codes only. A public `parseLobbyStatus` remains open (gap 3).
 
-The transport arrives with the library plan's Task 6, and the socket moves into the SDK
-with it. Until then the ABI is the only place that talks UDP.
+Two behaviours of the stream follow the facade now:
 
-### 10. The session logic is written twice
-
-The C ABI holds the name, the bearer token and the OTP seed of the session, and it runs
-the handshake, the lobby and the commands itself — because `kf::Client`, the C++ facade
-that is meant to own all of that, is not built yet.
-
-So the same rules live in two places: in the ABI's translation unit and — later — in the
-facade. **When the facade arrives, the ABI has to call it instead**, or the two will drift
-apart. This is the seam the library plan's Task 11 has to close.
-
-### 11. The lobby is parsed by hand in the ABI
-
-The lobby payloads are read field by field in the C ABI, because the SDK has no
-`parseLobbyStatus` (gap 3). The parser belongs in the SDK, where the other models live.
+- A stream that ends with an HTTP status reports the code of that status
+  (`KF_SDK_ERR_NOT_FOUND` for a 404, `KF_SDK_ERR_UNAUTHORISED` for a 401/403)
+  instead of a blanket `KF_SDK_ERR_HTTP_STATUS`; the error callback carries the
+  same code instead of always `KF_SDK_ERR_TRANSPORT`.
+- `kf_sdk_stream_close` silences the callbacks and makes the next
+  `kf_sdk_stream_next` answer `KF_SDK_ERR_TIMEOUT`, but a `kf_sdk_stream_next`
+  already waiting runs to its own timeout.
 
 ### 12. A long value is cut without a word
 
@@ -168,24 +172,25 @@ The ABI's strings are fixed buffers, so a name longer than its buffer is truncat
 end — and the ABI cannot report it: the count fields count the *entries*, not the length
 of a string. A caller that needs the full text reads the JSON instead.
 
-### 13. The wrappers declare the structs by hand
+### 13. Three wrappers declare the structs by hand
 
-The Python and the C# wrapper spell the ABI's structs out field by field — the field
-order, the types and the sizes. A change in the C header has to be mirrored in both.
+The Python, C# and Rust wrappers spell the ABI's structs out field by field — the field
+order, the types and the sizes. Go is the exception: cgo includes the C header and the Go
+structs are converted from the C structs, so its layout is cgo's.
 
-The layout check in each suite catches a mismatch: the size and the offsets of
-`kf_sdk_match_state` and `kf_sdk_frame` are compared against the numbers the C compiler
-reports, so a header that moves a field fails the test instead of corrupting memory.
-It is a hand-written duplication, though, and it is the duplication a bindgen-based
-Rust wrapper would not have.
+A change in the C header has to be mirrored in the three wrappers. The layout check in each
+suite catches a mismatch: the size and the offsets of `kf_sdk_match_state` and `kf_sdk_frame`
+are compared against the numbers the C compiler reports, so a header that moves a field
+fails the test instead of corrupting memory. The Rust FFI is hand-written because bindgen
+was not available; bindgen would remove that duplication.
 
 ## Where the work is planned
 
-| Plan | Covers |
-|---|---|
-| `docs/superpowers/plans/2026-11-27-kf-sdk-library.md` | the library, Tasks 1–14 |
-| `docs/superpowers/plans/2026-11-28-kf-sdk-language-wrappers.md` | the Python, C#, Rust and Go wrappers on the C ABI |
-| `docs/superpowers/plans/2026-11-27-kf-client-sdk-migration.md` | moving the desktop client onto the SDK |
+| Plan | Covers | Status (2026-11-30) |
+|---|---|---|
+| `docs/superpowers/plans/2026-11-27-kf-sdk-library.md` | the library, Tasks 1–14 | Tasks 1–14 done |
+| `docs/superpowers/plans/2026-11-28-kf-sdk-language-wrappers.md` | the Python, C#, Rust and Go wrappers | Tasks 1–4 done; Task 5's README done, the shared example bots open |
+| `docs/superpowers/plans/2026-11-27-kf-client-sdk-migration.md` | moving the desktop client onto the SDK | done — the CLI runs on `kf::Client` |
 
 The design the three plans implement is
 `docs/superpowers/specs/2026-11-27-kf-sdk-design.md`.

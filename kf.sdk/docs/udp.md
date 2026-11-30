@@ -109,12 +109,11 @@ challenger.
 `kf::parseCommand` reads it back, leniently about whitespace but strict about the
 underscore: `"hit main"` and `"hitmain"` are **not** commands.
 
-## The transport is not built yet
+## The transport
 
-`kf::UdpPacket` is the **payload**. The socket that sends it — the UDP client, the
-authentication, the rate limit — is not part of the SDK yet. See
-[status.md](status.md).
+`kf::UdpPacket` is the **payload**. The socket is `kf::udp::IUdpClient` /
+`UdpClient`; `kf::CommandClient` builds the packet, signs it with the TOTP and
+sends it over that transport. `kf::Client::sendCommand` is the facade call.
 
-The one place that sends the packet today is the **C ABI**: `kf_sdk_client_send_command`
-builds it, signs it with a TOTP and puts it on the wire, because a bot in another
-language has no other way to play. See [c-abi.md](c-abi.md).
+The C ABI sends its commands through the same facade call, so there is one UDP
+transport in the SDK.

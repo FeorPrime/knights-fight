@@ -134,7 +134,7 @@
           "elementId": "cover.lead",
           "kind": "text",
           "role": "body",
-          "text": "One implementation of the game protocol, shared by the desktop client and by every bot that comes after it.",
+          "text": "One implementation of the game protocol: the C++ facade, the clients behind it, and a stable C ABI for every bot.",
           "rectIn": {
             "x": 0.65,
             "y": 3.58,
@@ -189,7 +189,7 @@
           "elementId": "cover.code.code",
           "kind": "text",
           "role": "body",
-          "text": "#include \"kf/sdk/Config.hpp\"#include \"kf/sdk/http/CprHttpClient.hpp\"const kf::Config config;kf::http::CprHttpClient http;auto response = http.get(    config.matchStateUrlFor(id), {});",
+          "text": "#include \"kf/sdk/Client.hpp\"#include \"kf/sdk/Config.hpp\"kf::Client client{kf::Config{}};auto session = client.login(name, secret);auto state = client.matchState(matchId);client.sendCommand(kf::Command::Move);",
           "rectIn": {
             "x": 5.75,
             "y": 1.36,
@@ -7152,7 +7152,7 @@
           "elementId": "crypto.note2.text",
           "kind": "text",
           "role": "body",
-          "text": "One inconsistency:  the crypto primitives report a plain message, not a kf::Error.",
+          "text": "Errors:  every primitive answers with kf::Result and ErrorCode::Crypto.",
           "rectIn": {
             "x": 0.77,
             "y": 4.2,
@@ -7806,7 +7806,7 @@
           "elementId": "status.kicker",
           "kind": "text",
           "role": "label",
-          "text": "WHAT COMES NEXT",
+          "text": "THE FACADE",
           "rectIn": {
             "x": 0.77,
             "y": 0.3,
@@ -7834,7 +7834,7 @@
           "elementId": "status.title",
           "kind": "text",
           "role": "title",
-          "text": "What is not there yet",
+          "text": "The SDK is a client now",
           "rectIn": {
             "x": 0.55,
             "y": 0.58,
@@ -7864,7 +7864,7 @@
           "elementId": "status.missing.heading",
           "kind": "text",
           "role": "heading",
-          "text": "The SDK is not a client yet",
+          "text": "From login to a fight",
           "rectIn": {
             "x": 0.55,
             "y": 1.3,
@@ -7950,7 +7950,7 @@
           "elementId": "status.missing.rows.row.1.value",
           "kind": "text",
           "role": "body",
-          "text": "login, lobby, match and commands",
+          "text": "one object: config, transports, session",
           "rectIn": {
             "x": 2.498,
             "y": 1.7,
@@ -7980,7 +7980,7 @@
           "elementId": "status.missing.rows.row.2.key",
           "kind": "text",
           "role": "label",
-          "text": "Auth client",
+          "text": "login / createChallenger",
           "rectIn": {
             "x": 0.71,
             "y": 2.035,
@@ -8066,7 +8066,7 @@
           "elementId": "status.missing.rows.row.3.key",
           "kind": "text",
           "role": "label",
-          "text": "Lobby client",
+          "text": "joinLobby",
           "rectIn": {
             "x": 0.71,
             "y": 2.37,
@@ -8096,7 +8096,7 @@
           "elementId": "status.missing.rows.row.3.value",
           "kind": "text",
           "role": "body",
-          "text": "the long poll for an opponent",
+          "text": "the long poll; ready and unready",
           "rectIn": {
             "x": 2.498,
             "y": 2.37,
@@ -8126,7 +8126,7 @@
           "elementId": "status.missing.rows.row.4.key",
           "kind": "text",
           "role": "label",
-          "text": "Match client",
+          "text": "matchState / openStream",
           "rectIn": {
             "x": 0.71,
             "y": 2.705,
@@ -8156,7 +8156,7 @@
           "elementId": "status.missing.rows.row.4.value",
           "kind": "text",
           "role": "body",
-          "text": "the stream, on top of IEventStream",
+          "text": "the state, then every resolved turn",
           "rectIn": {
             "x": 2.498,
             "y": 2.705,
@@ -8212,7 +8212,7 @@
           "elementId": "status.missing.rows.row.5.key",
           "kind": "text",
           "role": "label",
-          "text": "Command client",
+          "text": "sendCommand",
           "rectIn": {
             "x": 0.71,
             "y": 3.04,
@@ -8242,7 +8242,7 @@
           "elementId": "status.missing.rows.row.5.value",
           "kind": "text",
           "role": "body",
-          "text": "the UDP transport and the TOTP",
+          "text": "the TOTP-signed UDP command",
           "rectIn": {
             "x": 2.498,
             "y": 3.04,
@@ -8302,7 +8302,7 @@
           "elementId": "status.missing.rows.row.6.value",
           "kind": "text",
           "role": "body",
-          "text": "Python, C#, Rust and Go",
+          "text": "Python, C#, Rust and Go - all four shipped",
           "rectIn": {
             "x": 2.498,
             "y": 3.375,
@@ -8358,7 +8358,7 @@
           "elementId": "status.missing.rows.row.7.key",
           "kind": "text",
           "role": "label",
-          "text": "Install and export",
+          "text": "Still open",
           "rectIn": {
             "x": 0.71,
             "y": 3.71,
@@ -8388,7 +8388,7 @@
           "elementId": "status.missing.rows.row.7.value",
           "kind": "text",
           "role": "body",
-          "text": "cmake --install, a findable package",
+          "text": "The shared example bots",
           "rectIn": {
             "x": 2.498,
             "y": 3.71,
