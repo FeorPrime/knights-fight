@@ -98,6 +98,28 @@ Requires vcpkg packages: `curl openssl cpr nlohmann-json`.
 
 The client talks to `http://localhost:5000/api` by default (`kf.client/include/cfg/AppConfig.h`). Its game commands go to UDP **5050** by default, while the development API listens on **5051** — pass `--udp-port 5051` (or `KF_CLIENT_UDP_PORT=5051`) when you talk to a development server.
 
+## 6. SDK and bot (optional)
+
+```bash
+cd kf.sdk
+cmake -S . -B build && cmake --build build -j
+./build/test_sdk                 # and test_enums, test_models, test_otp, test_sse, test_cabi
+
+# The C ABI shared library: build/libkf_sdk_c.dylib (macOS) or .so (Linux)
+# The wrappers find it themselves, or take an explicit path:
+KF_SDK_LIBRARY=$PWD/build/libkf_sdk_c.dylib python3 -m pytest wrappers/python/tests
+```
+
+`kf.sdk/docs/status.md` is the honest list of what the SDK does **not** have yet — the shared example bots and the remaining SDK gaps. `cmake --install kf.sdk/build` installs the package `kf.sdk` (targets `kf::sdk`, `kf::sdk_c`); see `kf.sdk/docs/getting-started.md`. The desktop client runs on `kf::Client` now; the .NET bot uses the C# wrapper. The Python, C#, Rust and Go wrappers all bind the same C ABI.
+
+The bot registers its own challenger and plays matches. Its config contains a plaintext secret, so keep it out of git (the `bots/` directory is ignored). Run these from the repository root:
+
+```bash
+cd ../..
+dotnet run --project kf.bot -- create bots/my-bot.json MyBot
+dotnet run --project kf.bot -- run bots/my-bot.json --udp-port 5051
+```
+
 ## Ports cheat sheet
 
 | Port | Protocol | What runs there |
@@ -105,7 +127,7 @@ The client talks to `http://localhost:5000/api` by default (`kf.client/include/c
 | 5000 | HTTP | ASP.NET API **in development** — `Properties/launchSettings.json`; the Vite dev proxy and the client's `AppConfig.h` target it |
 | 8080 | HTTP | ASP.NET API **inside the container** — `ASPNETCORE_HTTP_PORTS=8080`, the Dockerfile's `EXPOSE` and nginx's `proxy_pass http://kf-api:8080`. Not published to the host by `compose.yaml` |
 | 5050 | UDP | Game command protocol (`UdpCommandService`) — one listener per UDP port; production and the container use **5050**, development runs use **5051** (`appsettings.Development.json`), see [Troubleshooting](#troubleshooting) |
-| 8081 | HTTP | Web UI container (`WEB_PORT` in compose) |
+| 8081 | HTTP | Web UI container (`WEB_PORT` in compose — the published port is currently commented out) |
 | 5173 | HTTP | Vite dev server |
 | 5432 | TCP | Postgres (`127.0.0.1:5432` in dev) |
 | 80 / 443 | HTTP(S) | nginx reverse proxy |
@@ -113,10 +135,24 @@ The client talks to `http://localhost:5000/api` by default (`kf.client/include/c
 ## Tests
 
 ```bash
+# .NET
 dotnet test kf.api.Tests          # xUnit — unit tests + endpoint contract tests
-cd kf.web_ui && bun run test      # Vitest — jsdom environment
-cd kf.client && ./build/test_otp  # Base32 round-trip + RFC 4226 HOTP vectors
-cd kf.web_ui && bun run lint      # oxlint
+dotnet test kf.game.Tests         # xUnit — the engine and the matchmaker
+dotnet test kf.bot.Tests          # xUnit — the bot against an in-process API
+
+# Web UI
+(cd kf.web_ui && bun run test)    # Vitest — jsdom environment
+(cd kf.web_ui && bun run lint)    # oxlint
+
+# C++ — standalone executables, do not use ctest
+(cd kf.client && ./build/test_config && ./build/test_board)
+(cd kf.sdk && ./build/test_sdk && ./build/test_enums && ./build/test_models && ./build/test_otp && ./build/test_sse && ./build/test_cabi && ./build/test_udp && ./build/test_auth && ./build/test_lobby && ./build/test_match && ./build/test_stream && ./build/test_command && ./build/test_client)
+
+# SDK language wrappers
+(cd kf.sdk/wrappers/python && python3 -m pytest tests)
+(cd kf.sdk/wrappers/dotnet && dotnet test Kf.Sdk.Tests/Kf.Sdk.Tests.csproj)
+(cd kf.sdk/wrappers/rust && cargo test --offline)
+(cd kf.sdk/wrappers/go && go test ./...)
 ```
 
 `kf.api.Tests/EndpointContractTests.cs` asserts the live route table and response shapes — run it after any API contract change.

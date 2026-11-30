@@ -1,5 +1,7 @@
 # Multi-Challenger Match Start — Implementation Plan
 
+> **Status (2026-11-30): implemented.** The JWT caller, the `409 Conflict` guard and the live-match reporting in the lobby read model are live and covered by `EndpointContractTests`. The checkboxes below are unticked; this is the design record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the lobby start matches the instant two or more challengers are ready, and let every challenger in a match — including one matched by somebody else's request — find out which match they are in.

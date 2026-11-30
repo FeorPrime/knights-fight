@@ -1,5 +1,7 @@
 # Challenger Avatars Implementation Plan
 
+> **Status (2026-11-30): implemented.** The endpoints, the 50×50 normalization, the ten bundled defaults, the ETag and the avatar tests are all in the code. The task checkboxes below were never ticked; read this file as the design record, not as pending work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let a challenger pick a PNG/JPG avatar, shrunk to 50×50 and stored in the database as a blob; assign a random one of ten bundled defaults when they pick nothing; and show the avatar on the leaderboard and in the desktop client.

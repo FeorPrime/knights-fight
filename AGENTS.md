@@ -18,6 +18,12 @@ dotnet run --project kf.api/kf.api.csproj --urls http://localhost:5000
 dotnet build knights_fight.slnx
 dotnet test kf.api.Tests
 dotnet test kf.game.Tests
+dotnet test kf.bot.Tests
+
+# Bot — build the native SDK, register once, then play matches
+cmake -S kf.sdk -B kf.sdk/build && cmake --build kf.sdk/build --target kf_sdk_c -j
+dotnet run --project kf.bot -- create bots/bot.json BotName
+dotnet run --project kf.bot -- run bots/bot.json
 
 # Web UI — http://localhost:5173 — Bun is the package manager and script runner
 cd kf.web_ui
@@ -32,7 +38,23 @@ docker build -t kf.web_ui:latest kf.web_ui
 docker run --rm -p 8081:80 kf.web_ui:latest
 
 # Desktop client (C++23 / CMake, needs vcpkg: curl openssl cpr nlohmann-json)
-cd kf.client && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
+(cd kf.client && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j)
+
+# SDK library + C ABI (CMake fetches cpr and nlohmann-json; needs OpenSSL)
+cmake -S kf.sdk -B kf.sdk/build && cmake --build kf.sdk/build -j
+# Install the package kf.sdk (targets kf::sdk, kf::sdk_c) and prove it with the consumer
+cmake --install kf.sdk/build --prefix kf.sdk/build/prefix
+cmake -S kf.sdk/tests/consumer -B kf.sdk/build/consumer -DCMAKE_PREFIX_PATH=$PWD/kf.sdk/build/prefix && cmake --build kf.sdk/build/consumer
+# The C ABI library plus the 13 test executables
+./kf.sdk/build/test_sdk        # and test_enums, test_models, test_otp, test_sse, test_cabi,
+                               #     test_udp, test_auth, test_lobby, test_match,
+                               #     test_stream, test_command, test_client
+
+# SDK wrappers
+(cd kf.sdk/wrappers/python && python3 -m pytest tests)
+(cd kf.sdk/wrappers/dotnet && dotnet test Kf.Sdk.Tests/Kf.Sdk.Tests.csproj)
+(cd kf.sdk/wrappers/rust && cargo test --offline)
+(cd kf.sdk/wrappers/go && go test ./...)
 ```
 
 ## Project layout
@@ -40,18 +62,21 @@ cd kf.client && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build 
 - `kf.api/` — ASP.NET Core 10 minimal API (EF Core + Npgsql, JWT bearer, RSA/AES-GCM crypto, UDP game protocol)
 - `kf.game/` — the game engine (fighters, weapons, bonuses, shrinking board) plus `GameManager` and the `Matchmaker`; `kf.api` references it
 - `kf.game.Tests/` — xUnit tests for the engine (28 tests)
-- `kf.api.Tests/` — xUnit test project (unit tests + `EndpointContractTests.cs`); 225 tests
+- `kf.api.Tests/` — xUnit test project (unit tests + `EndpointContractTests.cs`); 256 tests
+- `kf.bot/` — .NET 10 console challenger that registers, joins the lobby and plays over HTTP + UDP; it uses the C# SDK wrapper for the protocol and owns its match strategies
+- `kf.bot.Tests/` — xUnit strategy and SDK integration tests against an in-process Kestrel API
 - `kf.web_ui/` — React 19 + Vite 8 + Tailwind 4 + Zustand + React Query SPA (Bun, Vitest)
-- `kf.client/` — C++23 desktop client (CMake, OpenSSL, cpr, nlohmann-json)
+- `kf.client/` — C++23 desktop client (CMake, OpenSSL, cpr, nlohmann-json); links `kf.sdk` and runs on its `kf::Client` facade
   - `include/game/`, `src/game/` — the `game` namespace: the text board renderer
-  - `include/models/` — the request and response models of the auth and challenger endpoints
-  - `include/http/SseClient.h`, `include/http/SseFrameParser.h` — the Server-Sent Events client
-  - `include/services/MatchService.h` — the match state endpoint and the stream frames
-- `kf.sdk/` — the C++23 protocol library the client links: the error vocabulary, the configuration, the enums, the crypto primitives (`kf/sdk/crypto/`), the match models (`kf/sdk/Models.hpp`) and the UDP packet (`kf/sdk/UdpPacket.hpp`). Its `kf/sdk/c/` headers and the `kf_sdk_c` shared library are the **C ABI** — the seam a bot in another language binds to; the usage documentation lives in `kf.sdk/docs/`
+  - `include/services/AvatarService.h` — the one service the client still owns: the avatar upload
+  - `include/cfg/`, `src/cfg/` — the four-layer configuration and its loader
+  - the obsolete copies of the auth, challenger, match, UDP and SSE code are still on disk but **not built**; the protocol lives in `kf.sdk`
+- `kf.sdk/` — the C++23 protocol library: the error vocabulary, the configuration, the enums, the crypto primitives (`kf/sdk/crypto/`), the HTTP transport and event stream (`kf/sdk/http/`), the UDP transport (`kf/sdk/udp/`), the models (`kf/sdk/Models.hpp`), the **`kf::Client` facade** (`kf/sdk/Client.hpp`) over `AuthClient`, `LobbyClient`, `MatchClient`/`MatchStream` and `CommandClient`. Its `kf/sdk/c/` headers and the `kf_sdk_c` shared library are the **C ABI** — the seam a bot in another language binds to; the Python (`ctypes`), C# (P/Invoke), Rust (`libloading`) and Go (cgo) wrappers live in `kf.sdk/wrappers/`, and the usage documentation plus the honest status page live in `kf.sdk/docs/` (`status.md` lists what is not built yet)
+- `bots/` — local-only bot configs and published binaries; gitignored and holds plaintext bot secrets
 - `compose-modules/` — nginx + postgres compose fragments; `compose.yaml` — full stack
-- `readme.md` — project overview and endpoint table; `dev.readme.md` — local workflow; `kf.client/readme.md` — desktop client
-- `docs/superpowers/` — implementation plans and design specs (tracked in git)
-- `knights_fight.slnx` — the solution: `kf.api`, `kf.game`, `kf.api.Tests`, `kf.game.Tests`
+- `readme.md` — project overview and endpoint table; `dev.readme.md` — local workflow; `kf.client/readme.md` — desktop client; `kf.bot/readme.md` — bot
+- `docs/superpowers/` — implementation plans and design specs (tracked in git); each plan carries a status line, and the SDK plan is **partially** executed
+- `knights_fight.slnx` — the solution: `kf.api`, `kf.game`, `kf.api.Tests`, `kf.game.Tests`, `kf.bot`, `kf.bot.Tests`
 
 ## Architecture: three sources of truth — keep them aligned
 
@@ -84,9 +109,10 @@ Routing is case-insensitive, so `api/Auth` vs `api/auth` does not matter — but
 ### Remaining drift between the docs and the code
 
 There is none left. `readme.md` and `dev.readme.md` are both aligned with the code: the singular
-routes, the dev port 5000 and the two match routes are in their tables, the dev port 5051 is
-named where it matters, and neither document claims a legacy alias that the API does not serve.
-The code is authoritative.
+routes, the dev port 5000 and every match route (`api/match`, `api/match/stream`,
+`api/match/{id}`, its `state`, `stream` and `history` children) are in their tables, the dev port
+5051 is named where it matters, and neither document claims a legacy alias that the API does not
+serve. The code is authoritative.
 
 The two client-side bugs that used to live here are **fixed**: `kf.client/src/cfg/ConfigLoader.cpp`
 now uses the singular `/challenger/{id}/avatar`, and the client's default base URL is
@@ -122,9 +148,11 @@ Every route comes from `ApiMap.cs`.
 | POST | `api/challenger/{id}/avatar` | `ApiMap.Challenger.AVATAR` | `[Authorize]` (Bearer JWT) |
 | GET | `api/leaderboard` | `ApiMap.Leaderboard.GET_TOP` | none (`limit`, clamped 1–100, default 20) |
 | GET | `api/match` | `ApiMap.Match.GET_ALL` | none |
+| GET | `api/match/stream` | `ApiMap.Match.COLLECTION_STREAM` | none (SSE — live matches, re-sent when the collection changes) |
 | GET | `api/match/{id}` | `ApiMap.Match.GET_BY_ID` | none |
 | GET | `api/match/{id}/state` | `ApiMap.Match.STATE` | none |
-| GET | `api/match/{id}/stream` | `ApiMap.Match.STREAM` | none (SSE) |
+| GET | `api/match/{id}/stream` | `ApiMap.Match.STREAM` | none (SSE — state first, then every resolved turn) |
+| GET | `api/match/{id}/history` | `ApiMap.Match.HISTORY` | none (recorded turn frames, in turn order) |
 | POST | `api/lobby` | `ApiMap.Lobby.JOIN` | `[Authorize]` (Bearer JWT) — the caller is the JWT, not the body |
 | GET | `api/lobby/status` | `ApiMap.Lobby.STATUS` | none |
 | GET | `api/lobby` | `ApiMap.Lobby.JOIN` (alias) | none |
@@ -243,17 +271,21 @@ The encrypted POST flows (`POST /api/challenger`, `POST /api/auth/login`) need a
 - **Binding attributes belong on the override.** The framework binds the most-derived override and does not inherit binding attributes from the base — `[AsParameters]` / `[FromBody]` must sit on the override. This is called out in comments in `GetFilteredEndpoint.cs` and `EncryptedPostEndpoint.cs`; follow it.
 - **JSON:** camelCase for responses, source-generated via `AppJsonContext` (`JsonSourceGenerationOptions` with `PropertyNamingPolicy = CamelCase`). Request bodies decrypted from the envelope are deserialized with default options — PascalCase property names.
 - **Web UI:** TypeScript strict, `verbatimModuleSyntax`, `noUnusedLocals`/`noUnusedParameters` on; 4-space indent, single quotes; Tailwind utility classes inline; `cn()` helper for conditional classes; feature-first folders `entities / widgets / pages / shared / app`; barrel `index.ts` per entity and widget folder (the `shared/` folders have no barrels).
-- **Client:** the endpoint path defaults live in **two** places — `include/cfg/AppConfig.h` and the `CONFIG_KEYS` table in `src/cfg/ConfigLoader.cpp`. `AppConfig.h` says so in a comment. **Fix both or neither**: `ConfigLoader` rewrites every endpoint URL from its own table at startup, so `AppConfig.h` alone has no effect. The two newest keys are the match endpoints: `match-state-url` (`/match/{id}/state`) and `match-stream-url` (`/match/{id}/stream`).
+- **Client:** the endpoint path defaults live in **two** places — `include/cfg/AppConfig.h` and the `CONFIG_KEYS` table in `src/cfg/ConfigLoader.cpp`. `AppConfig.h` says so in a comment. **Fix both or neither**: `ConfigLoader` rewrites every endpoint URL from its own table at startup, so `AppConfig.h` alone has no effect. The two newest keys are the match endpoints: `match-state-url` (`/match/{id}/state`) and `match-stream-url` (`/match/{id}/stream`). The CLI translates the client's `cfg::AppConfig` into a `kf::Config` once, in `CliApp::sdkConfig`, and then uses only `kf::Client`.
+- **Bot:** `kf.bot` is .NET 10 with namespace `KnightFight.Bot`. It uses the C# SDK wrapper over the native C ABI for registration, login, lobby, match state and UDP commands. Build `kf_sdk_c` before running the bot or its integration tests.
+- **SDK:** C++23, the `kf` / `kf::crypto` / `kf::http` / `kf::udp` namespaces, every public fallible call returns `kf::Result<T>`, no exception crosses a public boundary, and no public header includes `cpr/cpr.h`. The crypto primitives follow the same rule — `kf::Result<T>`, with `ErrorCode::Crypto` (or `Protocol` for a malformed JWT). `kf::Client` composes the four clients and owns the session; the clients take `IHttpClient` / `IUdpClient` so they are testable without a network. The wrappers marshal the C ABI only and never re-implement the protocol. The C ABI delegates the session and client calls to the facade.
 - **Crypto:** never roll your own — `CryptoService` (RSA-OAEP-SHA256 + AES-256-GCM), `OtpService`, `Base32` are the sanctioned primitives.
 
 ## Testing instructions
 
 - Engine unit tests: `dotnet test kf.game.Tests` (xUnit — combat, movement, bonuses, shrinking board, matchmaker).
-- API unit tests: `dotnet test kf.api.Tests` (xUnit; OTP RFC, Base32, auth service, OTP seed provider, command processor).
+- API unit tests: `dotnet test kf.api.Tests` — 256 tests (xUnit; OTP RFC, Base32, auth service, OTP seed provider, command processor, match history, avatars, the public-key contract).
 - API contract tests: `kf.api.Tests/EndpointContractTests.cs` asserts the live route table, the leaderboard ordering, the SSE stream and the paged challenger shape via `WebApplicationFactory`. It runs against an in-memory database and binds UDP to an ephemeral port, so it needs no Postgres.
-- Web UI: `cd kf.web_ui && bun run test` (Vitest, jsdom). Tests sit next to the code as `*.test.ts`.
-- The client's tests are **separate CMake targets** — `test_config`, `test_udp`, `test_board`, `test_sse` and `test_match`, each a standalone executable with its own `main()`. None is registered with CTest, so `ctest` finds nothing. Run them directly: `./build/test_config`. The protocol code lives in the SDK now, so `test_models`, `test_otp` and the rest belong to `kf.sdk`, whose tests (`test_sdk`, `test_enums`, `test_models`, `test_otp`, `test_sse`, `test_cabi`) follow the same pattern.
-- **The client tests use a counting `check` helper, not `assert`.** A release build defines `NDEBUG`, and `assert` compiles the whole file away — the executable then reports success while testing nothing.
+- Bot tests: `dotnet test kf.bot.Tests` — strategy tests and SDK integration against an in-process Kestrel API (`CustomWebApplicationFactory`).
+- Web UI: `cd kf.web_ui && bun run test` (Vitest, jsdom; 13 files, 62 tests). Tests sit next to the code as `*.test.ts`.
+- The client's tests are **separate CMake targets** — `test_config` and `test_board`, each a standalone executable with its own `main()`. None is registered with CTest, so `ctest` finds nothing. Run them directly: `./build/test_config`. The protocol tests live in the SDK: `test_sdk`, `test_enums`, `test_models`, `test_otp`, `test_sse`, `test_cabi`, `test_udp`, `test_auth`, `test_lobby`, `test_match`, `test_stream`, `test_command` and `test_client`, all built into `kf.sdk/build/`.
+- The SDK's language wrappers have their own suites: `cd kf.sdk/wrappers/python && python3 -m pytest tests`, `cd kf.sdk/wrappers/dotnet && dotnet test Kf.Sdk.Tests/Kf.Sdk.Tests.csproj`, `cd kf.sdk/wrappers/rust && cargo test --offline`, and `cd kf.sdk/wrappers/go && go test ./...`.
+- **The client and SDK tests use a counting `check` helper, not `assert`.** A release build defines `NDEBUG`, and `assert` compiles the whole file away — the executable then reports success while testing nothing.
 - All tests must pass before opening a PR.
 
 ## PR & commit conventions
@@ -270,4 +302,5 @@ The encrypted POST flows (`POST /api/challenger`, `POST /api/auth/login`) need a
 - Never commit secrets. `CryptoService.STATIC_KEY` is generated per-process at startup and must not be hardcoded; the same applies to `CryptoService`'s in-memory RSA key.
 - `POST /api/challenger` and `POST /api/auth/login` accept RSA-OAEP-SHA256 encrypted payloads; the plaintext secret is hashed with SHA3-512 before storage (`CryptoService.GetHash`). Never log secrets or decrypted payloads.
 - The web UI requires no authorization — it calls only anonymous endpoints. Do not add auth to the frontend speculatively; the authenticated client is `kf.client`.
+- **Bot configs hold a plaintext secret.** `kf.bot create` writes one at a path you name (owner-only permissions on Unix); `bots/` is gitignored and is where local configs and published binaries live. Never commit a bot config, print its secret, or move one out of `bots/` without reason.
 - UDP commands authenticate with a per-challenger TOTP (`CommandProcessor.ValidateAuthenticationAsync`) and are rate-limited per challenger — keep both when extending the protocol.

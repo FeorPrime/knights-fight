@@ -1,5 +1,7 @@
 # Match Renderer and Interactive Client Implementation Plan
 
+> **Status (2026-11-30): implemented.** The state/history/stream endpoints, the web UI's `/match/{id}` page and the client's `match`, `watch` and `play` commands are live; the match history and result persistence landed on top later. The checkboxes below are unticked; this is the design record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the live state of a match visible and playable — a board renderer in the web UI driven by an event stream, and a desktop client that can watch a match and play it from an interactive prompt.

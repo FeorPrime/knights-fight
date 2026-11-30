@@ -1,5 +1,7 @@
 # kf.sdk Library Implementation Plan
 
+> **Status (2026-12-01): executed.** Tasks 1–14 are done — the library, the crypto, the HTTP and UDP transports, the auth/lobby/match/command clients, the `MatchStream`, the `kf::Client` facade, the C ABI and the install rules with the exported package (`kf::sdk`, `kf::sdk_c`, proven by `kf.sdk/tests/consumer/`). Deviations: `KF_SDK_INSTALL` defaults to `PROJECT_IS_TOP_LEVEL` so the embedded client build installs nothing, and `JSON_Install` is forced on so nlohmann_json's config lands in the prefix. The C ABI delegates session and client calls to the facade.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build `kf.sdk/` — a standalone C++23 library that owns the KnightFight client protocol (encrypted auth, lobby long-poll, match state + SSE stream, UDP game commands) and exposes it through a C++ API and a stable C ABI.

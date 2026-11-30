@@ -10,6 +10,7 @@ The repository holds three clients and one server:
 | `kf.web_ui/` | React 19, Vite 8, Tailwind 4, Zustand, React Query | Browser client — leaderboard, newcomers, matches, lobby |
 | `kf.client/` | C++23, CMake, OpenSSL, cpr | Desktop client with encrypted authentication |
 | `kf.bot/` | .NET 10 | Automated challenger — see `kf.bot/readme.md` |
+| `kf.sdk/` | C++23, CMake, cpr, OpenSSL | The game protocol as a library — `kf::Client`, the C ABI and the Python, C#, Rust and Go wrappers; see `kf.sdk/docs/` |
 | `compose.yaml` | Docker + nginx | Full stack: Postgres, API, web UI, reverse proxy |
 
 ---
@@ -55,6 +56,7 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 | GET | `api/match/{id}/history` | Recorded turn frames in chronological order | none |
 | POST | `api/lobby` | Join the waiting list; holds the request until a match starts, `408` when none does | **Bearer JWT** |
 | GET | `api/lobby/status` (alias `api/lobby`) | Lobby status — waiting count, queue, and the live match of every fighter | none |
+| GET | `api/news` | The most recent finished fights — who defeated who (`limit`, 1–100) | none |
 | GET | `/api/test/auth` | Bearer-token check endpoint | **Bearer JWT** |
 | GET | `/api/test/otp` | Validate a TOTP code | none |
 
@@ -101,7 +103,7 @@ A match can be watched: the API publishes the state of one match and every turn 
 
 `[Authorize]` is applied to three routes — `GET /api/test/auth`, `POST /api/lobby` and `POST api/challenger/{id}/avatar`. There is no fallback policy and no global auth filter, so every other endpoint is anonymous. The encrypted POST bodies carry their own protection: the payload is sealed with the server's RSA-OAEP-SHA256 public key, and the plaintext secret is hashed with SHA3-512 before storage.
 
-The web UI therefore needs **no** auth flow. The full login flow (client keypair → encrypted login → JWT + OTP seed → TOTP) is implemented by `kf.client` and `kf.bot`.
+The web UI therefore needs **no** auth flow. The full login flow lives in `kf.sdk`. The desktop client uses `kf::Client` and the bot uses the C# wrapper over the native C ABI.
 
 ### Ports
 
@@ -109,8 +111,9 @@ The web UI therefore needs **no** auth flow. The full login flow (client keypair
 |---|---|---|
 | 5000 | HTTP | ASP.NET API **in development** — `kf.api/Properties/launchSettings.json`; the Vite dev proxy and the client's `AppConfig.h` target it |
 | 8080 | HTTP | ASP.NET API **inside the container** — `ASPNETCORE_HTTP_PORTS=8080`, the Dockerfile's `EXPOSE`, and nginx's `proxy_pass http://kf-api:8080`. Not published to the host |
-| 8081 | HTTP | Web UI container (`compose.yaml`, `WEB_PORT`) |
+| 8081 | HTTP | Web UI container (`compose.yaml`, `WEB_PORT` — the published port is currently commented out) |
 | 5050 | UDP | Game command protocol — `UdpCommandService` listens here |
+| 5051 | UDP | The same listener **in development** (`appsettings.Development.json`); pass `--udp-port 5051` to `kf.client` or `kf.bot` |
 | 5173 | HTTP | Vite dev server (`kf.web_ui`) |
 | 80 / 443 | HTTP(S) | nginx reverse proxy (`compose-modules/nginx`) |
 
@@ -213,7 +216,8 @@ MVP covers: spawn, sword / spear / shield, movement, hits.
 
 ### Next
 
-- Persist match results so the leaderboard reflects real fights.
+- Exercise a full UDP packet-to-`TurnResult` round trip in an end-to-end test.
+- Move the SDK's C ABI onto the `kf::Client` facade, and add the shared example bots (see `kf.sdk/docs/status.md`).
 
 ---
 
@@ -235,6 +239,12 @@ knights_fight/
 │   └── nginx.conf        # SPA fallback + cache policy
 ├── kf.client/            # C++23 desktop client
 ├── kf.bot/               # .NET automated challenger
+├── kf.bot.Tests/         # xUnit — the bot against an in-process API
+├── kf.sdk/               # C++23 protocol library, kf::Client, C ABI and four wrappers
+│   ├── include/ src/     # the library, the facade and the C ABI
+│   ├── wrappers/         # python (ctypes), dotnet (P/Invoke), rust (libloading), go (cgo)
+│   └── docs/             # usage docs + client.md + status.md
+├── bots/                 # gitignored local bot configs and build output
 ├── compose-modules/      # nginx + postgres compose fragments
 ├── compose.yaml          # full stack
 ├── dev.readme.md         # local development workflow
@@ -273,6 +283,6 @@ An automated deployment script `install.sh` is provided for Linux hosts to conti
 
 ## Known gaps
 
-- **Matches are not persisted.** They live in the API's in-memory `GameManager`, so a restart loses them and the leaderboard is not fed by real fights yet.
+- **Live matches live in memory, their history does not.** The running state is held by `GameManager`, so a restart loses a game in progress; every resolved turn and the final result are persisted (`StoredMatchTurns`, `MatchHistoryStore`), which is what feeds the leaderboard and the recorded-match endpoints.
 - **No end-to-end match run is exercised in tests.** `TurnService` paces `TickAllActiveGames()` and `CommandProcessorTests` cover the queue path, but nothing asserts a full UDP packet-to-`TurnResult` round trip through the running server.
 - The web UI's leaderboard shows no draws — the leaderboard response carries wins, losses and score, but not the draw count.

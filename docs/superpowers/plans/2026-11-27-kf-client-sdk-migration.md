@@ -1,5 +1,7 @@
 # kf.client Migration onto the kf.sdk Library — Implementation Plan
 
+> **Status (2026-11-30): done.** The client links `kf_sdk`, the CLI is rewritten against `kf::Client` — the same commands, output and exit codes — the client's tests are `test_config` and `test_board`, and the guides record the split. The obsolete copies of the service layer are unreferenced by the build and pending removal. Note that `executeSendCmd` keeps its `--host/--port/--seq` flags and `ready` keeps its unready mode, which the plan's snippets had dropped.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make `kf.client` a pure application — the CLI, the layered configuration, the text board and the avatar upload — that gets the whole game protocol from `kf.sdk` instead of owning it.

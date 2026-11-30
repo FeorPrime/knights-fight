@@ -1,5 +1,7 @@
 # Lobby Match Start Implementation Plan
 
+> **Status (2026-11-30): implemented.** `Matchmaker`, `LobbyMatchService` and the long-polling `POST api/lobby` are live and covered by the API and contract tests. The checkboxes below are unticked; this is the design record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** When two or more challengers in the lobby are ready, pair them up and start a real match through `kf.game`, and make the started match visible to the player who was matched.
