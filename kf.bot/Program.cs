@@ -1,36 +1,41 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Kf.Sdk;
 using KnightFight.Bot;
 
 return await BotProgram.RunAsync(args);
 
 namespace KnightFight.Bot
 {
-    public record BotConfig(string Name, string Secret, string ApiUrl, string UdpHost, int UdpPort);
+    public record BotConfig(string Name, string Secret, string ApiUrl, string? UdpHost, int UdpPort, Strategy Strategy = Strategy.Duel);
 
     public static class BotProgram
     {
-        private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+        private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+        {
+            WriteIndented = true,
+            Converters = { new JsonStringEnumConverter<Strategy>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
+        };
 
         public static async Task<int> RunAsync(string[] args)
         {
             if (args.Length < 2 || (args[0] != "create" && args[0] != "run"))
             {
-                Console.Error.WriteLine("Usage: kf.bot create <config.json> <name> [--api URL] [--udp-port PORT] | run <config.json> [--api URL] [--udp-port PORT]");
+                Console.Error.WriteLine("Usage: kf.bot create <config.json> <name> [--api URL] [--udp-host HOST] [--udp-port PORT] | run <config.json> [--api URL] [--udp-host HOST] [--udp-port PORT]");
                 return 1;
             }
 
             using var stop = new CancellationTokenSource();
-            Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+            ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
+            Console.CancelKeyPress += cancel;
             try
             {
                 var create = args[0] == "create";
                 if (create && (args.Length < 3 || args[2].StartsWith("--"))) throw new ArgumentException("A challenger name is required.");
                 var api = (string?)null;
+                string? udpHost = null;
                 int? port = null;
                 for (var i = create ? 3 : 2; i < args.Length; i++)
                 {
@@ -38,6 +43,7 @@ namespace KnightFight.Bot
                     switch (args[i++])
                     {
                         case "--api": api = args[i]; break;
+                        case "--udp-host": udpHost = args[i]; break;
                         case "--udp-port": port = int.Parse(args[i]); break;
                         default: throw new ArgumentException($"Unknown option {args[i - 1]}.");
                     }
@@ -48,20 +54,29 @@ namespace KnightFight.Bot
                 if (create)
                 {
                     if (File.Exists(path)) throw new IOException("Config file already exists.");
-                    config = new BotConfig(args[2], Convert.ToHexString(RandomNumberGenerator.GetBytes(16)), api ?? "http://localhost:5000/api/", "127.0.0.1", port ?? 5050);
+                    config = new BotConfig(args[2], Convert.ToHexString(RandomNumberGenerator.GetBytes(16)), api ?? "http://localhost:5000/api/", udpHost, port ?? 5050);
                 }
                 else
                 {
                     config = JsonSerializer.Deserialize<BotConfig>(await File.ReadAllTextAsync(path, stop.Token), JsonOptions)
                              ?? throw new InvalidDataException("Invalid bot config.");
-                    config = config with { ApiUrl = api ?? config.ApiUrl, UdpPort = port ?? config.UdpPort };
+                    config = config with { ApiUrl = api ?? config.ApiUrl, UdpHost = udpHost ?? config.UdpHost, UdpPort = port ?? config.UdpPort };
                 }
                 if (string.IsNullOrWhiteSpace(config.Name) || string.IsNullOrWhiteSpace(config.Secret) || config.UdpPort is < 1 or > 65535)
                     throw new ArgumentException("Config must contain a name, secret, and valid UDP port.");
-                var baseUri = new Uri(config.ApiUrl.TrimEnd('/') + "/", UriKind.Absolute);
-                if (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("API URL must use HTTP or HTTPS.");
-                using var http = new HttpClient { BaseAddress = baseUri, Timeout = TimeSpan.FromSeconds(90) };
-                var auth = new AuthClient(http);
+                if (!Uri.TryCreate(config.ApiUrl, UriKind.Absolute, out var baseUri) ||
+                    baseUri.Scheme is not ("http" or "https") ||
+                    baseUri.UserInfo.Length != 0 || baseUri.Query.Length != 0 || baseUri.Fragment.Length != 0)
+                    throw new ArgumentException("API URL must be an absolute HTTP or HTTPS base URL.");
+                var baseUrl = baseUri.AbsoluteUri.TrimEnd('/');
+                var host = config.UdpHost ?? baseUri.IdnHost;
+                if (host.StartsWith('[') && host.EndsWith(']')) host = host[1..^1];
+                if (Uri.CheckHostName(host) == UriHostNameType.Unknown || Encoding.UTF8.GetByteCount(host) >= 64)
+                    throw new ArgumentException("UDP host must be a hostname or IP address of at most 63 bytes.");
+                if (Encoding.UTF8.GetByteCount(baseUrl) >= 256 || Encoding.UTF8.GetByteCount(config.Name) >= 64)
+                    throw new ArgumentException("The SDK supports API URLs up to 255 bytes and names up to 63 bytes.");
+
+                using var client = Client.Open(new Config { BaseUrl = baseUrl, UdpHost = host, UdpPort = config.UdpPort });
                 if (create)
                 {
                     // Reserve the file before registering so an existing config cannot be overwritten.
@@ -69,75 +84,85 @@ namespace KnightFight.Bot
                     if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
                     await using (var file = new FileStream(path, options))
                     {
-                        await JsonSerializer.SerializeAsync(file, config, JsonOptions, stop.Token);
+                        await JsonSerializer.SerializeAsync(file, config with { UdpHost = host }, JsonOptions, stop.Token);
                     }
-                    await auth.RegisterAsync(config.Name, config.Secret, stop.Token);
+                    stop.Token.ThrowIfCancellationRequested();
+                    client.CreateChallenger(config.Name, config.Secret);
                     Console.WriteLine($"Registered {config.Name}; credentials saved to {path}.");
                     return 0;
                 }
-                await RunBotAsync(http, auth, config, baseUri.Host, stop.Token);
+                await RunBotAsync(client, config, stop.Token);
                 return 0;
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return 0; }
             catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+            finally { Console.CancelKeyPress -= cancel; }
         }
 
-        private static async Task RunBotAsync(HttpClient http, AuthClient auth, BotConfig config, string host, CancellationToken ct)
+        private static async Task RunBotAsync(Client client, BotConfig config, CancellationToken ct)
         {
-            BotSession? session = null;
-            using var udp = new UdpClient();
+            bool loggedIn = false;
             uint sequence = 0;
+            string? matchId = null;
+            int lastTurn = -1;
+            var strategy = new BotStrategy(config.Strategy);
             while (!ct.IsCancellationRequested)
             {
                 try
                 {
-                    session ??= await auth.LoginAsync(config.Name, config.Secret, ct);
-                    using var request = new HttpRequestMessage(HttpMethod.Post, "lobby");
-                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Jwt);
-                    request.Content = JsonContent.Create(new { challengerName = config.Name, isReady = true });
-                    using var response = await http.SendAsync(request, ct);
-                    if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound)
+                    if (!loggedIn)
                     {
-                        session = null;
+                        client.Login(config.Name, config.Secret);
+                        loggedIn = true;
+                    }
+
+                    if (matchId is null)
+                    {
+                        matchId = FindMatch(client, config.Name);
+                        if (string.IsNullOrEmpty(matchId))
+                        {
+                            matchId = null;
+                            await Task.Delay(1000, ct);
+                            continue;
+                        }
+                        strategy = new BotStrategy(config.Strategy);
+                        lastTurn = -1;
+                        Console.WriteLine($"Playing match {matchId} using {config.Strategy}.");
+                    }
+
+                    ct.ThrowIfCancellationRequested();
+                    var state = client.MatchState(matchId);
+                    if (!BotStrategy.IsInProgress(state))
+                    {
+                        Console.WriteLine($"Match {matchId} finished.");
+                        matchId = null;
                         continue;
                     }
-                    if (response.StatusCode == HttpStatusCode.RequestTimeout) continue;
-                    string? matchId;
-                    if (response.StatusCode == HttpStatusCode.Conflict)
+
+                    if (state.TurnNumber > lastTurn)
                     {
-                        var lobby = await http.GetFromJsonAsync<LobbyStatus>("lobby/status", ct);
-                        matchId = lobby?.Players.FirstOrDefault(p => string.Equals(p.Name, config.Name, StringComparison.OrdinalIgnoreCase))?.MatchId;
-                        if (matchId is null) { session = null; await Task.Delay(1000, ct); continue; }
-                    }
-                    else
-                    {
-                        response.EnsureSuccessStatusCode();
-                        matchId = (await response.Content.ReadFromJsonAsync<LobbyResponse>(ct))?.MatchId;
-                    }
-                    if (matchId is null) { await Task.Delay(1000, ct); continue; }
-                    Console.WriteLine($"Playing match {matchId}.");
-                    var lastTurn = -1;
-                    while (true)
-                    {
-                        var state = await http.GetFromJsonAsync<MatchState>($"match/{Uri.EscapeDataString(matchId)}/state", ct)
-                                    ?? throw new InvalidDataException("Empty match state.");
-                        if (!string.Equals(state.Status, "InProgress", StringComparison.OrdinalIgnoreCase)) break;
-                        if (state.TurnNumber != lastTurn)
+                        if (strategy.Choose(state, config.Name) is { } command)
                         {
-                            var command = BotStrategy.Choose(state, config.Name);
-                            Console.WriteLine("Turn {0}, choose: {1}",state.TurnNumber, command);
-                            if (command is not null)
-                            {
-                                var packet = JsonSerializer.SerializeToUtf8Bytes(new { v = 1, seq = sequence++, ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), n = config.Name, otp = BotStrategy.GenerateOtp(session.OtpSeed, DateTimeOffset.UtcNow), cmd = command });
-                                await udp.SendAsync(packet, packet.Length, config.UdpHost, config.UdpPort);
-                            }
-                            lastTurn = state.TurnNumber;
+                            client.SendCommand(command, sequence++);
+                            Console.WriteLine($"Turn {state.TurnNumber}, chose {command}.");
                         }
-                        await Task.Delay(150, ct);
+                        lastTurn = state.TurnNumber;
                     }
-                    Console.WriteLine($"Match {matchId} finished.");
+                    await Task.Delay(150, ct);
                 }
-                catch (Exception ex) when (ex is HttpRequestException or SocketException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
+                catch (SdkException ex) when (ex.HttpStatus == 408)
+                {
+                    continue;
+                }
+                catch (SdkException ex) when (loggedIn && (ex.HttpStatus is 401 or 404))
+                {
+                    if (matchId is not null && ex.HttpStatus == 404)
+                        matchId = null;
+                    else
+                        loggedIn = false;
+                    await Task.Delay(1000, ct);
+                }
+                catch (SdkException ex) when (ex.Code is SdkErrorCode.Transport or SdkErrorCode.Timeout || ex.HttpStatus >= 500)
                 {
                     Console.Error.WriteLine($"Connection error: {ex.Message}; retrying.");
                     await Task.Delay(2000, ct);
@@ -145,8 +170,17 @@ namespace KnightFight.Bot
             }
         }
 
-        private record LobbyResponse(string? MatchId);
-        private record LobbyStatus(LobbyPlayer[] Players);
-        private record LobbyPlayer(string Name, string? MatchId);
+        private static string? FindMatch(Client client, string name)
+        {
+            try
+            {
+                return client.LobbyJoin().MatchId;
+            }
+            catch (SdkException ex) when (ex.Code == SdkErrorCode.Conflict)
+            {
+                return client.LobbyStatus().Players
+                    .FirstOrDefault(player => string.Equals(player.Name, name, StringComparison.OrdinalIgnoreCase))?.MatchId;
+            }
+        }
     }
 }

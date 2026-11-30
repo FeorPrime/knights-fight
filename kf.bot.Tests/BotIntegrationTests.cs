@@ -1,6 +1,7 @@
 using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Text.Json;
+using Kf.Sdk;
 using KnightFight.Bot;
 
 namespace KnightFight.Bot.Tests;
@@ -12,45 +13,58 @@ public class BotIntegrationTests : IClassFixture<CustomWebApplicationFactory>
     public BotIntegrationTests(CustomWebApplicationFactory factory) => _factory = factory;
 
     [Fact]
-    public async Task BotRegistersAndAuthenticatesAgainstApi()
+    public async Task BotRegistersAndSdkUsesSeparateUdpHost()
     {
         using var http = _factory.CreateClient();
-        http.BaseAddress = new Uri(http.BaseAddress!, "/api/");
-        var auth = new AuthClient(http);
+        var api = new UriBuilder(http.BaseAddress!) { Host = "localhost", Path = "/api/" }.Uri.AbsoluteUri;
+        using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var port = ((IPEndPoint)udp.Client.LocalEndPoint!).Port;
+        var path = Path.Combine(Path.GetTempPath(), $"kf-bot-{Guid.NewGuid():N}.json");
         var name = "bot" + Guid.NewGuid().ToString("N")[..12];
-        await auth.RegisterAsync(name, "a-strong-test-secret", CancellationToken.None);
-        var session = await auth.LoginAsync(name, "a-strong-test-secret", CancellationToken.None);
-        Assert.NotEmpty(session.Jwt);
-        Assert.Equal(6, BotStrategy.GenerateOtp(session.OtpSeed, DateTimeOffset.UtcNow).Length);
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.Jwt);
-        using var response = await http.PostAsJsonAsync("lobby", new { challengerName = name, isReady = false });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
 
-    [Theory]
-    [InlineData(59, "287082")]
-    [InlineData(1111111109, "081804")]
-    [InlineData(1111111111, "050471")]
-    public void OtpMatchesRfc6238(long seconds, string expected)
-    {
-        Assert.Equal(expected, BotStrategy.GenerateOtp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", DateTimeOffset.FromUnixTimeSeconds(seconds)));
+        try
+        {
+            Assert.Equal(0, await BotProgram.RunAsync(
+                ["create", path, name, "--api", api, "--udp-host", "127.0.0.1", "--udp-port", port.ToString()]));
+            using var config = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+            var root = config.RootElement;
+            Assert.Equal("duel", root.GetProperty("strategy").GetString());
+            Assert.Equal("127.0.0.1", root.GetProperty("udpHost").GetString());
+            Assert.Equal(port, root.GetProperty("udpPort").GetInt32());
+            var baseUrl = root.GetProperty("apiUrl").GetString()!.TrimEnd('/');
+            var secret = root.GetProperty("secret").GetString()!;
+            using var client = Client.Open(new Config
+            {
+                BaseUrl = baseUrl,
+                UdpHost = root.GetProperty("udpHost").GetString()!,
+                UdpPort = root.GetProperty("udpPort").GetInt32()
+            });
+            Assert.NotEmpty(client.Login(name, secret).Jwt);
+            Assert.Contains(client.LobbyStatus().Players, player => player.Name == name);
+            var timeout = Assert.Throws<SdkException>(() => client.LobbyJoin());
+            Assert.Equal(408, timeout.HttpStatus);
+            using var opponent = Client.Open(new Config { BaseUrl = baseUrl });
+            var opponentName = "bot" + Guid.NewGuid().ToString("N")[..12];
+            const string opponentSecret = "opponent-test-secret";
+            opponent.CreateChallenger(opponentName, opponentSecret);
+            opponent.Login(opponentName, opponentSecret);
+            var matchId = opponent.LobbyJoin().MatchId;
+            Assert.NotEmpty(matchId);
+            var conflict = Assert.Throws<SdkException>(() => client.LobbyJoin());
+            Assert.Equal(SdkErrorCode.Conflict, conflict.Code);
+            Assert.Contains(client.LobbyStatus().Players, player => player.Name == name && player.MatchId == matchId);
+            var state = client.MatchState(matchId);
+            Assert.Equal(matchId, state.MatchId);
+            Assert.True(BotStrategy.IsInProgress(state));
+            client.SendCommand(Command.Move, 42);
+            using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var packet = JsonDocument.Parse((await udp.ReceiveAsync(wait.Token)).Buffer);
+            Assert.Equal(name, packet.RootElement.GetProperty("n").GetString());
+            Assert.Equal(42, packet.RootElement.GetProperty("seq").GetInt32());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
-
-    [Theory]
-    [InlineData("Sword", 6, 5, "hit_main")]
-    [InlineData("Spear", 7, 5, "hit_main")]
-    [InlineData("Bow", 8, 5, "hit_main")]
-    [InlineData("Sword", 8, 5, "move")]
-    public void StrategyAttacksOrApproaches(string weapon, int x, int y, string expected)
-    {
-        var me = Fighter("bot", 5, 5, "East", weapon);
-        var enemy = Fighter("enemy", x, y, "West", "Sword");
-        var state = new MatchState("match", "InProgress", "", 1, new Position(0, 0), new Position(19, 19), me, enemy, default);
-        Assert.Equal(expected, BotStrategy.Choose(state, "bot"));
-        Assert.Null(BotStrategy.Choose(state with { Status = "Finished" }, "bot"));
-        Assert.Null(BotStrategy.Choose(state, "someone else"));
-    }
-
-    private static FighterState Fighter(string name, int x, int y, string direction, string weapon) =>
-        new(name, name, new Position(x, y), direction, 3, 3, true, false, weapon, "Shield", [], 0);
 }

@@ -22,4 +22,5 @@
   <Project Path="kf.bot.Tests\kf.bot.Tests.csproj" />
   <Project Path="kf.game.Tests\kf.game.Tests.csproj" />
   <Project Path="kf.game\kf.game.csproj" />
+  <Project Path="kf.sdk/wrappers/dotnet/Kf.Sdk/Kf.Sdk.csproj" />
 </Solution>

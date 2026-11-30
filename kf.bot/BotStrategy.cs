@@ -1,115 +1,184 @@
-using System.Buffers.Binary;
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text.Json;
+using Kf.Sdk;
 
 namespace KnightFight.Bot;
 
-public record Position(int X, int Y);
-
-public record FighterState(
-    string Id, string Name, Position Position, string Direction, int HitPoints,
-    int MaxHitPoints, bool IsAlive, bool IsShieldActive, string MainWeapon,
-    string OffhandItem, IReadOnlyList<string> ActiveBonuses, int BufferedMovesCount);
-
-public record MatchState(
-    string MatchId, string Status, string Winner, int TurnNumber, Position BoundsMin,
-    Position BoundsMax, FighterState Fighter1, FighterState Fighter2, JsonElement Bonuses);
-
-public static class BotStrategy
+public enum Strategy
 {
-    private static readonly (int X, int Y)[] Deltas = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+    Duel,
+    Center,
+    BonusThenCenter,
+    Flank,
+    BonusThenDuel
+}
 
-    public static string? Choose(MatchState state, string botName)
+public sealed class BotStrategy(Strategy strategy)
+{
+    private static readonly Position[] Deltas = [new(0, -1), new(1, 0), new(0, 1), new(-1, 0)];
+    private Position? _bonusTarget;
+    private bool _pursuedBonus;
+    private int _lastShieldTurn = -2;
+
+    public static bool IsInProgress(MatchState state) =>
+        string.Equals(state.Status, "InProgress", StringComparison.OrdinalIgnoreCase);
+
+    public Command? Choose(MatchState state, string botName)
     {
-        if (state is null || !string.Equals(state.Status, "InProgress", StringComparison.OrdinalIgnoreCase)) return null;
-        var me = string.Equals(state.Fighter1?.Name, botName, StringComparison.OrdinalIgnoreCase) ? state.Fighter1
-            : string.Equals(state.Fighter2?.Name, botName, StringComparison.OrdinalIgnoreCase) ? state.Fighter2 : null;
-        if (me is null || !me.IsAlive) return null;
-        var enemy = ReferenceEquals(me, state.Fighter1) ? state.Fighter2 : state.Fighter1;
-        if (enemy is null || !enemy.IsAlive || me.Position is null || enemy.Position is null || state.BoundsMin is null || state.BoundsMax is null) return null;
-        int facing = Array.FindIndex(new[] { "North", "East", "South", "West" },
-            d => string.Equals(d, me.Direction, StringComparison.OrdinalIgnoreCase));
-        if (facing < 0 || !new[] { "Sword", "Spear", "Bow" }.Contains(me.MainWeapon, StringComparer.OrdinalIgnoreCase)) return null;
+        if (!IsInProgress(state)) return null;
+        var first = string.Equals(state.Fighter1.Name, botName, StringComparison.OrdinalIgnoreCase);
+        var me = first ? state.Fighter1 : state.Fighter2;
+        var enemy = first ? state.Fighter2 : state.Fighter1;
+        if (!string.Equals(me.Name, botName, StringComparison.OrdinalIgnoreCase) ||
+            !me.IsAlive || !enemy.IsAlive || me.BufferedMovesCount > 0) return null;
 
-        bool reverse = me.ActiveBonuses?.Contains("Reverse", StringComparer.OrdinalIgnoreCase) == true;
-        int steps = me.ActiveBonuses?.Contains("Horse", StringComparer.OrdinalIgnoreCase) == true ? 2 : 1;
-        var start = (me.Position.X, me.Position.Y, facing);
-        bool inside = Inside(start.X, start.Y, state.BoundsMin, state.BoundsMax, 0);
-        if (inside && CanHit(start.X, start.Y, facing, enemy.Position, me.MainWeapon)) return "hit_main";
+        var start = new Pose(me.Position, me.Direction);
+        bool useTactics = strategy != Strategy.Duel;
+        bool Threatened(Position position) =>
+            CanHit(new Pose(enemy.Position, enemy.Direction), position, enemy.MainWeapon);
+        bool Flanking(Position position) => Forward(enemy.Position, enemy.Direction, position) <= 0;
+        bool CanAttack(Pose pose) => CanHit(pose, enemy.Position, me.MainWeapon);
+        var center = new Position((state.BoundsMin.X + state.BoundsMax.X) / 2,
+            (state.BoundsMin.Y + state.BoundsMax.Y) / 2);
+        bool NearCenter(Position position) =>
+            Math.Abs(position.X - center.X) <= 1 && Math.Abs(position.Y - center.Y) <= 1;
 
-        // Prefer paths that end inside the next shrinking ring, then fall back to current bounds.
-        for (int margin = 1; margin >= 0; margin--)
+        var steps = me.ActiveBonuses.Contains("Horse", StringComparer.OrdinalIgnoreCase) ? 2 : 1;
+        var reverse = me.ActiveBonuses.Contains("Reverse", StringComparer.OrdinalIgnoreCase);
+        bool Inside(Position position, int margin = 0) =>
+            position.X >= state.BoundsMin.X + margin && position.X <= state.BoundsMax.X - margin &&
+            position.Y >= state.BoundsMin.Y + margin && position.Y <= state.BoundsMax.Y - margin;
+        int DistanceToBounds(Position position) =>
+            Math.Max(0, state.BoundsMin.X - position.X) + Math.Max(0, position.X - state.BoundsMax.X) +
+            Math.Max(0, state.BoundsMin.Y - position.Y) + Math.Max(0, position.Y - state.BoundsMax.Y);
+
+        var paths = FindPaths(start, steps, reverse, enemy.Position, DistanceToBounds, Threatened, useTactics);
+        if (!Inside(me.Position))
+            return paths.FirstOrDefault(path => Inside(path.Pose.Position, 1))?.First
+                ?? paths.FirstOrDefault(path => Inside(path.Pose.Position))?.First;
+
+        if (useTactics && me.OffhandItem == OffhandItem.Hammer &&
+            Advance(start, 1) == enemy.Position)
         {
-            if (state.BoundsMin.X + margin > state.BoundsMax.X - margin || state.BoundsMin.Y + margin > state.BoundsMax.Y - margin) continue;
-            var queue = new Queue<((int X, int Y, int Direction) Node, string? First)>();
-            var seen = new HashSet<(int X, int Y, int Direction)> { start };
-            queue.Enqueue((start, null));
-            while (queue.TryDequeue(out var item))
-            {
-                var (x, y, direction) = item.Node;
-                if (item.First is not null && Inside(x, y, state.BoundsMin, state.BoundsMax, margin) &&
-                    (CanHit(x, y, direction, enemy.Position, me.MainWeapon) || !inside)) return item.First;
+            var pushed = Advance(start with { Position = enemy.Position }, 2);
+            bool breaksSpearAttack = enemy.MainWeapon == MainWeapon.Spear && Threatened(me.Position) &&
+                !CanHit(new Pose(pushed, enemy.Direction), me.Position, enemy.MainWeapon);
+            if (!Inside(pushed) || breaksSpearAttack) return Command.HitOff;
+        }
 
-                void Add((int X, int Y, int Direction) next, string command)
+        bool canAttack = CanAttack(start);
+        if (useTactics && NearCenter(me.Position) && me.OffhandItem == OffhandItem.Shield &&
+            !canAttack && Threatened(me.Position) && Forward(me.Position, me.Direction, enemy.Position) > 0 &&
+            state.TurnNumber > _lastShieldTurn + 1)
+        {
+            _lastShieldTurn = state.TurnNumber;
+            return Command.HitOff;
+        }
+
+        if (canAttack && strategy != Strategy.BonusThenDuel && (strategy != Strategy.Flank || Flanking(me.Position))) return Command.HitMain;
+
+        if ((strategy is Strategy.BonusThenCenter or Strategy.BonusThenDuel) && !_pursuedBonus)
+        {
+            if (_bonusTarget == me.Position)
+                _pursuedBonus = true;
+            else
+            {
+                var anyBonus = strategy == Strategy.BonusThenDuel;
+                var bonuses = state.Bonuses.Where(bonus =>
+                    !bonus.IsCollected && !bonus.IsDestroyed &&
+                    (anyBonus || Inside(bonus.Position, 1) &&
+                        (bonus.Type == BonusType.Ring ||
+                         bonus.Type == BonusType.Heart && me.HitPoints < me.MaxHitPoints)))
+                    .Select(bonus => bonus.Position).ToHashSet();
+                var bonusPaths = anyBonus && bonuses.Count > 0
+                    ? FindPaths(start, steps, reverse, enemy.Position, DistanceToBounds, Threatened, false)
+                    : paths;
+                var pickup = bonusPaths.FirstOrDefault(path => bonuses.Contains(path.Pose.Position));
+                if (pickup is not null)
                 {
-                    if (seen.Add(next)) queue.Enqueue((next, item.First ?? command));
+                    _bonusTarget = pickup.Pose.Position;
+                    return pickup.First;
                 }
-                Add((x, y, (direction + 3) % 4), "turn left");
-                Add((x, y, (direction + 1) % 4), "turn right");
-                var delta = Deltas[(direction + (reverse ? 2 : 0)) % 4];
-                int nx = x + delta.X * steps, ny = y + delta.Y * steps;
-                // Permit recovery from outside, but never move farther away from the board.
-                if (Inside(nx, ny, state.BoundsMin, state.BoundsMax, 0) ||
-                    (!inside && DistanceToBounds(nx, ny, state.BoundsMin, state.BoundsMax) < DistanceToBounds(x, y, state.BoundsMin, state.BoundsMax)))
-                    Add((nx, ny, direction), "move");
             }
         }
-        return null;
-    }
 
-    private static bool Inside(int x, int y, Position min, Position max, int margin) =>
-        x >= min.X + margin && x <= max.X - margin && y >= min.Y + margin && y <= max.Y - margin;
+        if (canAttack && strategy == Strategy.BonusThenDuel) return Command.HitMain;
 
-    private static int DistanceToBounds(int x, int y, Position min, Position max) =>
-        Math.Max(0, min.X - x) + Math.Max(0, x - max.X) + Math.Max(0, min.Y - y) + Math.Max(0, y - max.Y);
-
-    private static bool CanHit(int x, int y, int facing, Position enemy, string weapon)
-    {
-        var (fx, fy) = Deltas[facing];
-        int dx = enemy.X - x, dy = enemy.Y - y;
-        int forward = dx * fx + dy * fy, side = dx * fy - dy * fx;
-        if (string.Equals(weapon, "Sword", StringComparison.OrdinalIgnoreCase)) return forward == 1 && Math.Abs(side) <= 1;
-        if (string.Equals(weapon, "Spear", StringComparison.OrdinalIgnoreCase)) return side == 0 && forward is >= 1 and <= 2;
-        return side == 0 && forward is >= 3 and <= 4;
-    }
-
-    public static string GenerateOtp(string base32Seed, DateTimeOffset now)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(base32Seed);
-        string seed = base32Seed.Trim().TrimEnd('=').Replace(" ", "").Replace("-", "").ToUpperInvariant();
-        var key = new List<byte>();
-        int buffer = 0, bits = 0;
-        foreach (char c in seed)
+        if (strategy is Strategy.Center or Strategy.BonusThenCenter && !NearCenter(me.Position))
         {
-            int value = c is >= 'A' and <= 'Z' ? c - 'A' : c is >= '2' and <= '7' ? c - '2' + 26 : -1;
-            if (value < 0) throw new FormatException("Invalid Base32 seed.");
-            buffer = (buffer << 5) | value;
-            bits += 5;
-            if (bits >= 8)
+            var centerPath = paths.FirstOrDefault(path => NearCenter(path.Pose.Position));
+            if (centerPath is not null) return centerPath.First;
+        }
+
+        var attacks = paths.Where(path => CanAttack(path.Pose));
+        if (strategy == Strategy.Flank)
+        {
+            var flank = PreferredAttack(attacks.Where(path => Flanking(path.Pose.Position)));
+            if (flank is not null) return flank;
+        }
+
+        if (canAttack) return Command.HitMain;
+        return PreferredAttack(attacks)
+            ?? (!Inside(me.Position, 1) ? paths.FirstOrDefault(path => Inside(path.Pose.Position, 1))?.First : null);
+
+        Command? PreferredAttack(IEnumerable<Path> candidates) =>
+            candidates.FirstOrDefault(path => Inside(path.Pose.Position, 1))?.First
+            ?? candidates.FirstOrDefault()?.First;
+    }
+
+    private static List<Path> FindPaths(Pose start, int steps, bool reverse, Position enemy,
+        Func<Position, int> distanceToBounds, Func<Position, bool> threatened, bool useTactics)
+    {
+        var paths = new List<Path>();
+        var queue = new PriorityQueue<Path, (int Cost, int Order)>();
+        var bestCosts = new Dictionary<Pose, int> { [start] = 0 };
+        int order = 0;
+        queue.Enqueue(new Path(start, null), (0, order++));
+        while (queue.TryDequeue(out var path, out var priority))
+        {
+            if (bestCosts[path.Pose] != priority.Cost) continue;
+            if (path.First is not null) paths.Add(path);
+            var pose = path.Pose;
+            var next = Advance(pose, reverse ? -steps : steps);
+            if (next != enemy && (distanceToBounds(next) == 0 || distanceToBounds(next) < distanceToBounds(pose.Position)))
+                Add(pose with { Position = next }, Command.Move);
+            Add(pose with { Direction = (Direction)(((int)pose.Direction + 3) % 4) }, Command.TurnLeft);
+            Add(pose with { Direction = (Direction)(((int)pose.Direction + 1) % 4) }, Command.TurnRight);
+
+            void Add(Pose candidate, Command command)
             {
-                bits -= 8;
-                key.Add((byte)(buffer >> bits));
+                int cost = priority.Cost + (useTactics && threatened(candidate.Position) ? 4 : 1);
+                if (bestCosts.TryGetValue(candidate, out var previous) && previous <= cost) return;
+                bestCosts[candidate] = cost;
+                queue.Enqueue(new Path(candidate, path.First ?? command), (cost, order++));
             }
         }
-        if (key.Count == 0) throw new FormatException("Empty Base32 seed.");
-        long seconds = now.ToUnixTimeSeconds();
-        if (seconds < 0) throw new ArgumentOutOfRangeException(nameof(now));
-        Span<byte> counter = stackalloc byte[8];
-        BinaryPrimitives.WriteInt64BigEndian(counter, seconds / 30);
-        byte[] hash = HMACSHA1.HashData(key.ToArray(), counter);
-        int offset = hash[^1] & 15;
-        int code = (BinaryPrimitives.ReadInt32BigEndian(hash.AsSpan(offset, 4)) & int.MaxValue) % 1_000_000;
-        return code.ToString("D6", CultureInfo.InvariantCulture);
+        return paths;
     }
+
+    private static Position Advance(Pose pose, int steps)
+    {
+        var delta = Deltas[(int)pose.Direction];
+        return new Position(pose.Position.X + steps * delta.X, pose.Position.Y + steps * delta.Y);
+    }
+
+    private static int Forward(Position origin, Direction facing, Position target)
+    {
+        var delta = Deltas[(int)facing];
+        return (target.X - origin.X) * delta.X + (target.Y - origin.Y) * delta.Y;
+    }
+
+    private static bool CanHit(Pose pose, Position target, MainWeapon weapon)
+    {
+        var forward = Forward(pose.Position, pose.Direction, target);
+        var side = Forward(pose.Position, (Direction)(((int)pose.Direction + 1) % 4), target);
+        return weapon switch
+        {
+            MainWeapon.Sword => forward == 1 && Math.Abs(side) <= 1,
+            MainWeapon.Spear => side == 0 && forward is >= 1 and <= 2,
+            MainWeapon.Bow => side == 0 && forward is >= 3 and <= 4,
+            _ => false
+        };
+    }
+
+    private readonly record struct Pose(Position Position, Direction Direction);
+    private sealed record Path(Pose Pose, Command? First);
 }
