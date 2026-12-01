@@ -122,7 +122,7 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
     }
 
     return (
-        <div className={embedded ? 'mt-4 text-left' : 'max-w-7xl mx-auto px-6 py-8'}>
+        <div className={embedded ? 'relative mt-4 text-left' : 'relative max-w-7xl mx-auto px-6 py-8'}>
             <header className="flex items-center justify-between gap-4 mb-6">
                 <div>
                     <h1 className="text-xl font-semibold text-slate-900">
@@ -151,6 +151,49 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
                     <EventFeed events={finished && historyEvents ? historyEvents : events} />
                 </div>
             </div>
+            {finished && <MatchResultSplash state={state} embedded={embedded} />}
+        </div>
+    );
+}
+
+function MatchResultSplash({ state, embedded }: { state: MatchState; embedded: boolean }) {
+    const winner = state.winner === 'Fighter1' ? state.fighter1 :
+        state.winner === 'Fighter2' ? state.fighter2 : null;
+    const loser = winner === state.fighter1 ? state.fighter2 :
+        winner === state.fighter2 ? state.fighter1 : null;
+
+    return (
+        <div
+            data-testid="match-result-splash"
+            role="status"
+            className={`${embedded ? 'absolute' : 'fixed'} inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-6 text-center`}
+        >
+            <section className="w-full max-w-lg rounded-2xl border border-amber-300/50 bg-slate-900 p-10 text-white shadow-2xl">
+                <p className="text-sm font-semibold uppercase tracking-[0.3em] text-amber-300">Match complete</p>
+                {state.winner === 'Draw' ? (
+                    <>
+                        <h2 className="mt-4 text-4xl font-black">Draw!</h2>
+                        <p className="mt-3 text-lg text-slate-200">{state.fighter1.name} and {state.fighter2.name} fought to a draw.</p>
+                    </>
+                ) : winner && loser ? (
+                    <>
+                        <h2 className="mt-4 text-4xl font-black">{winner.name} wins!</h2>
+                        <div className="mt-6 grid grid-cols-2 gap-4">
+                            <div className="rounded-xl bg-emerald-400/10 p-4">
+                                <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">Winner</p>
+                                <p className="mt-2 text-lg font-bold">{winner.name}</p>
+                            </div>
+                            <div className="rounded-xl bg-rose-400/10 p-4">
+                                <p className="text-xs font-semibold uppercase tracking-widest text-rose-300">Loser</p>
+                                <p className="mt-2 text-lg font-bold">{loser.name}</p>
+                            </div>
+                        </div>
+                    </>
+                ) : (
+                    <h2 className="mt-4 text-4xl font-black">Match finished</h2>
+                )}
+                {!embedded && <Link to="/" className="mt-8 inline-block text-sm text-amber-200 underline">Back to the dashboard</Link>}
+            </section>
         </div>
     );
 }

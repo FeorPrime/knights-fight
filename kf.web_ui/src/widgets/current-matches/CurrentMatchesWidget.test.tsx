@@ -21,7 +21,7 @@ function state(id: string, turnNumber = 1) {
 }
 
 describe('match views', () => {
-    afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+    afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
     it('paginates completed matches only', async () => {
         globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -62,7 +62,9 @@ describe('match views', () => {
         expect(source!.close).toHaveBeenCalled();
     });
 
-    it('renders the live board and switches when the selected match finishes', async () => {
+    it('shows the finished result for four seconds before switching random live matches', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })));
         const sources: Record<string, FakeEventSource> = {};
         class FakeEventSource {
             onmessage: ((event: { data: string }) => void) | null = null;
@@ -86,11 +88,33 @@ describe('match views', () => {
         const firstStream = Object.values(sources).find((s) => s !== listStream)!;
         await act(async () => firstStream.deliver({ matchId: '0', kind: 'turn', turnNumber: 2, events: [], state: state('0', 2) }));
         expect(container.textContent).toContain('Turn 2');
-        await act(async () => listStream.deliver(liveMatches.slice(1)));
+
+        const finishedState = {
+            ...state('0', 3),
+            status: 'Finished',
+            winner: 'Fighter1',
+            fighter2: { ...state('0').fighter2, hitPoints: 0, isAlive: false },
+        };
+        await act(async () => {
+            listStream.deliver(liveMatches.slice(1));
+            firstStream.deliver({ matchId: '0', kind: 'turn', turnNumber: 3, events: [], state: finishedState });
+        });
+        expect(container.textContent).toContain('Fighter 0 wins!');
+        expect(container.textContent).toContain('Loser');
+        expect(container.textContent).toContain('Opponent');
+        expect(firstStream.close).not.toHaveBeenCalled();
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(3_999); });
+        expect(container.textContent).toContain('Fighter 0 wins!');
+        expect(container.textContent).not.toContain('Fighter 1');
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(1); });
         expect(container.textContent).toContain('Fighter 1');
         expect(container.querySelector('[aria-label^="Battlefield:"]')).not.toBeNull();
         expect(firstStream.close).toHaveBeenCalled();
         await act(async () => listStream.deliver([]));
+        expect(container.textContent).toContain('Fighter 1');
+        await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
         expect(container.textContent).toContain('No live matches.');
         expect(container.querySelector('[aria-label^="Battlefield:"]')).toBeNull();
         await act(async () => root.unmount());

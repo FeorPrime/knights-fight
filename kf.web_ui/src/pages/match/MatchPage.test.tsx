@@ -266,6 +266,27 @@ describe('MatchPage', () => {
         expect(getState.mock.calls.length).toBe(callsWhenTheMatchEnded);
     });
 
+    it('shows the winner and loser when a match finishes', async () => {
+        const initial = baseState();
+        getState.mockResolvedValue({
+            ...initial,
+            status: 'Finished',
+            winner: 'Fighter1',
+            fighter2: { ...initial.fighter2, hitPoints: 0, isAlive: false },
+        });
+
+        const { container } = await renderPage('/match/match-1');
+
+        await act(async () => {
+            await vi.waitFor(() => expect(container.querySelector('[data-testid="match-result-splash"]')).not.toBeNull());
+        });
+
+        expect(container.textContent).toContain('Alice wins!');
+        expect(container.textContent).toContain('Winner');
+        expect(container.textContent).toContain('Loser');
+        expect(container.textContent).toContain('Bob');
+    });
+
     it('loads the complete history for a finished match, newest events first', async () => {
         getState.mockResolvedValue({ ...baseState(), status: 'Finished' });
         getHistory.mockResolvedValue([

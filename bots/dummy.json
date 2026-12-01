@@ -1,7 +1,0 @@
-{
-  "name": "bots/dummy.json",
-  "secret": "BE8EE4FD348E1406F9834FD64318C6B7",
-  "apiUrl": "http://localhost:5000/api/",
-  "udpHost": "localhost",
-  "udpPort": 5050
-}

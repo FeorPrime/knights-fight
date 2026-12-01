@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { matchApi, type MatchSummary } from '@/entities/match';
 import { API_ORIGIN } from '@/shared/api/client';
 import { createSSE } from '@/shared/lib/sse';
 import { MatchView } from '@/widgets/match';
+
+const MATCH_RESULT_DISPLAY_MS = 4_000;
 
 export function CurrentMatchesWidget() {
     const [page, setPage] = useState(0);
@@ -34,13 +36,32 @@ export function LiveMatchesWidget({ random = false }: { random?: boolean }) {
     const [matches, setMatches] = useState<MatchSummary[] | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
     const [error, setError] = useState(false);
+    const matchesRef = useRef<MatchSummary[] | null>(null);
+    const selectedMatchFinished = random && matches !== null && selected !== null &&
+        !matches.some((match) => match.id === selected);
 
     useEffect(() => createSSE<MatchSummary[]>(`${API_ORIGIN}${matchApi.liveStreamUrl()}`, (snapshot) => {
+        matchesRef.current = snapshot;
         setMatches(snapshot);
         setError(false);
-        setSelected((previous) => snapshot.some((m) => m.id === previous)
-            ? previous : snapshot[Math.floor(Math.random() * snapshot.length)]?.id ?? null);
-    }, () => setError(true)), []);
+        setSelected((previous) => {
+            if (snapshot.some((match) => match.id === previous)) return previous;
+            if (random && previous) return previous;
+            return snapshot[Math.floor(Math.random() * snapshot.length)]?.id ?? null;
+        });
+    }, () => setError(true)), [random]);
+
+    useEffect(() => {
+        if (!selectedMatchFinished || !selected) return;
+
+        const timeout = window.setTimeout(() => {
+            const alternatives = (matchesRef.current ?? []).filter((match) => match.id !== selected);
+            const next = alternatives[Math.floor(Math.random() * alternatives.length)]?.id ?? null;
+            setSelected((previous) => previous === selected ? next : previous);
+        }, MATCH_RESULT_DISPLAY_MS);
+
+        return () => window.clearTimeout(timeout);
+    }, [random, selected, selectedMatchFinished]);
 
     return (
         <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 text-center">
