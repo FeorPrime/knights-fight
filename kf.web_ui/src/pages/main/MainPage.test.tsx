@@ -5,6 +5,7 @@ import { AppHeader } from '@/app/AppHeader';
 import { useViewStore } from '@/app/model/viewStore';
 import { MainPage } from './MainPage';
 
+vi.mock('@/widgets/api-status', () => ({ ApiStatus: () => null }));
 vi.mock('@/widgets/leaderboard', () => ({ LeaderboardWidget: () => null }));
 vi.mock('@/widgets/current-matches', () => ({ CurrentMatchesWidget: () => null }));
 vi.mock('@/widgets/lobby', () => ({ LobbyWidget: () => null }));

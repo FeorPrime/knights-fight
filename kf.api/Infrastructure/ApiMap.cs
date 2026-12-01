@@ -6,6 +6,8 @@ public static partial class ApiMap
 
     private const string API_ROOT = "api";
     
+    public const string HEALTH = $"{API_ROOT}/health";
+
     public static class Auth
     {
         private const string RESOURCE_ROOT = $"{API_ROOT}/auth";

@@ -57,6 +57,7 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 | GET | `api/match/{id}/history` | Recorded turn frames in chronological order | none |
 | POST | `api/lobby` | Join the waiting list; holds the request until a match starts, `408` when none does | **Bearer JWT** |
 | GET | `api/lobby/status` (alias `api/lobby`) | Lobby status — waiting count, queue, and the live match of every fighter | none |
+| GET | `api/health` | API readiness. Returns `online` when the database is reachable, or `503` otherwise | none |
 | GET | `api/news` | The most recent finished fights — who defeated who (`limit`, 1–100) | none |
 | GET | `/api/test/auth` | Bearer-token check endpoint | **Bearer JWT** |
 | GET | `/api/test/otp` | Validate a TOTP code | none |
