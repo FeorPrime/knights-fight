@@ -138,7 +138,10 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
             </header>
 
             <div className="grid gap-6 lg:grid-cols-[auto,1fr]">
-                <Board state={state} attackedSquares={attackedSquares} />
+                <div className="relative mx-auto w-fit">
+                    <Board state={state} attackedSquares={attackedSquares} />
+                    {finished && <MatchResultSplash state={state} embedded={embedded} />}
+                </div>
                 <div className="space-y-4">
                     <MatchHud state={state} />
                     {finished && history.isLoading && <p className="text-sm text-slate-500">Loading match history…</p>}
@@ -151,7 +154,6 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
                     <EventFeed events={finished && historyEvents ? historyEvents : events} />
                 </div>
             </div>
-            {finished && <MatchResultSplash state={state} embedded={embedded} />}
         </div>
     );
 }
@@ -166,7 +168,7 @@ function MatchResultSplash({ state, embedded }: { state: MatchState; embedded: b
         <div
             data-testid="match-result-splash"
             role="status"
-            className={`${embedded ? 'absolute' : 'fixed'} inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-6 text-center`}
+            className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-6 text-center"
         >
             <section className="w-full max-w-lg rounded-2xl border border-amber-300/50 bg-slate-900 p-10 text-white shadow-2xl">
                 <p className="text-sm font-semibold uppercase tracking-[0.3em] text-amber-300">Match complete</p>

@@ -287,6 +287,24 @@ describe('MatchPage', () => {
         expect(container.textContent).toContain('Bob');
     });
 
+    it('limits the result splash to the playing field', async () => {
+        getState.mockResolvedValue({ ...baseState(), status: 'Finished' });
+
+        const { container } = await renderPage('/match/match-1');
+
+        await act(async () => {
+            await vi.waitFor(() => expect(container.querySelector('[data-testid="match-result-splash"]')).not.toBeNull());
+        });
+
+        const splash = container.querySelector('[data-testid="match-result-splash"]');
+        const field = splash?.parentElement;
+
+        expect(splash?.className).toContain('absolute');
+        expect(splash?.className).not.toContain('fixed');
+        expect(field?.querySelector('[role="img"]')).not.toBeNull();
+        expect(field?.textContent).not.toContain('Events');
+    });
+
     it('loads the complete history for a finished match, newest events first', async () => {
         getState.mockResolvedValue({ ...baseState(), status: 'Finished' });
         getHistory.mockResolvedValue([
