@@ -76,6 +76,7 @@ namespace kf::udp {
 
 #ifdef _WIN32
         SOCKET sockfd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+        const auto addressLength = static_cast<int>(res->ai_addrlen);
         if (sockfd == INVALID_SOCKET) {
             freeaddrinfo(res);
             return std::unexpected(makeError(
@@ -85,6 +86,7 @@ namespace kf::udp {
         }
 #else
         int sockfd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+        const auto addressLength = static_cast<socklen_t>(res->ai_addrlen);
         if (sockfd < 0) {
             freeaddrinfo(res);
             return std::unexpected(makeError(
@@ -99,7 +101,7 @@ namespace kf::udp {
             static_cast<int>(data.size()),
             0,
             res->ai_addr,
-            static_cast<socklen_t>(res->ai_addrlen));
+            addressLength);
 
         freeaddrinfo(res);
         closeSocket(sockfd);

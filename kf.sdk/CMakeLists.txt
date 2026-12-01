@@ -85,7 +85,7 @@ set_target_properties(kf_sdk_c PROPERTIES
         POSITION_INDEPENDENT_CODE ON
 )
 
-target_compile_definitions(kf_sdk_c PRIVATE KF_SDK_BUILDING_SHARED)
+target_compile_definitions(kf_sdk_c PRIVATE KF_SDK_BUILDING_SHARED INTERFACE KF_SDK_USING_SHARED)
 
 target_include_directories(kf_sdk_c PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
@@ -148,7 +148,6 @@ if(KF_SDK_BUILD_TESTS)
     # header of the shared library.
     add_executable(test_cabi tests/test_cabi.cpp)
     target_link_libraries(test_cabi PRIVATE kf_sdk_c)
-    target_compile_definitions(test_cabi PRIVATE KF_SDK_USING_SHARED)
     if(MSVC)
         target_compile_options(test_cabi PRIVATE /W4 /utf-8)
     else()
