@@ -17,6 +17,11 @@ public interface IGame
     /// </summary>
     DateTime StartedAt { get; }
 
+    /// <summary>
+    /// The moment the match finished, in UTC, or null while it is still running.
+    /// </summary>
+    DateTime? FinishedAt { get; }
+
     int TurnNumber { get; }
     GameStatus Status { get; }
     GameWinner Winner { get; }

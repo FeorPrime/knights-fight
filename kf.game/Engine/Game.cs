@@ -22,6 +22,9 @@ public sealed class Game : IGame
     /// <inheritdoc />
     public DateTime StartedAt { get; }
 
+    /// <inheritdoc />
+    public DateTime? FinishedAt { get; private set; }
+
     public int TurnNumber { get; private set; }
     public GameStatus Status { get; private set; }
     public GameWinner Winner { get; private set; }
@@ -508,18 +511,21 @@ public sealed class Game : IGame
         if (!f1Alive && !f2Alive)
         {
             Status = GameStatus.Finished;
+            FinishedAt = _time.GetUtcNow().UtcDateTime;
             Winner = GameWinner.Draw;
             events.Add(new GameEvent("GameEnded", "Both fighters died. The match is a draw.", null, null, null));
         }
         else if (!f1Alive)
         {
             Status = GameStatus.Finished;
+            FinishedAt = _time.GetUtcNow().UtcDateTime;
             Winner = GameWinner.Fighter2;
             events.Add(new GameEvent("GameEnded", $"{Fighter2.Name} won the match!", Fighter2.Id, null, null));
         }
         else if (!f2Alive)
         {
             Status = GameStatus.Finished;
+            FinishedAt = _time.GetUtcNow().UtcDateTime;
             Winner = GameWinner.Fighter1;
             events.Add(new GameEvent("GameEnded", $"{Fighter1.Name} won the match!", Fighter1.Id, null, null));
         }

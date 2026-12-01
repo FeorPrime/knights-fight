@@ -51,7 +51,7 @@ public interface ILobbyMatchService
 
     /// <summary>
     /// The match the challenger is currently fighting, or null when they are not in a
-    /// running match. A finished match is over - its challengers are free to fight again.
+    /// running match. Matchmaking separately enforces a short cooldown after a match ends.
     /// </summary>
     StartedMatch? FindRunningMatch(string challengerName);
 }

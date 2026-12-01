@@ -35,8 +35,8 @@ public class LobbyStatus(
 
         var players = users.Select(u =>
         {
-            // A finished match is over: its challengers are free to fight again, so the
-            // lobby only reports a game that is still running.
+            // The lobby reports only a game that is still running; matchmaking separately
+            // enforces a cooldown before a finished player's next match.
             var running = matchService.FindRunningMatch(u.Name);
 
             return new LobbyPlayerDto(

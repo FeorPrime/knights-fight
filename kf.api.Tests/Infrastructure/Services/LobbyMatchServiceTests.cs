@@ -1,4 +1,6 @@
 using KnightFight.Api.Infrastructure.Services;
+using KnightFight.Game.Common;
+using KnightFight.Game.Engine;
 using KnightFight.Game.Management;
 using Xunit;
 
@@ -11,12 +13,14 @@ namespace KnightFight.Api.Tests.Infrastructure.Services;
 public class LobbyMatchServiceTests
 {
     private readonly IOtpSeedsProvider _seeds = new OtpSeedsProvider(TimeSpan.FromMinutes(5));
-    private readonly GameManager _games = new();
+    private readonly MutableTimeProvider _time = new(DateTimeOffset.UtcNow);
+    private readonly GameManager _games;
     private readonly LobbyMatchService _service;
 
     public LobbyMatchServiceTests()
     {
-        _service = new LobbyMatchService(_seeds, new Matchmaker(), _games);
+        _games = new GameManager(_time);
+        _service = new LobbyMatchService(_seeds, new Matchmaker(), _games, timeProvider: _time);
     }
 
     [Fact]
@@ -153,10 +157,50 @@ public class LobbyMatchServiceTests
         Assert.Contains(lobby, u => u.Name == "Alice" && !u.IsReady);
     }
 
+    [Fact]
+    public async Task TryStartMatches_DoesNotRematchARecentlyFinishedPlayer()
+    {
+        var game = _games.CreateGame("Alice", "Bob", config: new GameConfig
+        {
+            Fighter1StartPosition = new Position(0, 0),
+            Fighter2StartPosition = new Position(18, 18),
+            InitialBounds = new BoardBounds(0, 1, 0, 1),
+            InitialFighterHp = 1
+        });
+        _games.TickGame(game.Id);
+        Assert.Equal(GameStatus.Finished, game.Status);
+
+        await Ready("Alice");
+        await Ready("Carol");
+
+        var outcome = await _service.TryStartMatchesAsync();
+
+        Assert.Empty(outcome.StartedMatches);
+        Assert.DoesNotContain(_games.GetAllGames(), g => g.Status == GameStatus.InProgress);
+        var lobby = await _seeds.GetLobbyUsers();
+        Assert.Contains(lobby, u => u.Name == "Alice" && u.IsReady);
+
+        _time.Advance(TimeSpan.FromSeconds(9));
+        Assert.Empty((await _service.TryStartMatchesAsync()).StartedMatches);
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        var afterCooldown = await _service.TryStartMatchesAsync();
+        Assert.Single(afterCooldown.StartedMatches);
+    }
+
     private async Task Ready(string name)
     {
         await _seeds.ForceAdd(name, $"SEED-{name}");
         var result = await _seeds.SetReady(name, true);
         Assert.True(result.IsSuccess);
+    }
+
+    private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        private DateTimeOffset _now = now;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan amount) => _now += amount;
     }
 }

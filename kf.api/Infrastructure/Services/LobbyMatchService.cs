@@ -9,8 +9,13 @@ public sealed class LobbyMatchService(
     IOtpSeedsProvider seedsProvider,
     IMatchmaker matchmaker,
     IGameManager gameManager,
-    MatchHistoryStore? history = null) : ILobbyMatchService
+    MatchHistoryStore? history = null,
+    TimeProvider? timeProvider = null) : ILobbyMatchService
 {
+    public const int RematchCooldownSeconds = 10;
+
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+    private static readonly TimeSpan _rematchCooldown = TimeSpan.FromSeconds(RematchCooldownSeconds);
     // Two players can press "ready" at the same moment. Without this gate both requests
     // would read the same ready set and create the same fight twice.
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -21,6 +26,7 @@ public sealed class LobbyMatchService(
         try
         {
             var lobby = await seedsProvider.GetLobbyUsers();
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
 
             // A challenger who is already fighting is not eligible for a new match, and their
             // ready flag is cleared so the queue only ever holds challengers who can start.
@@ -37,6 +43,12 @@ public sealed class LobbyMatchService(
                 if (FindRunningMatch(candidate.Id) is not null)
                 {
                     await seedsProvider.SetReady(candidate.Id, false);
+                    continue;
+                }
+
+                if (gameManager.GetGamesByChallenger(candidate.Id)
+                    .Any(game => game.FinishedAt is DateTime finishedAt && finishedAt + _rematchCooldown > now))
+                {
                     continue;
                 }
 
