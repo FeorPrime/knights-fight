@@ -266,16 +266,25 @@ describe('MatchPage', () => {
         expect(getState.mock.calls.length).toBe(callsWhenTheMatchEnded);
     });
 
-    it('shows the winner and loser when a match finishes', async () => {
+    it('shows the winner and loser when a match finishes while open', async () => {
         const initial = baseState();
-        getState.mockResolvedValue({
-            ...initial,
-            status: 'Finished',
-            winner: 'Fighter1',
-            fighter2: { ...initial.fighter2, hitPoints: 0, isAlive: false },
-        });
+        getState.mockResolvedValue(initial);
+        const { deliveries } = trackStreams();
 
         const { container } = await renderPage('/match/match-1');
+
+        await act(async () => {
+            await vi.waitFor(() => expect(container.textContent).toContain('Alice'));
+        });
+
+        await act(async () => {
+            deliveries.get('match-1')?.(frameOf('match-1', 8, [], {
+                ...initial,
+                status: 'Finished',
+                winner: 'Fighter1',
+                fighter2: { ...initial.fighter2, hitPoints: 0, isAlive: false },
+            }));
+        });
 
         await act(async () => {
             await vi.waitFor(() => expect(container.querySelector('[data-testid="match-result-splash"]')).not.toBeNull());
@@ -287,10 +296,36 @@ describe('MatchPage', () => {
         expect(container.textContent).toContain('Bob');
     });
 
-    it('limits the result splash to the playing field', async () => {
+    it('does not show the result splash when opening a finished match from history', async () => {
         getState.mockResolvedValue({ ...baseState(), status: 'Finished' });
+        getHistory.mockResolvedValue([
+            frameOf('match-1', 7, [{ eventType: 'Moved', description: 'final history event' }]),
+        ]);
 
         const { container } = await renderPage('/match/match-1');
+
+        await act(async () => {
+            await vi.waitFor(() => expect(container.textContent).toContain('final history event'));
+        });
+
+        expect(container.querySelector('[data-testid="match-result-splash"]')).toBeNull();
+        expect(container.textContent).toContain('Events');
+        expect(container.querySelector('[role="img"]')).not.toBeNull();
+    });
+
+    it('limits the result splash to the playing field', async () => {
+        getState.mockResolvedValue(baseState());
+        const { deliveries } = trackStreams();
+
+        const { container } = await renderPage('/match/match-1');
+
+        await act(async () => {
+            await vi.waitFor(() => expect(container.textContent).toContain('Alice'));
+        });
+
+        await act(async () => {
+            deliveries.get('match-1')?.(frameOf('match-1', 8, [], { ...baseState(), status: 'Finished' }));
+        });
 
         await act(async () => {
             await vi.waitFor(() => expect(container.querySelector('[data-testid="match-result-splash"]')).not.toBeNull());

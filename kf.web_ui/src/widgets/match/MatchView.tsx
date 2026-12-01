@@ -43,6 +43,10 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
         matchId: '',
         entries: [],
     });
+    const [observedProgress, setObservedProgress] = useState<{ matchId: string; wasInProgress: boolean }>({
+        matchId: '',
+        wasInProgress: false,
+    });
 
     const frame = live.matchId === matchId ? live.frame : null;
     const events = feed.matchId === matchId ? feed.entries : [];
@@ -80,6 +84,16 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
     // instead of freezing it on the last frame.
     const state: MatchState | undefined = newerState(frame?.state, data);
     const finished = state?.status === 'Finished';
+    const showResultSplash = finished && observedProgress.matchId === matchId && observedProgress.wasInProgress;
+
+    useEffect(() => {
+        if (matchId && state?.status === 'InProgress') {
+            setObservedProgress((previous) => previous.matchId === matchId && previous.wasInProgress
+                ? previous
+                : { matchId, wasInProgress: true });
+        }
+    }, [matchId, state]);
+
     const history = useQuery({
         queryKey: ['match', matchId, 'history'],
         queryFn: () => matchApi.getHistory(matchId ?? ''),
@@ -140,7 +154,7 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
             <div className="grid gap-6 lg:grid-cols-[auto,1fr]">
                 <div className="relative mx-auto w-fit">
                     <Board state={state} attackedSquares={attackedSquares} />
-                    {finished && <MatchResultSplash state={state} embedded={embedded} />}
+                    {showResultSplash && <MatchResultSplash state={state} embedded={embedded} />}
                 </div>
                 <div className="space-y-4">
                     <MatchHud state={state} />
