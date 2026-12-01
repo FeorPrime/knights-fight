@@ -86,8 +86,14 @@ public class CombatAndMovementTests
         Assert.Equal(2, game.Fighter2.HitPoints);
     }
 
-    [Fact]
-    public void Bow_Skips2SquaresAndHitsNext2Squares()
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(2, 3)]
+    [InlineData(3, 2)]
+    [InlineData(4, 2)]
+    [InlineData(5, 2)]
+    [InlineData(6, 3)]
+    public void Bow_Skips2SquaresAndHitsNext3Squares(int distance, int expectedHitPoints)
     {
         var rand = new DeterministicRandomProvider
         {
@@ -97,23 +103,13 @@ public class CombatAndMovementTests
 
         game.Fighter1.Position = new Position(5, 5);
         game.Fighter1.Direction = Direction.East;
-
-        // F2 at distance 3 in front (8, 5)
-        game.Fighter2.Position = new Position(8, 5);
+        game.Fighter2.Position = new Position(5 + distance, 5);
         game.Fighter2.HitPoints = 3;
 
         game.EnqueueAction("f1", GameAction.HitMain);
         game.CalculateTurn();
 
-        Assert.Equal(2, game.Fighter2.HitPoints);
-
-        // Distance 1 should NOT be hit by Bow (skips 2)
-        game.Fighter2.Position = new Position(6, 5);
-        game.EnqueueAction("f1", GameAction.HitMain);
-        game.CalculateTurn();
-
-        // HP remains 2
-        Assert.Equal(2, game.Fighter2.HitPoints);
+        Assert.Equal(expectedHitPoints, game.Fighter2.HitPoints);
     }
 
     [Fact]

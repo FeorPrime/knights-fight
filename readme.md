@@ -162,7 +162,7 @@ The web UI therefore needs **no** auth flow. The full login flow lives in `kf.sd
 
 1. **sword** — swings in front 3 squares (left one, in front, right one)
 2. **spear** — pierces 2 squares in front
-3. **bow** — skips 2 squares in front and hits 2 squares after
+3. **bow** — skips the first 2 squares and hits the next 3 (distances 3–5)
 
 **Offhand**
 

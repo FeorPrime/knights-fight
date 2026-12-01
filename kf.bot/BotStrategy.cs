@@ -174,7 +174,7 @@ public sealed class BotStrategy(Strategy strategy)
         {
             MainWeapon.Sword => forward == 1 && Math.Abs(side) <= 1,
             MainWeapon.Spear => side == 0 && forward is >= 1 and <= 2,
-            MainWeapon.Bow => side == 0 && forward is >= 3 and <= 4,
+            MainWeapon.Bow => side == 0 && forward is >= 3 and <= 5,
             _ => false
         };
     }
