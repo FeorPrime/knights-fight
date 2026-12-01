@@ -377,6 +377,8 @@ public sealed class Game : IGame
 
             foreach (var pos in targetPositions)
             {
+                events.Add(new GameEvent("SquareAttacked", "Square targeted by a main weapon", Fighter1.Id, pos));
+
                 if (Fighter2.IsAlive && Fighter2.Position == pos)
                 {
                     if (IsBlockedByShield(Fighter1.Position, Fighter2))
@@ -405,6 +407,8 @@ public sealed class Game : IGame
 
             foreach (var pos in targetPositions)
             {
+                events.Add(new GameEvent("SquareAttacked", "Square targeted by a main weapon", Fighter2.Id, pos));
+
                 if (Fighter1.IsAlive && Fighter1.Position == pos)
                 {
                     if (IsBlockedByShield(Fighter2.Position, Fighter1))

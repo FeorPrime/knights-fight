@@ -59,6 +59,7 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
                     matchId,
                     entries: [
                         ...next.events
+                            .filter((event) => event.eventType !== 'SquareAttacked')
                             .map((event, index) => ({
                                 id: `${next.turnNumber}-${index}`,
                                 turnNumber: next.turnNumber,
@@ -90,12 +91,20 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
     });
 
     const historyEvents = history.data?.flatMap((turn) =>
-        turn.events.map((event, index) => ({
+        turn.events.filter((event) => event.eventType !== 'SquareAttacked').map((event, index) => ({
             id: `${turn.turnNumber}-${index}`,
             turnNumber: turn.turnNumber,
             event,
         })),
     ).reverse();
+
+    const historyFrame = history.data?.at(-1);
+    const boardFrame = frame?.turnNumber === state?.turnNumber && frame?.kind === 'turn'
+        ? frame
+        : historyFrame?.turnNumber === state?.turnNumber ? historyFrame : undefined;
+    const attackedSquares = boardFrame?.events.flatMap((event) =>
+        event.eventType === 'SquareAttacked' && event.position ? [event.position] : [],
+    );
 
     if (isLoading && !state) {
         return <p className="text-sm text-slate-500">Loading the match…</p>;
@@ -129,7 +138,7 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
             </header>
 
             <div className="grid gap-6 lg:grid-cols-[auto,1fr]">
-                <Board state={state} />
+                <Board state={state} attackedSquares={attackedSquares} />
                 <div className="space-y-4">
                     <MatchHud state={state} />
                     {finished && history.isLoading && <p className="text-sm text-slate-500">Loading match history…</p>}

@@ -1,15 +1,16 @@
-import { BOARD_SIZE, type BonusState, type FighterState, type MatchState } from '@/entities/match';
+import { BOARD_SIZE, type BonusState, type FighterState, type MatchState, type Position } from '@/entities/match';
 import { cn } from '@/shared/lib/cn';
 
 type BoardProps = {
     state: MatchState;
+    attackedSquares?: readonly Position[];
 };
 
 /**
  * The battlefield: a 20x20 grid. The squares outside the current bounds stay
  * visible but dimmed - the shrinking field is the point of the game.
  */
-export function Board({ state }: BoardProps) {
+export function Board({ state, attackedSquares = [] }: BoardProps) {
     const { boundsMin, boundsMax } = state;
 
     const isInside = (x: number, y: number) =>
@@ -35,6 +36,7 @@ export function Board({ state }: BoardProps) {
                     const x = index % BOARD_SIZE;
                     const y = Math.floor(index / BOARD_SIZE);
                     const inside = isInside(x, y);
+                    const attacked = attackedSquares.some((position) => position.x === x && position.y === y);
 
                     const fighter = fighters.find((entry) => entry.fighter.position.x === x && entry.fighter.position.y === y);
                     const bonus = state.bonuses.find((entry) => entry.position.x === x && entry.position.y === y);
@@ -47,7 +49,8 @@ export function Board({ state }: BoardProps) {
                             data-outside={inside ? 'false' : 'true'}
                             className={cn(
                                 'aspect-square w-5 flex items-center justify-center text-[10px] font-bold',
-                                inside ? 'bg-slate-100 text-slate-700' : 'bg-slate-50/60 text-slate-300',
+                                inside ? 'text-slate-700' : 'text-slate-300',
+                                attacked ? 'bg-red-400' : inside ? 'bg-slate-100' : 'bg-slate-50/60',
                             )}
                         >
                             {fighter ? (
