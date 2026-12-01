@@ -15,6 +15,10 @@ cmake -S "$sdk_dir" -B "$sdk_dir/build" -DCMAKE_BUILD_TYPE=Release \
 cmake --build "$sdk_dir/build" --config Release --target kf_sdk kf_sdk_c --parallel 2
 cmake --install "$sdk_dir/build" --config Release --prefix "$prefix"
 
+mkdir -p "$prefix/source"
+cp "$sdk_dir/CMakeLists.txt" "$prefix/source/"
+cp -R "$sdk_dir/cmake" "$sdk_dir/include" "$sdk_dir/src" "$sdk_dir/tests" "$prefix/source/"
+
 mkdir -p "$scratch/downloads/docs"
 cp "$sdk_dir"/docs/*.md "$sdk_dir"/docs/kf-sdk-usage-guide*.pptx "$scratch/downloads/docs/"
 cp -R "$scratch/downloads/docs" "$prefix/"
@@ -27,6 +31,8 @@ Pass this extracted directory to your project with -DCMAKE_PREFIX_PATH.
 Call find_package(kf.sdk CONFIG REQUIRED) and link kf::sdk (C++) or
 kf::sdk_c (C ABI). The shared library is in lib/ on Unix.
 See docs/getting-started.md for examples.
+To compile for your own platform, use the CMake project in source/.
+See docs/build-from-source.md for macOS, Windows, and Linux commands.
 INSTALL
 
 (cd "$scratch" && cmake -E tar cf downloads/kf-sdk.zip --format=zip "kf-sdk-$platform")

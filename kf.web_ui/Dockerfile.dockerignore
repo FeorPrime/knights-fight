@@ -10,5 +10,6 @@ kf.web_ui/public/sdk
 !kf.sdk/cmake/**
 !kf.sdk/include/**
 !kf.sdk/src/**
+!kf.sdk/tests/**
 !kf.sdk/docs/*.md
 !kf.sdk/docs/kf-sdk-usage-guide*.pptx

@@ -14,6 +14,7 @@ COPY kf.sdk/CMakeLists.txt /app/kf.sdk/
 COPY kf.sdk/cmake /app/kf.sdk/cmake
 COPY kf.sdk/include /app/kf.sdk/include
 COPY kf.sdk/src /app/kf.sdk/src
+COPY kf.sdk/tests /app/kf.sdk/tests
 COPY kf.sdk/docs /app/kf.sdk/docs
 COPY kf.web_ui/scripts/package-sdk.sh scripts/
 RUN KF_SDK_PLATFORM_SUFFIX=-musl sh scripts/package-sdk.sh -DKF_SDK_BUILD_TESTS=OFF

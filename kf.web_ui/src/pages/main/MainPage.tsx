@@ -9,6 +9,7 @@ import { EquipmentStatsWidget } from '@/widgets/equipment-stats';
 const sdkDocuments = [
     ['README.md', 'Documentation index'],
     ['getting-started.md', 'Getting started'],
+    ['build-from-source.md', 'Build from source'],
     ['client.md', 'Client facade'],
     ['configuration.md', 'Configuration'],
     ['protocol.md', 'Protocol and models'],
@@ -47,11 +48,11 @@ export function MainPage() {
                     <div className="mt-6 border-t border-slate-200 pt-5">
                         <h3 className="font-semibold text-slate-900">KnightFight SDK</h3>
                         <p className="mt-1 text-sm text-slate-600">
-                            The ZIP contains compiled C++ and C ABI libraries, headers, and CMake package files.
+                            The ZIP contains compiled C++ and C ABI libraries, headers, CMake package files, and source code.
                             The archive folder and INSTALL.txt identify the build platform.
                         </p>
                         <a className={cn(documentLink, 'mt-3 inline-block')} href="/sdk/kf-sdk.zip" download>
-                            Download SDK ZIP
+                            Download SDK ZIP (binaries and source)
                         </a>
                         <h4 className="mt-5 font-semibold text-slate-900">Presentations</h4>
                         <ul className="mt-2 space-y-2">

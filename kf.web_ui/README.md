@@ -147,7 +147,9 @@ Linux systems, and the extracted directory name ends in `-musl`.
 
 Extract the ZIP and point `CMAKE_PREFIX_PATH` at its top-level directory.
 Use `find_package(kf.sdk CONFIG REQUIRED)` and link `kf::sdk` or `kf::sdk_c`.
-The archive includes `INSTALL.txt` and the SDK guides.
+The archive includes `INSTALL.txt`, the SDK guides, and a standalone CMake source
+tree in `source/`. See `docs/build-from-source.md` to build on macOS, Windows,
+or Linux.
 
 ### Building behind a TLS-inspecting proxy
 
