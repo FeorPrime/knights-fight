@@ -58,7 +58,8 @@ target_include_directories(kf_sdk PUBLIC
 # <openssl/evp.h>, so a consumer of kf/sdk/crypto/*.h needs OpenSSL's headers.
 target_link_libraries(kf_sdk
         PUBLIC nlohmann_json::nlohmann_json OpenSSL::Crypto
-        PRIVATE OpenSSL::SSL cpr::cpr
+        PRIVATE OpenSSL::SSL
+                $<BUILD_INTERFACE:cpr::cpr>
 )
 
 if(MSVC)

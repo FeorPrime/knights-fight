@@ -17,4 +17,12 @@ find_dependency(cpr 1.10.5 CONFIG)
 
 include("${CMAKE_CURRENT_LIST_DIR}/kf.sdkTargets.cmake")
 
+# kf::sdk is static, so its private CPR dependency must reach the final link.
+# Add the package target here rather than exporting the fetched build target.
+get_target_property(_kf_sdk_link_libraries kf::sdk INTERFACE_LINK_LIBRARIES)
+if(NOT "$<LINK_ONLY:cpr::cpr>" IN_LIST _kf_sdk_link_libraries)
+    set_property(TARGET kf::sdk APPEND PROPERTY INTERFACE_LINK_LIBRARIES "$<LINK_ONLY:cpr::cpr>")
+endif()
+unset(_kf_sdk_link_libraries)
+
 check_required_components(kf.sdk)
