@@ -4,6 +4,7 @@ project(kf_sdk VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # The static core is linked into the shared C ABI library, so everything it is
 # built from has to be position independent - the fetched cpr included.
