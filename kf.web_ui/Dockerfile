@@ -1,8 +1,16 @@
 # syntax=docker/dockerfile:1
 
+FROM oven/bun:1-alpine AS web-toolchain
+
 FROM debian:trixie-slim AS sdk
-RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
-    && apt-get update && apt-get install -y --no-install-recommends \
+COPY --from=web-toolchain /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+RUN --mount=type=secret,id=build_ca \
+    if [ -s /run/secrets/build_ca ]; then \
+        cp /run/secrets/build_ca /usr/local/share/ca-certificates/build-ca.crt; \
+        cat /run/secrets/build_ca >> /etc/ssl/certs/ca-certificates.crt; \
+    fi \
+    && sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update --error-on=any && apt-get install -y --no-install-recommends \
     ca-certificates cmake g++ git libcurl4-openssl-dev libssl-dev make \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app/kf.web_ui
@@ -14,7 +22,7 @@ COPY kf.sdk/docs /app/kf.sdk/docs
 COPY kf.web_ui/scripts/package-sdk.sh scripts/
 RUN sh scripts/package-sdk.sh -DKF_SDK_BUILD_TESTS=OFF
 
-FROM oven/bun:1-alpine AS build
+FROM web-toolchain AS build
 WORKDIR /app/kf.web_ui
 COPY kf.web_ui/package.json kf.web_ui/bun.lock ./
 RUN bun install --frozen-lockfile
