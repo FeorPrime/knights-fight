@@ -1,0 +1,9 @@
+services:
+  kf-web:
+    build:
+      secrets:
+        - build_ca
+
+secrets:
+  build_ca:
+    file: ${KF_BUILD_CA_FILE:?Set KF_BUILD_CA_FILE to the absolute path of the network CA PEM file}

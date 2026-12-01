@@ -148,3 +148,17 @@ Linux systems, and the extracted directory name ends in `-musl`.
 Extract the ZIP and point `CMAKE_PREFIX_PATH` at its top-level directory.
 Use `find_package(kf.sdk CONFIG REQUIRED)` and link `kf::sdk` or `kf::sdk_c`.
 The archive includes `INSTALL.txt` and the SDK guides.
+
+### Building behind a TLS-inspecting proxy
+
+If apk reports a certificate verification error, obtain the proxy's trusted root
+CA in PEM format from your network administrator. From the repository root, run:
+
+```bash
+export KF_BUILD_CA_FILE=/absolute/path/to/network-root-ca.crt
+docker compose -f compose.yaml -f compose.build-ca.yaml build --no-cache kf-web
+docker compose up -d kf-web
+```
+
+Use `--no-cache` on the first build with the CA and after replacing it because
+BuildKit does not invalidate cached layers when a build secret's contents change.
