@@ -6,21 +6,7 @@ import { LobbyWidget } from '@/widgets/lobby';
 import { NewsWidget } from '@/widgets/news';
 import { EquipmentStatsWidget } from '@/widgets/equipment-stats';
 
-const sdkDocuments = [
-    ['README.md', 'Documentation index'],
-    ['getting-started.md', 'Getting started'],
-    ['build-from-source.md', 'Build from source'],
-    ['client.md', 'Client facade'],
-    ['configuration.md', 'Configuration'],
-    ['protocol.md', 'Protocol and models'],
-    ['http.md', 'HTTP and event streams'],
-    ['udp.md', 'UDP'],
-    ['crypto.md', 'Cryptography'],
-    ['errors.md', 'Errors'],
-    ['c-abi.md', 'C ABI'],
-    ['wrappers.md', 'Language wrappers'],
-    ['status.md', 'SDK status'],
-] as const;
+import { SdkDocs } from '@/widgets/sdk-docs';
 
 const documentLink = 'text-sm font-medium text-blue-700 hover:underline';
 
@@ -59,14 +45,7 @@ export function MainPage() {
                             <li><a className={documentLink} href="/sdk/docs/kf-sdk-usage-guide.pptx" download>SDK usage guide (English, PPTX)</a></li>
                             <li><a className={documentLink} href="/sdk/docs/kf-sdk-usage-guide.ru.pptx" download>SDK usage guide (Russian, PPTX)</a></li>
                         </ul>
-                        <h4 className="mt-5 font-semibold text-slate-900">Markdown documentation</h4>
-                        <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-                            {sdkDocuments.map(([file, title]) => (
-                                <li key={file}>
-                                    <a className={documentLink} href={`/sdk/docs/${file}`} download>{title}</a>
-                                </li>
-                            ))}
-                        </ul>
+                        <SdkDocs />
                     </div>
                 </section>
             )}
