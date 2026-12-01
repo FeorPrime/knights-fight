@@ -4,6 +4,7 @@ import { LeaderboardWidget } from '@/widgets/leaderboard';
 import { CurrentMatchesWidget, LiveMatchesWidget } from '@/widgets/current-matches';
 import { LobbyWidget } from '@/widgets/lobby';
 import { NewsWidget } from '@/widgets/news';
+import { EquipmentStatsWidget } from '@/widgets/equipment-stats';
 
 const sdkDocuments = [
     ['README.md', 'Documentation index'],
@@ -30,6 +31,7 @@ export function MainPage() {
     return (
         <main className={cn('max-w-7xl mx-auto px-6 py-8', newcomersOpen && 'lg:pr-[22rem]')}>
             {activeView === 'leaderboard' && <LeaderboardWidget />}
+            {activeView === 'stats' && <EquipmentStatsWidget />}
             {activeView === 'matches' && <CurrentMatchesWidget />}
             {activeView === 'live' && <LiveMatchesWidget />}
             {activeView === 'random' && <LiveMatchesWidget random />}

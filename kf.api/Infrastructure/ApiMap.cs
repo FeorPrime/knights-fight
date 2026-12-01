@@ -28,6 +28,11 @@ public static partial class ApiMap
         public const string GET_TOP = $"{API_ROOT}/leaderboard";
     }
 
+    public static class Stats
+    {
+        public const string GET_EQUIPMENT = $"{API_ROOT}/stats/equipment";
+    }
+
     public static class Match
     {
         public const string GET_ALL = $"{API_ROOT}/match";

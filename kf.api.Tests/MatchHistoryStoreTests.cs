@@ -65,8 +65,11 @@ public class MatchHistoryStoreTests
         Assert.Null(await recovered.GetStateAsync(Guid.NewGuid()));
     }
 
-    [Fact]
-    public async Task FinishedFrameUpdatesRegisteredChallengersExactlyOnce()
+    [Theory]
+    [InlineData("Fighter1", 1)]
+    [InlineData("Fighter2", 2)]
+    [InlineData("Draw", 0)]
+    public async Task FinishedFrameUpdatesChallengersAndRecordsItemsExactlyOnce(string winner, int outcome)
     {
         var options = new DbContextOptionsBuilder<KfContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         var factory = new Factory(options);
@@ -81,8 +84,11 @@ public class MatchHistoryStoreTests
         var store = new MatchHistoryStore(factory);
         var id = Guid.NewGuid();
         var pos = new PositionDto(1, 2);
-        FighterStateDto Fighter(string name) => new(name, name, pos, "North", 10, 10, true, false, "Sword", "None", [], 0);
-        var state = new MatchStateDto(id.ToString(), "Finished", "Fighter1", 1, pos, pos, Fighter("Alice"), Fighter("Bob"), []);
+        FighterStateDto Fighter(string name, string weapon, string offhand, params string[] bonuses) =>
+            new(name, name, pos, "North", 10, 10, true, false, weapon, offhand, bonuses, 0);
+        var state = new MatchStateDto(id.ToString(), "Finished", winner, 1, pos, pos,
+            Fighter("Alice", "Sword", "Shield", "Haste", "Haste"),
+            Fighter("Bob", "Axe", "None", "Poison"), []);
         var frame = new MatchEventFrameDto(id.ToString(), "turn", 1, [new MatchEventDto("Attack", "hit", "Alice", pos, 3)], state);
 
         // The same final frame is written twice: a retry must not score the fight twice.
@@ -92,10 +98,23 @@ public class MatchHistoryStoreTests
         await using var read = factory.CreateDbContext();
         var alice = await read.Challengers.SingleAsync(c => c.ChallengerName == "Alice");
         var bob = await read.Challengers.SingleAsync(c => c.ChallengerName == "Bob");
-        Assert.Equal(1, alice.Wins);
-        Assert.Equal(0, alice.Loses);
-        Assert.Equal(1, bob.Loses);
-        Assert.Equal(0, bob.Wins);
+        Assert.Equal(outcome == 1 ? 1 : 0, alice.Wins);
+        Assert.Equal(outcome == 2 ? 1 : 0, alice.Loses);
+        Assert.Equal(outcome == 0 ? 1 : 0, alice.Draws);
+        Assert.Equal(outcome == 2 ? 1 : 0, bob.Wins);
+        Assert.Equal(outcome == 1 ? 1 : 0, bob.Loses);
+        Assert.Equal(outcome == 0 ? 1 : 0, bob.Draws);
+        Assert.Equal(outcome, (await read.MatchResults.SingleAsync()).Outcome);
+
+        var uses = await read.MatchItemUses.OrderBy(use => use.FighterSlot)
+            .ThenBy(use => use.Category).ThenBy(use => use.ItemName).ToListAsync();
+        Assert.Equal(6, uses.Count);
+        Assert.Contains(uses, use => use.FighterSlot == 1 && use.Category == MatchItemCategory.Weapon && use.ItemName == "Sword");
+        Assert.Contains(uses, use => use.FighterSlot == 1 && use.Category == MatchItemCategory.Offhand && use.ItemName == "Shield");
+        Assert.Contains(uses, use => use.FighterSlot == 1 && use.Category == MatchItemCategory.Bonus && use.ItemName == "Haste");
+        Assert.Contains(uses, use => use.FighterSlot == 2 && use.Category == MatchItemCategory.Weapon && use.ItemName == "Axe");
+        Assert.Contains(uses, use => use.FighterSlot == 2 && use.Category == MatchItemCategory.Offhand && use.ItemName == "None");
+        Assert.Contains(uses, use => use.FighterSlot == 2 && use.Category == MatchItemCategory.Bonus && use.ItemName == "Poison");
     }
 
     [Fact]
@@ -132,7 +151,48 @@ public class MatchHistoryStoreTests
         await using var read = factory.CreateDbContext();
         Assert.Equal(7, (await read.Challengers.SingleAsync()).Wins);
         Assert.Single(read.MatchResults);
+        Assert.Equal(4, read.MatchItemUses.Count());
         Assert.Equal(2, read.StoredMatchTurns.Count());
+    }
+
+    [Fact]
+    public async Task StartupImportBackfillsExistingNormalizedMatchesIdempotently()
+    {
+        var options = new DbContextOptionsBuilder<KfContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var factory = new Factory(options);
+        var id = Guid.NewGuid();
+        var start = DateTime.UtcNow;
+        var frame = Frame(id, 1, "Finished");
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.Matches.Add(new PersistedMatch
+            {
+                Id = id,
+                StartedAt = start,
+                Lifecycle = MatchLifecycle.Finished,
+                LatestTurnNumber = 1
+            });
+            seed.MatchParticipants.AddRange(
+                new MatchParticipant { MatchId = id, Slot = 1, FighterId = "Alice", DisplayName = "Alice" },
+                new MatchParticipant { MatchId = id, Slot = 2, FighterId = "Bob", DisplayName = "Bob" });
+            seed.MatchTurns.Add(new MatchTurn
+            {
+                MatchId = id,
+                TurnNumber = 1,
+                PayloadVersion = 1,
+                PayloadJson = LegacyMatchImporter.Encode(frame)
+            });
+            seed.MatchResults.Add(new MatchResult { MatchId = id, TerminalTurnNumber = 1, Outcome = 0 });
+            await seed.SaveChangesAsync();
+        }
+
+        var importer = new LegacyMatchImporter(options, TextWriter.Null);
+        Assert.Equal(0, await importer.RunAsync(true, includeImported: false));
+        await using (var read = factory.CreateDbContext())
+            Assert.Equal(4, await read.MatchItemUses.CountAsync());
+        Assert.Equal(0, await importer.RunAsync(true, includeImported: false));
+        await using (var read = factory.CreateDbContext())
+            Assert.Equal(4, await read.MatchItemUses.CountAsync());
     }
 
     [Fact]

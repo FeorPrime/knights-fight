@@ -1,0 +1,1 @@
+export { EquipmentStatsWidget } from './EquipmentStatsWidget';

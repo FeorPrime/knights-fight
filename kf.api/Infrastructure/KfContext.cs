@@ -12,6 +12,7 @@ public class KfContext(DbContextOptions<KfContext> options) : DbContext(options)
     public DbSet<MatchParticipant> MatchParticipants => Set<MatchParticipant>();
     public DbSet<MatchTurn> MatchTurns => Set<MatchTurn>();
     public DbSet<MatchResult> MatchResults => Set<MatchResult>();
+    public DbSet<MatchItemUse> MatchItemUses => Set<MatchItemUse>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -84,6 +85,19 @@ public class KfContext(DbContextOptions<KfContext> options) : DbContext(options)
         result.HasOne<MatchTurn>().WithMany()
             .HasForeignKey(r => new { r.MatchId, r.TerminalTurnNumber })
             .OnDelete(DeleteBehavior.Restrict);
+
+        var itemUse = modelBuilder.Entity<MatchItemUse>();
+        itemUse.ToTable("MatchItemUses", table =>
+        {
+            table.HasCheckConstraint("CK_MatchItemUses_Slot", "\"FighterSlot\" IN (1, 2)");
+            table.HasCheckConstraint("CK_MatchItemUses_Category", "\"Category\" IN ('Weapon', 'Offhand', 'Bonus')");
+        });
+        itemUse.Property(use => use.Category).HasConversion<string>();
+        itemUse.HasKey(use => new { use.MatchId, use.FighterSlot, use.Category, use.ItemName });
+        itemUse.HasOne<MatchParticipant>().WithMany()
+            .HasForeignKey(use => new { use.MatchId, Slot = use.FighterSlot })
+            .OnDelete(DeleteBehavior.Cascade);
+        itemUse.HasIndex(use => new { use.Category, use.ItemName });
     }
 
     public override int SaveChanges()

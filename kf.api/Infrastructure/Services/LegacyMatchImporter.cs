@@ -17,8 +17,6 @@ public sealed class LegacyMatchImporter(DbContextOptions<KfContext> options, Tex
                 t.MatchId == row.MatchId && t.TurnNumber == row.TurnNumber));
         var ids = await source.Select(row => row.MatchId)
             .Distinct().OrderBy(id => id).ToListAsync(cancellationToken);
-        if (!includeImported && ids.Count == 0)
-            return 0;
 
         var baseline = await ReadCountersAsync(inventory, cancellationToken);
         var attributable = new Dictionary<long, (int Wins, int Losses, int Draws)>();
@@ -45,8 +43,11 @@ public sealed class LegacyMatchImporter(DbContextOptions<KfContext> options, Tex
             }
         }
 
+        var (itemUseFacts, itemUseRejected) = await BackfillItemUsesAsync(apply, cancellationToken);
         await report.WriteLineAsync(
             $"{(apply ? "Backfill" : "Inventory")}: {ids.Count - rejected}/{ids.Count} matches accepted, {acceptedTurns} turns accepted, {rejected} matches rejected.");
+        await report.WriteLineAsync(
+            $"{(apply ? "Backfilled" : "Found")} {itemUseFacts} match item-use facts; {itemUseRejected} matches rejected.");
         foreach (var counter in baseline)
         {
             var observed = attributable.GetValueOrDefault(counter.Id);
@@ -61,7 +62,7 @@ public sealed class LegacyMatchImporter(DbContextOptions<KfContext> options, Tex
             return 1;
         }
 
-        return rejected == 0 ? 0 : 1;
+        return rejected == 0 && itemUseRejected == 0 ? 0 : 1;
 
         void Count(long id, int outcome, int slot)
         {
@@ -73,6 +74,71 @@ public sealed class LegacyMatchImporter(DbContextOptions<KfContext> options, Tex
                 _ => (wins, losses + 1, draws)
             };
         }
+    }
+
+    private async Task<(int FactCount, int Rejected)> BackfillItemUsesAsync(bool apply, CancellationToken ct)
+    {
+        await using var inventory = new KfContext(options);
+        var ids = await inventory.MatchResults.AsNoTracking()
+            .Where(result => !inventory.MatchItemUses.Any(use => use.MatchId == result.MatchId))
+            .Select(result => result.MatchId).OrderBy(id => id).ToListAsync(ct);
+        var factCount = 0;
+        var rejected = 0;
+
+        foreach (var id in ids)
+        {
+            await using var db = new KfContext(options);
+            try
+            {
+                await using var transaction = apply && db.Database.IsRelational()
+                    ? await db.Database.BeginTransactionAsync(ct) : null;
+                if (transaction is not null)
+                    await db.Database.ExecuteSqlInterpolatedAsync(
+                        $"SELECT 1 FROM \"Matches\" WHERE \"Id\" = {id} FOR UPDATE", ct);
+
+                var result = await db.MatchResults.AsNoTracking().SingleOrDefaultAsync(row => row.MatchId == id, ct);
+                if (result is null || await db.MatchItemUses.AnyAsync(use => use.MatchId == id, ct))
+                    continue;
+
+                var turn = await db.MatchTurns.AsNoTracking().SingleOrDefaultAsync(
+                    row => row.MatchId == id && row.TurnNumber == result.TerminalTurnNumber, ct)
+                    ?? throw new InvalidDataException($"Match {id} is missing its terminal turn.");
+                var participants = await db.MatchParticipants.AsNoTracking().Where(p => p.MatchId == id)
+                    .OrderBy(p => p.Slot).ToListAsync(ct);
+                if (participants.Count != 2 || participants[0].Slot != 1 || participants[1].Slot != 2)
+                    throw new InvalidDataException($"Match {id} does not have two ordered participants.");
+
+                var frame = RestoreFrame(turn, participants[0], participants[1]);
+                var outcome = frame.State.Winner switch
+                {
+                    "Draw" => 0,
+                    "Fighter1" => 1,
+                    "Fighter2" => 2,
+                    _ => -1
+                };
+                if (frame.State.Status != "Finished" || outcome != result.Outcome ||
+                    !ValidFighter(frame.State.Fighter1) || !ValidFighter(frame.State.Fighter2))
+                    throw new InvalidDataException($"Match {id} terminal turn does not agree with its result.");
+
+                var facts = MatchItemUseRecorder.CreateFacts(id, frame.State);
+                if (apply)
+                {
+                    db.MatchItemUses.AddRange(facts);
+                    await db.SaveChangesAsync(ct);
+                    if (transaction is not null)
+                        await transaction.CommitAsync(ct);
+                }
+
+                factCount += facts.Count;
+            }
+            catch (Exception ex) when (ex is InvalidDataException or JsonException)
+            {
+                rejected++;
+                await report.WriteLineAsync($"{id}: item-use facts rejected: {ex.Message}");
+            }
+        }
+
+        return (factCount, rejected);
     }
 
     private sealed record Counters(long Id, int Wins, int Loses, int Draws);

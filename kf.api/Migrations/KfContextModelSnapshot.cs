@@ -72,6 +72,32 @@ namespace KnightFight.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("KnightFight.Api.Models.Entities.MatchItemUse", b =>
+                {
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("FighterSlot")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Category")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ItemName")
+                        .HasColumnType("text");
+
+                    b.HasKey("MatchId", "FighterSlot", "Category", "ItemName");
+
+                    b.HasIndex("Category", "ItemName");
+
+                    b.ToTable("MatchItemUses", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MatchItemUses_Category", "\"Category\" IN ('Weapon', 'Offhand', 'Bonus')");
+
+                            t.HasCheckConstraint("CK_MatchItemUses_Slot", "\"FighterSlot\" IN (1, 2)");
+                        });
+                });
+
             modelBuilder.Entity("KnightFight.Api.Models.Entities.MatchParticipant", b =>
                 {
                     b.Property<Guid>("MatchId")
@@ -203,6 +229,15 @@ namespace KnightFight.Api.Migrations
                     b.HasKey("MatchId", "TurnNumber");
 
                     b.ToTable("StoredMatchTurns");
+                });
+
+            modelBuilder.Entity("KnightFight.Api.Models.Entities.MatchItemUse", b =>
+                {
+                    b.HasOne("KnightFight.Api.Models.Entities.MatchParticipant", null)
+                        .WithMany()
+                        .HasForeignKey("MatchId", "FighterSlot")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("KnightFight.Api.Models.Entities.MatchParticipant", b =>

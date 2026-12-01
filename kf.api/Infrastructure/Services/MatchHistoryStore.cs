@@ -119,6 +119,7 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
         var slots = await Participants(db, id);
         var result = new MatchResult { MatchId = id, TerminalTurnNumber = frame.TurnNumber, Outcome = outcome };
         db.MatchResults.Add(result);
+        db.MatchItemUses.AddRange(MatchItemUseRecorder.CreateFacts(id, frame.State));
         if (slots[0].ChallengerId is not long first || slots[1].ChallengerId is not long second || first == second)
             return;
 

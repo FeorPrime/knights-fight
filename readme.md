@@ -7,7 +7,7 @@ The repository holds three clients and one server:
 | Component | Stack | Role |
 |---|---|---|
 | `kf.api/` | ASP.NET Core 10, EF Core + Npgsql | HTTP API — challengers, auth, leaderboard, matches, lobby + the UDP game protocol |
-| `kf.web_ui/` | React 19, Vite 8, Tailwind 4, Zustand, React Query | Browser client — leaderboard, newcomers, matches, lobby |
+| `kf.web_ui/` | React 19, Vite 8, Tailwind 4, Zustand, React Query | Browser client — leaderboard, equipment stats, newcomers, matches, lobby |
 | `kf.client/` | C++23, CMake, OpenSSL, cpr | Desktop client with encrypted authentication |
 | `kf.bot/` | .NET 10 | Automated challenger — see `kf.bot/readme.md` |
 | `kf.sdk/` | C++23, CMake, cpr, OpenSSL | The game protocol as a library — `kf::Client`, the C ABI and the Python, C#, Rust and Go wrappers; see `kf.sdk/docs/` |
@@ -48,6 +48,7 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 | GET | `api/challenger/{id}/avatar` | A challenger's avatar (PNG) | none |
 | POST | `api/challenger/{id}/avatar` | Upload or replace a challenger's avatar | **Bearer JWT** |
 | GET | `api/leaderboard` | Ranked challengers (`limit`, 1–100) | none |
+| GET | `api/stats/equipment` | Global observed win rates and sample counts for weapons, off-hand items, and collected bonuses | none |
 | GET | `api/match` | Live and recorded matches | none |
 | GET | `api/match/stream` | SSE snapshots of live matches | none |
 | GET | `api/match/{id}` | A single live or recorded match | none |
@@ -65,6 +66,10 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 ### Leaderboard scoring
 
 The API owns the ranking: **3 points per win, 1 per draw**, ordered by score, then wins, then id. Challengers who have never fought are included and sit at the bottom with 0 points.
+
+### Equipment statistics
+
+`GET api/stats/equipment` reports each weapon, off-hand item, and collected bonus with its wins, appearances, draws, and observed win-rate percentage. Win rate is `wins / appearances`; draws are included in appearances and reported separately. Bonus appearances include only fighter-matches where the bonus was collected. These are observed associations, not evidence that an item caused a win; use the sample counts when comparing rates.
 
 ### Avatars
 

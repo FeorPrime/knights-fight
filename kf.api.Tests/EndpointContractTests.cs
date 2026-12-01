@@ -188,6 +188,113 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task GetEquipmentStats_EmptyDatabase_ReturnsAllCollections()
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/api/stats/equipment");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = document.RootElement;
+        Assert.True(root.TryGetProperty("weapons", out var weapons));
+        Assert.True(root.TryGetProperty("offhandItems", out var offhandItems));
+        Assert.True(root.TryGetProperty("bonuses", out var bonuses));
+        Assert.Equal(JsonValueKind.Array, weapons.ValueKind);
+        Assert.Equal(JsonValueKind.Array, offhandItems.ValueKind);
+        Assert.Equal(JsonValueKind.Array, bonuses.ValueKind);
+        Assert.Empty(weapons.EnumerateArray());
+        Assert.Empty(offhandItems.EnumerateArray());
+        Assert.Empty(bonuses.EnumerateArray());
+    }
+
+    [Fact]
+    public async Task GetEquipmentStats_AggregatesAppearancesWinsAndDrawsPerCategory()
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await factory.SeedDatabaseAsync(ctx =>
+        {
+            void AddMatch(int outcome, params (int Slot, MatchItemCategory Category, string ItemName)[] uses)
+            {
+                var matchId = Guid.NewGuid();
+                var startedAt = DateTime.UtcNow;
+                ctx.Matches.Add(new PersistedMatch
+                {
+                    Id = matchId,
+                    StartedAt = startedAt,
+                    Lifecycle = MatchLifecycle.Finished,
+                    LatestTurnNumber = 1
+                });
+                ctx.MatchParticipants.AddRange(
+                    new MatchParticipant { MatchId = matchId, Slot = 1, FighterId = $"{matchId}-1", DisplayName = "Fighter 1" },
+                    new MatchParticipant { MatchId = matchId, Slot = 2, FighterId = $"{matchId}-2", DisplayName = "Fighter 2" });
+                ctx.MatchTurns.Add(new MatchTurn
+                {
+                    MatchId = matchId,
+                    TurnNumber = 1,
+                    PayloadVersion = 1,
+                    PayloadJson = "{}"
+                });
+                ctx.MatchResults.Add(new MatchResult { MatchId = matchId, TerminalTurnNumber = 1, Outcome = outcome });
+                ctx.MatchItemUses.AddRange(uses.Select(use => new MatchItemUse
+                {
+                    MatchId = matchId,
+                    FighterSlot = use.Slot,
+                    Category = use.Category,
+                    ItemName = use.ItemName
+                }));
+            }
+
+            AddMatch(1,
+                (1, MatchItemCategory.Weapon, "Sword"), (2, MatchItemCategory.Weapon, "Axe"),
+                (1, MatchItemCategory.Offhand, "Buckler"), (2, MatchItemCategory.Offhand, "Shield"),
+                (1, MatchItemCategory.Bonus, "Haste"), (2, MatchItemCategory.Bonus, "Poison"));
+            AddMatch(2,
+                (1, MatchItemCategory.Weapon, "Sword"), (2, MatchItemCategory.Weapon, "Axe"),
+                (1, MatchItemCategory.Offhand, "Shield"), (2, MatchItemCategory.Offhand, "Buckler"),
+                (1, MatchItemCategory.Bonus, "Haste"), (2, MatchItemCategory.Bonus, "Poison"));
+            AddMatch(0,
+                (1, MatchItemCategory.Weapon, "Sword"), (2, MatchItemCategory.Weapon, "Bow"),
+                (1, MatchItemCategory.Offhand, "Buckler"), (2, MatchItemCategory.Offhand, "Shield"),
+                (1, MatchItemCategory.Bonus, "Haste"));
+        });
+
+        var response = await client.GetAsync("/api/stats/equipment");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = document.RootElement;
+
+        var weapons = root.GetProperty("weapons").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "Axe", "Sword", "Bow" }, weapons.Select(item => item.GetProperty("itemName").GetString()));
+        Assert.Equal(2, weapons[0].GetProperty("appearances").GetInt32());
+        Assert.Equal(1, weapons[0].GetProperty("wins").GetInt32());
+        Assert.Equal(0, weapons[0].GetProperty("draws").GetInt32());
+        Assert.Equal(50m, weapons[0].GetProperty("winRatePercent").GetDecimal());
+        Assert.Equal(3, weapons[1].GetProperty("appearances").GetInt32());
+        Assert.Equal(1, weapons[1].GetProperty("wins").GetInt32());
+        Assert.Equal(1, weapons[1].GetProperty("draws").GetInt32());
+        Assert.Equal(33.33m, weapons[1].GetProperty("winRatePercent").GetDecimal());
+
+        var offhands = root.GetProperty("offhandItems").EnumerateArray().ToArray();
+        Assert.Equal("Buckler", offhands[0].GetProperty("itemName").GetString());
+        Assert.Equal(3, offhands[0].GetProperty("appearances").GetInt32());
+        Assert.Equal(2, offhands[0].GetProperty("wins").GetInt32());
+        Assert.Equal(1, offhands[0].GetProperty("draws").GetInt32());
+        Assert.Equal(66.67m, offhands[0].GetProperty("winRatePercent").GetDecimal());
+
+        var bonuses = root.GetProperty("bonuses").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "Poison", "Haste" }, bonuses.Select(item => item.GetProperty("itemName").GetString()));
+        Assert.Equal(2, bonuses[0].GetProperty("appearances").GetInt32());
+        Assert.Equal(1, bonuses[0].GetProperty("wins").GetInt32());
+        Assert.Equal(50m, bonuses[0].GetProperty("winRatePercent").GetDecimal());
+        Assert.Equal(3, bonuses[1].GetProperty("appearances").GetInt32());
+        Assert.Equal(1, bonuses[1].GetProperty("draws").GetInt32());
+        Assert.Equal(33.33m, bonuses[1].GetProperty("winRatePercent").GetDecimal());
+    }
+
+    [Fact]
     public async Task GetChallengersStream_ConnectsAndStreamsEvents()
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));

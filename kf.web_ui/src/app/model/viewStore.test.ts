@@ -15,9 +15,11 @@ describe('viewStore', () => {
     it('labels every view', () => {
         const keys = Object.keys(VIEW_LABELS) as ViewKey[];
         expect(keys).toContain('leaderboard');
+        expect(keys).toContain('stats');
         expect(keys).toContain('matches');
         expect(keys).toContain('lobby');
         expect(keys).toContain('docs');
         expect(keys).toContain('news');
+        expect(VIEW_LABELS.stats).toBe('Stats');
     });
 });
