@@ -7,7 +7,7 @@ output="$web_dir/public/sdk"
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-platform="$(uname -s)-$(uname -m)"
+platform="$(uname -s)-$(uname -m)${KF_SDK_PLATFORM_SUFFIX:-}"
 prefix="$scratch/kf-sdk-$platform"
 
 cmake -S "$sdk_dir" -B "$sdk_dir/build" -DCMAKE_BUILD_TYPE=Release \

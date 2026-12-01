@@ -1,18 +1,14 @@
 # syntax=docker/dockerfile:1
 
-FROM oven/bun:1-alpine AS web-toolchain
-
-FROM debian:trixie-slim AS sdk
-COPY --from=web-toolchain /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+FROM alpine:3.23 AS sdk
 RUN --mount=type=secret,id=build_ca \
     if [ -s /run/secrets/build_ca ]; then \
+        mkdir -p /usr/local/share/ca-certificates; \
         cp /run/secrets/build_ca /usr/local/share/ca-certificates/build-ca.crt; \
         cat /run/secrets/build_ca >> /etc/ssl/certs/ca-certificates.crt; \
     fi \
-    && sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
-    && apt-get update --error-on=any && apt-get install -y --no-install-recommends \
-    ca-certificates cmake g++ git libcurl4-openssl-dev libssl-dev make \
-    && rm -rf /var/lib/apt/lists/*
+    && apk add --no-cache ca-certificates cmake curl-dev g++ git make openssl-dev \
+    && update-ca-certificates
 WORKDIR /app/kf.web_ui
 COPY kf.sdk/CMakeLists.txt /app/kf.sdk/
 COPY kf.sdk/cmake /app/kf.sdk/cmake
@@ -20,9 +16,9 @@ COPY kf.sdk/include /app/kf.sdk/include
 COPY kf.sdk/src /app/kf.sdk/src
 COPY kf.sdk/docs /app/kf.sdk/docs
 COPY kf.web_ui/scripts/package-sdk.sh scripts/
-RUN sh scripts/package-sdk.sh -DKF_SDK_BUILD_TESTS=OFF
+RUN KF_SDK_PLATFORM_SUFFIX=-musl sh scripts/package-sdk.sh -DKF_SDK_BUILD_TESTS=OFF
 
-FROM web-toolchain AS build
+FROM oven/bun:1-alpine AS build
 WORKDIR /app/kf.web_ui
 COPY kf.web_ui/package.json kf.web_ui/bun.lock ./
 RUN bun install --frozen-lockfile

@@ -142,7 +142,8 @@ The API Documentation tab links to the compiled SDK, the English and Russian
 presentations, and the Markdown guides. Local `bun run dev` and `bun run build`
 package the SDK for the host and require CMake 3.28+, a C++23 toolchain, Git,
 OpenSSL, and libcurl development files. The web container packages the SDK
-for its Linux build architecture using Debian 13.
+for its Linux build architecture using Alpine 3.23. The ZIP targets musl-based
+Linux systems, and the extracted directory name ends in `-musl`.
 
 Extract the ZIP and point `CMAKE_PREFIX_PATH` at its top-level directory.
 Use `find_package(kf.sdk CONFIG REQUIRED)` and link `kf::sdk` or `kf::sdk_c`.
