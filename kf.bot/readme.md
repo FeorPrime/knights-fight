@@ -6,12 +6,13 @@ The bot registers a challenger, saves its credentials, and repeatedly joins and 
 
 Run these commands from the repository root. The Linux image builds and includes `libkf_sdk_c.so` and its runtime dependencies, so you don't need to build the SDK on the host. Use `run`, not `create`, for an already-registered bot: mount its existing JSON read-only rather than baking credentials into the image.
 
+The container sends bot stdout and stderr to `/dev/null`, so `docker logs` won't show bot output. Use `docker ps -a` to check container status.
+
 ```bash
 docker build -t kf.bot:latest -f kf.bot/Dockerfile .
 docker run -d --name kf_bot_mybot --restart unless-stopped \
   --mount "type=bind,source=$(pwd)/bots/mybot.json,target=/config/bot.json,readonly" \
   kf.bot:latest run /config/bot.json
-docker logs -f kf_bot_mybot
 ```
 
 Replace `mybot.json` and `kf_bot_mybot` with your config filename and a unique container name. The config's API URL and UDP host/port must be reachable **from the container** (`localhost` refers to the container itself). If needed, append `--api`, `--udp-host`, or `--udp-port` to the `run` command to override the config without editing it. Stop an existing instance of the same challenger before starting a container for it.
@@ -32,8 +33,6 @@ docker compose --profile bots up -d --build
 # Or start just Goose (use kf-bot-donkey for Donkey)
 docker compose up -d --build kf-bot-goose
 
-docker logs -f kf_bot_goose
-docker logs -f kf_bot_donkey
 docker compose --profile bots stop kf-bot-goose kf-bot-donkey
 ```
 

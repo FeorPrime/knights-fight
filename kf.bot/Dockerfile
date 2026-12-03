@@ -30,4 +30,4 @@ WORKDIR /app
 COPY --from=managed-build /out/ ./
 COPY --from=native-build /build/libkf_sdk_c.so ./
 ENV KF_SDK_LIBRARY=/app/libkf_sdk_c.so
-ENTRYPOINT ["dotnet", "kf.bot.dll"]
+ENTRYPOINT ["/bin/sh", "-c", "exec dotnet /app/kf.bot.dll \"$@\" >/dev/null 2>&1", "kf.bot"]
