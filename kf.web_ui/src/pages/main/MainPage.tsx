@@ -16,7 +16,7 @@ export function MainPage() {
     // The gutter keeps the page clear of the newcomers drawer on desktop, but
     // only while the drawer is open — hiding the widget reclaims the space.
     return (
-        <main className={cn('max-w-7xl mx-auto px-6 py-8', newcomersOpen && 'lg:pr-[22rem]')}>
+        <main className={cn('max-w-7xl mx-auto px-3 py-4 sm:px-6 sm:py-8', newcomersOpen && 'lg:pr-[22rem]')}>
             {activeView === 'leaderboard' && <LeaderboardWidget />}
             {activeView === 'stats' && <EquipmentStatsWidget />}
             {activeView === 'matches' && <CurrentMatchesWidget />}

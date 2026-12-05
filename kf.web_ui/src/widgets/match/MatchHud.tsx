@@ -32,8 +32,8 @@ function FighterCard({ fighter, tone }: { fighter: FighterState; tone: 'rose' | 
             )}
         >
             <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-900">{fighter.name}</h2>
-                <span className="text-xs tabular-nums text-slate-500">
+                <h2 className="text-sm font-semibold text-slate-900 wrap-anywhere">{fighter.name}</h2>
+                <span className="shrink-0 text-xs tabular-nums text-slate-500">
                     {fighter.hitPoints}/{fighter.maxHitPoints}
                 </span>
             </div>

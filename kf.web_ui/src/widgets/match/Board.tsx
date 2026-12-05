@@ -25,10 +25,10 @@ export function Board({ state, attackedSquares = [] }: BoardProps) {
     // dimmed - the history of the field is part of the picture.
 
     return (
-        <div className="w-fit mx-auto rounded-lg border border-slate-200 bg-white p-3 ">
+        <div className="w-full rounded-lg border border-slate-200 bg-white p-1.5 sm:p-3">
             <div
-                className="grid gap-px"
-                style={{ gridTemplateColumns: `repeat(${BOARD_SIZE}, auto)` }}
+                className="@container grid gap-px"
+                style={{ gridTemplateColumns: `repeat(${BOARD_SIZE}, minmax(0, 1fr))` }}
                 role="img"
                 aria-label={`Battlefield: ${BOARD_SIZE} by ${BOARD_SIZE} squares, the two fighters and the bonuses`}
             >
@@ -48,7 +48,7 @@ export function Board({ state, attackedSquares = [] }: BoardProps) {
                             data-cell={`${x},${y}`}
                             data-outside={inside ? 'false' : 'true'}
                             className={cn(
-                                'aspect-square w-5 flex items-center justify-center text-[10px] font-bold',
+                                'aspect-square flex items-center justify-center text-[min(10px,3cqw)] leading-none font-bold',
                                 inside ? 'text-slate-700' : 'text-slate-300',
                                 attacked ? 'bg-red-400' : inside ? 'bg-slate-100' : 'bg-slate-50/60',
                             )}
@@ -62,7 +62,7 @@ export function Board({ state, attackedSquares = [] }: BoardProps) {
                                         data-token={fighter.fighter.id}
                                         data-direction={fighter.fighter.direction}
                                         className={cn(
-                                            'relative inline-flex h-4 items-center justify-center gap-0.5 rounded-full px-0.5 text-[9px] font-bold text-white',
+                                            'relative inline-flex size-[min(16px,4.5cqw)] items-center justify-center rounded-full text-[min(9px,2.45cqw)] font-bold text-white',
                                             fighter.tone,
                                         )}
                                     >
@@ -78,7 +78,7 @@ export function Board({ state, attackedSquares = [] }: BoardProps) {
                                             data-bonus={bonus.type}
                                             data-dimmed={dimmed ? 'true' : 'false'}
                                             className={cn(
-                                                'absolute -right-0.5 -top-0.5 z-10 rounded-full bg-white/90 px-px text-[10px] leading-none',
+                                                'absolute -right-0.5 -top-0.5 z-10 rounded-full bg-white/90 px-px text-[min(10px,2.75cqw)] leading-none',
                                                 dimmed && 'opacity-40',
                                             )}
                                         >

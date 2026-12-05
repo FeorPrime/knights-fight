@@ -22,7 +22,7 @@ export function EventFeed({ events }: EventFeedProps) {
             ) : (
                 <ul className="mt-2 space-y-1">
                     {events.map((entry) => (
-                        <li key={entry.id} data-entry-id={entry.id} className="text-xs text-slate-600">
+                        <li key={entry.id} data-entry-id={entry.id} className="text-xs text-slate-600 wrap-anywhere">
                             <span className="font-medium text-slate-800">Turn {entry.turnNumber}</span>
                             {' — '}
                             <span className="font-medium text-slate-800">{entry.event.eventType}</span>

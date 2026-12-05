@@ -136,27 +136,27 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
     }
 
     return (
-        <div className={embedded ? 'relative mt-4 text-left' : 'relative max-w-7xl mx-auto px-6 py-8'}>
-            <header className="flex items-center justify-between gap-4 mb-6">
+        <div className={embedded ? '@container mt-4 text-left' : '@container mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-8'}>
+            <header className="mb-4 flex flex-col items-start gap-2 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <div>
-                    <h1 className="text-xl font-semibold text-slate-900">
+                    <h1 className="text-xl font-semibold text-slate-900 wrap-anywhere">
                         {state.fighter1.name} vs {state.fighter2.name}
                     </h1>
                     <p className="text-sm text-slate-500">
                         Turn {state.turnNumber} · {state.status}
                     </p>
                 </div>
-                {!embedded && <Link to="/" className="text-sm text-blue-700 underline">
+                {!embedded && <Link to="/" className="shrink-0 text-sm text-blue-700 underline">
                     ← Back to the dashboard
                 </Link>}
             </header>
 
-            <div className="grid gap-6 lg:grid-cols-[auto,1fr]">
-                <div className="relative mx-auto w-fit">
+            <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,445px)_minmax(0,1fr)] sm:gap-6">
+                <div className="relative mx-auto w-full max-w-[445px] isolate">
                     <Board state={state} attackedSquares={attackedSquares} />
                     {showResultSplash && <MatchResultSplash state={state} embedded={embedded} />}
                 </div>
-                <div className="space-y-4">
+                <div className="min-w-0 space-y-4">
                     <MatchHud state={state} />
                     {finished && history.isLoading && <p className="text-sm text-slate-500">Loading match history…</p>}
                     {finished && history.isError && (
@@ -182,19 +182,19 @@ function MatchResultSplash({ state, embedded }: { state: MatchState; embedded: b
         <div
             data-testid="match-result-splash"
             role="status"
-            className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-6 text-center"
+            className="absolute inset-0 z-20 flex overflow-y-auto rounded-lg bg-slate-950/85 p-2 text-center sm:p-4"
         >
-            <section className="w-full max-w-lg rounded-2xl border border-amber-300/50 bg-slate-900 p-10 text-white shadow-2xl">
+            <section className="m-auto w-full rounded-2xl border border-amber-300/50 bg-slate-900 p-3 text-white shadow-2xl wrap-anywhere sm:p-6">
                 <p className="text-sm font-semibold uppercase tracking-[0.3em] text-amber-300">Match complete</p>
                 {state.winner === 'Draw' ? (
                     <>
-                        <h2 className="mt-4 text-4xl font-black">Draw!</h2>
+                        <h2 className="mt-2 text-2xl font-black sm:mt-4 sm:text-4xl">Draw!</h2>
                         <p className="mt-3 text-lg text-slate-200">{state.fighter1.name} and {state.fighter2.name} fought to a draw.</p>
                     </>
                 ) : winner && loser ? (
                     <>
-                        <h2 className="mt-4 text-4xl font-black">{winner.name} wins!</h2>
-                        <div className="mt-6 grid grid-cols-2 gap-4">
+                        <h2 className="mt-2 text-2xl font-black sm:mt-4 sm:text-4xl">{winner.name} wins!</h2>
+                        <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-6 sm:gap-4">
                             <div className="rounded-xl bg-emerald-400/10 p-4">
                                 <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">Winner</p>
                                 <p className="mt-2 text-lg font-bold">{winner.name}</p>
@@ -206,9 +206,9 @@ function MatchResultSplash({ state, embedded }: { state: MatchState; embedded: b
                         </div>
                     </>
                 ) : (
-                    <h2 className="mt-4 text-4xl font-black">Match finished</h2>
+                    <h2 className="mt-2 text-2xl font-black sm:mt-4 sm:text-4xl">Match finished</h2>
                 )}
-                {!embedded && <Link to="/" className="mt-8 inline-block text-sm text-amber-200 underline">Back to the dashboard</Link>}
+                {!embedded && <Link to="/" className="mt-3 inline-block sm:mt-6 text-sm text-amber-200 underline">Back to the dashboard</Link>}
             </section>
         </div>
     );

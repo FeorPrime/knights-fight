@@ -64,7 +64,7 @@ export function LiveMatchesWidget({ random = false }: { random?: boolean }) {
     }, [random, selected, selectedMatchFinished]);
 
     return (
-        <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 text-center">
+        <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-3 text-center sm:p-6 lg:p-8">
             <h2 className="text-lg font-semibold text-slate-900">{random ? 'Random Live Match' : 'Live Matches'}</h2>
             {error && <p>Live connection interrupted. Reconnecting…</p>}
             {matches === null ? <p>Waiting for live matches…</p> : random && selected
