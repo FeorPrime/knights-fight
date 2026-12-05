@@ -152,7 +152,7 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
             </header>
 
             <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,445px)_minmax(0,1fr)] sm:gap-6">
-                <div className="relative mx-auto w-full max-w-[445px] isolate">
+                <div className="relative mx-auto w-full max-w-[445px] self-start overflow-hidden rounded-lg isolate">
                     <Board state={state} attackedSquares={attackedSquares} />
                     {showResultSplash && <MatchResultSplash state={state} embedded={embedded} />}
                 </div>
