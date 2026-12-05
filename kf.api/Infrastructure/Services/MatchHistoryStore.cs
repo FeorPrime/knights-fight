@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using KnightFight.Api.Models.Entities;
+using KnightFight.Api.Models.Mappers;
 using KnightFight.Api.Models.Responses;
 using Microsoft.EntityFrameworkCore;
 
@@ -169,7 +170,8 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
         select new MatchSummary
         {
             Id = match.Id, StartedAt = match.StartedAt, Lifecycle = match.Lifecycle,
-            First = first.DisplayName, Second = second.DisplayName
+            First = first.DisplayName, Second = second.DisplayName,
+            FirstId = first.ChallengerId, SecondId = second.ChallengerId
         };
 
     private sealed class MatchSummary
@@ -179,9 +181,15 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
         public MatchLifecycle Lifecycle { get; init; }
         public required string First { get; init; }
         public required string Second { get; init; }
+        public long? FirstId { get; init; }
+        public long? SecondId { get; init; }
+        public int? Outcome { get; set; }
 
         public MatchDto ToDto() => new(Id.ToString(), First, Second,
-            Lifecycle == MatchLifecycle.Finished ? "Finished" : "InProgress", StartedAt);
+            Lifecycle == MatchLifecycle.Finished ? "Finished" : "InProgress", StartedAt,
+            Outcome == 1 ? "Fighter1" : Outcome == 2 ? "Fighter2" : Outcome == 0 ? "Draw" : "",
+            FirstId is long firstId ? AvatarUrl.For(firstId) : null,
+            SecondId is long secondId ? AvatarUrl.For(secondId) : null);
     }
 
     public async Task<List<MatchDto>> GetMatchesAsync(bool activeOnly = false)
@@ -190,8 +198,11 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
         var query = Summaries(db);
         if (activeOnly)
             query = query.Where(m => m.Lifecycle == MatchLifecycle.Active);
-        return (await query.OrderByDescending(m => m.StartedAt).ThenBy(m => m.Id).ToListAsync())
-            .Select(m => m.ToDto()).ToList();
+        var matches = await query.OrderByDescending(m => m.StartedAt).ThenBy(m => m.Id).ToListAsync();
+        var results = await db.MatchResults.AsNoTracking().ToDictionaryAsync(result => result.MatchId, result => result.Outcome);
+        foreach (var match in matches)
+            if (results.TryGetValue(match.Id, out var outcome)) match.Outcome = outcome;
+        return matches.Select(m => m.ToDto()).ToList();
     }
 
     public async Task<List<NewsItemDto>> GetRecentResultsAsync(int limit)
@@ -233,6 +244,9 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
     {
         await using var db = await contextFactory.CreateDbContextAsync();
         var summary = await Summaries(db).SingleOrDefaultAsync(m => m.Id == id);
-        return summary?.ToDto();
+        if (summary is null) return null;
+        summary.Outcome = await db.MatchResults.AsNoTracking().Where(result => result.MatchId == id)
+            .Select(result => (int?)result.Outcome).SingleOrDefaultAsync();
+        return summary.ToDto();
     }
 }

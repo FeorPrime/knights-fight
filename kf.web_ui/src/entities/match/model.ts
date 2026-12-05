@@ -10,6 +10,9 @@ export type MatchSummary = {
     challenger2: string;
     status: string;
     startedAt: string;
+    winner?: string;
+    challenger1AvatarUrl?: string | null;
+    challenger2AvatarUrl?: string | null;
 };
 
 export type Position = {

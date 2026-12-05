@@ -5,5 +5,8 @@ public record MatchDto(
     string Challenger1,
     string Challenger2,
     string Status,
-    DateTime StartedAt
+    DateTime StartedAt,
+    string Winner = "",
+    string? Challenger1AvatarUrl = null,
+    string? Challenger2AvatarUrl = null
 );

@@ -87,7 +87,13 @@ function MatchList({ matches, empty }: { matches: MatchSummary[]; empty: string 
                             to={`/match/${m.id}`}
                             className="p-4 border border-slate-100 rounded-lg flex justify-between items-center hover:border-slate-300 transition-colors"
                         >
-                            <span className="font-medium text-slate-800">{m.challenger1} vs {m.challenger2}</span>
+                            <div className="flex min-w-0 flex-1 items-center gap-3">
+                                <MatchFighter name={m.challenger1} avatarUrl={m.challenger1AvatarUrl}
+                                    result={m.winner === 'Fighter1' ? 'winner' : m.winner === 'Fighter2' ? 'loser' : undefined} />
+                                <span className="text-slate-400">vs</span>
+                                <MatchFighter name={m.challenger2} avatarUrl={m.challenger2AvatarUrl}
+                                    result={m.winner === 'Fighter2' ? 'winner' : m.winner === 'Fighter1' ? 'loser' : undefined} />
+                            </div>
                             <span className="text-xs px-2 py-1 bg-slate-100 rounded text-slate-600">{m.status}</span>
                         </Link>
                     ))}
@@ -97,4 +103,23 @@ function MatchList({ matches, empty }: { matches: MatchSummary[]; empty: string 
                     {empty}
                 </p>
             );
+}
+
+function MatchFighter({ name, avatarUrl, result }: {
+    name: string;
+    avatarUrl?: string | null;
+    result?: 'winner' | 'loser';
+}) {
+    const resultClass = result === 'winner' ? 'text-emerald-700' : result === 'loser' ? 'text-red-600' : 'text-slate-800';
+
+    return (
+        <span className={`flex min-w-0 items-center gap-2 font-medium ${resultClass}`}>
+            {avatarUrl ? <img src={avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" /> : (
+                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm text-slate-500">
+                    {name.charAt(0).toUpperCase()}
+                </span>
+            )}
+            <span className="truncate">{name}</span>
+        </span>
+    );
 }

@@ -41,8 +41,8 @@ The network must provide the API container under the hostname `kf-api`, listenin
 
 | Stage | Base image | What it does |
 |---|---|---|
-| `build` | `oven/bun:1-alpine` | `bun install --frozen-lockfile` → `bun run build` → `dist/` |
-| `runtime` | `nginx:alpine` | serves `dist/` with SPA fallback, immutable asset caching and a healthcheck |
+| `build` | `ubuntu:24.04` | installs Bun, then runs `bun install --frozen-lockfile` → `bun run build` → `dist/` |
+| `runtime` | `ubuntu:24.04` | installs nginx, then serves `dist/` with SPA fallback, immutable asset caching and a healthcheck |
 
 `nginx.conf` (in this folder) configures the runtime stage:
 
