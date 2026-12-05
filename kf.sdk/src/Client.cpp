@@ -30,6 +30,7 @@ namespace kf {
             return std::unexpected(session.error());
         }
         _session = *session;
+        _commands->setUdpHost(_session->udpHost);
         return *session;
     }
 

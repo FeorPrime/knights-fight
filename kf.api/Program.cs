@@ -31,6 +31,7 @@ if (importMode)
 }
 
 builder.Services.AddOpenApi();
+builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddTransient<IAuthService, AuthService>();
 builder.Services.AddSingleton<IOtpService, OtpService>();

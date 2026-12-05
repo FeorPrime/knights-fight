@@ -47,7 +47,8 @@ int main() {
 
 Every call answers with `kf::Result<T>` — `std::expected<T, kf::Error>`. The
 session carries the challenger's **name**, its JWT and its OTP seed; the UDP
-packet is signed with the name and the seed, never with the token.
+packet is signed with the name and the seed, never with the token. The session also carries
+the UDP host advertised by login, and the facade applies it to the command client.
 
 ## The session is the token
 
@@ -97,3 +98,4 @@ composition can use them directly:
 The transports are seams: pass an `IHttpClient` / `IUdpClient` to the
 constructor and the clients run against a fake. The SDK never prints, and no
 message carries a secret, a seed or a JWT.
+After login, the session contains `udpHost`, copied from the API's `resultValue.udp_host` field. The facade applies this host to its UDP command client before `sendCommand` runs. An explicit bot `udpHost` configuration remains an override.

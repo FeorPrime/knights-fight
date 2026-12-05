@@ -58,7 +58,8 @@ void test_create_challenger_posts_the_sealed_envelope() {
     http->responder = [serverKey](const std::string&, const std::string& url,
                                   const std::string&) {
         if (url.ends_with("/auth/public-key")) {
-            return kf::http::HttpResponse{200, nlohmann::json{{"result", serverKey}}.dump()};
+        if (url.ends_with("/auth/public-key")) return kf::http::HttpResponse{200, nlohmann::json{{"result", serverKey}}.dump()};
+        return kf::http::HttpResponse{200, R"({"resultValue":{"encryptedKey":"","nonce":"","ciphertext":"","tag":""}})"};
         }
         return kf::http::HttpResponse{
             201,

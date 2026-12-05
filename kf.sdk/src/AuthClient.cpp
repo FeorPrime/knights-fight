@@ -39,7 +39,7 @@ namespace kf {
                 return std::unexpected(makeError(ErrorCode::Protocol, "The OTP part is empty"));
             }
 
-            return AuthSession{.jwt = std::move(jwt), .otpSeed = std::move(seed)};
+        return AuthSession{.jwt = std::move(jwt), .otpSeed = std::move(seed)};
         }
 
         /// The API answers the public key as a JSON string, as a
@@ -271,6 +271,12 @@ namespace kf {
         // The session carries the challenger's name: the UDP packet carries the
         // name, not the token.
         session->name = name;
+        if (result.contains("udp_host") && result["udp_host"].is_string()) {
+            session->udpHost = result["udp_host"].get<std::string>();
+        }
+        if (session->udpHost.empty()) {
+            return std::unexpected(makeError(ErrorCode::Protocol, "The login response has no udp_host"));
+        }
         return session;
     }
 

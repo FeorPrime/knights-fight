@@ -54,7 +54,7 @@ dotnet run --project kf.bot -- create bots/bot.json BotName \
 dotnet run --project kf.bot -- run bots/bot.json
 ```
 
-Both commands accept `--api`, `--udp-host`, and `--udp-port`. Creation saves the UDP host independently of `apiUrl`. If `udpHost` is absent or null, the bot uses the API hostname. Existing non-null `udpHost` values now control where commands go. For a local development API, use `--udp-port 5051`. Overrides on `run` apply for that invocation.
+Both commands accept `--api`, `--udp-host`, and `--udp-port`. Login returns `udp_host`, and the bot uses that advertised host when `udpHost` is absent. A configured `udpHost` remains an explicit override. For a local development API, use `--udp-port 5051`. Overrides on `run` apply for that invocation.
 
 Set the config's `strategy` field to one of these values.
 

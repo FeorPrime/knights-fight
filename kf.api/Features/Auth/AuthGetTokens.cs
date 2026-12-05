@@ -7,10 +7,11 @@ using KnightFight.Api.Models.Requests;
 using KnightFight.Api.Models.Responses;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Net;
 
 namespace KnightFight.Api.Features.Auth;
 
-public class AuthGetTokens(IAuthService authService, IOtpService otpService, IOtpSeedsProvider seedsProvider, IDbContextFactory<KfContext> factory, ILogger<AuthGetTokens> logger)
+public class AuthGetTokens(IAuthService authService, IOtpService otpService, IOtpSeedsProvider seedsProvider, IDbContextFactory<KfContext> factory, ILogger<AuthGetTokens> logger, IHttpContextAccessor httpContextAccessor)
     : EncryptedPostEndpoint<AuthTokenRequest>(ApiMap.Auth.LOGIN)
 {
     private const string USER_NOT_ALLOWED = "User not allowed!";
@@ -39,12 +40,25 @@ public class AuthGetTokens(IAuthService authService, IOtpService otpService, IOt
         //3. Encrypt key with users public key
         var result = await CryptoService.Encrypt(publicKey, token);
         
-        return ExceptResult<AuthTokenResponse>.Success(result);
+        var requestHost = httpContextAccessor.HttpContext!.Request.Host.Host;
+        var udpAddress = await ResolveUdpAddress(requestHost);
+
+        return ExceptResult<AuthTokenResponse>.Success(result with { UdpHost = udpAddress });
+    }
+
+    private static async Task<string> ResolveUdpAddress(string host)
+    {
+        if (IPAddress.TryParse(host, out var address)) return address.ToString();
+
+        var addresses = await Dns.GetHostAddressesAsync(host);
+        return addresses.FirstOrDefault(candidate => candidate.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)?.ToString()
+               ?? addresses.FirstOrDefault()?.ToString()
+               ?? throw new InvalidOperationException($"The API host '{host}' did not resolve to an IP address.");
     }
 
     [Tags("Auth")]
-    [EndpointSummary("provides JWT and OTP tokens for challenger")]
-    [EndpointDescription("provides JWT and OTP tokens for challenger")]
+    [EndpointSummary("Provides encrypted JWT and OTP credentials and the UDP host for a challenger")]
+    [EndpointDescription("Provides encrypted JWT and OTP credentials and the UDP host for a challenger")]
     public override async Task<IResult> Handler([FromBody] EncryptedRequest data)
     {
         return await base.Handler(data);

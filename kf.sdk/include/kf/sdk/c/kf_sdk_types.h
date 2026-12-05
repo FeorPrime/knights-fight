@@ -60,6 +60,7 @@ typedef struct {
     char name[64];
     char jwt[2048];
     char otp_seed[64];
+    char udp_host[64];
 } kf_sdk_session;
 
 typedef struct { int x; int y; } kf_sdk_position;

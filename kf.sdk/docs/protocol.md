@@ -185,10 +185,11 @@ struct AuthSession {
     std::string name;
     std::string jwt;
     std::string otpSeed;
+    std::string udpHost;
 };
 ```
 
-These three are plain data — **there is no parser for them yet**. The lobby's payloads are
+These are plain data — **there is no parser for them yet**. The lobby's payloads are
 not read by the SDK at the moment; see [status.md](status.md).
 
 ## Reading a payload

@@ -117,6 +117,7 @@ class Session:
     name: str = ''
     jwt: str = ''
     otp_seed: str = ''
+    udp_host: str = ''
 
     @classmethod
     def from_native(cls, native: KfSdkSession) -> 'Session':
@@ -124,6 +125,7 @@ class Session:
             name=_to_text(native.name),
             jwt=_to_text(native.jwt),
             otp_seed=_to_text(native.otp_seed),
+            udp_host=_to_text(native.udp_host),
         )
 
 

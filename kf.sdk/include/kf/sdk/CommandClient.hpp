@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace kf {
 
@@ -42,6 +43,7 @@ namespace kf {
                                    const std::string& otpSeedOrCode,
                                    Command command,
                                    uint32_t sequenceNumber = 1);
+        void setUdpHost(std::string host) { _config.udpHost = std::move(host); }
 
     private:
         Config _config;

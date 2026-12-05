@@ -33,6 +33,7 @@ pub struct KfSdkSession {
     pub name: [c_char; 64],
     pub jwt: [c_char; 2048],
     pub otp_seed: [c_char; 64],
+    pub udp_host: [c_char; 64],
 }
 
 #[repr(C)]

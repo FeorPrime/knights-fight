@@ -42,6 +42,7 @@ type Session struct {
 	Name    string
 	JWT     string
 	OTPSeed string
+	UDPHost string
 }
 
 func sessionFromC(native *C.kf_sdk_session) Session {
@@ -49,6 +50,7 @@ func sessionFromC(native *C.kf_sdk_session) Session {
 		Name:    goString(native.name[:]),
 		JWT:     goString(native.jwt[:]),
 		OTPSeed: goString(native.otp_seed[:]),
+		UDPHost: goString(native.udp_host[:]),
 	}
 }
 

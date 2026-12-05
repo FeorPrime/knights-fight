@@ -106,6 +106,7 @@ pub struct Session {
     pub name: String,
     pub jwt: String,
     pub otp_seed: String,
+    pub udp_host: String,
 }
 
 impl Session {
@@ -114,6 +115,7 @@ impl Session {
             name: ffi::from_array(&native.name),
             jwt: ffi::from_array(&native.jwt),
             otp_seed: ffi::from_array(&native.otp_seed),
+            udp_host: ffi::from_array(&native.udp_host),
         }
     }
 }

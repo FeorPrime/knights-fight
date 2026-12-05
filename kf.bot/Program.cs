@@ -91,6 +91,18 @@ namespace KnightFight.Bot
                     Console.WriteLine($"Registered {config.Name}; credentials saved to {path}.");
                     return 0;
                 }
+                if (!create && config.UdpHost is null)
+                {
+                    var login = client.Login(config.Name, config.Secret);
+                    if (string.IsNullOrWhiteSpace(login.UdpHost)) throw new InvalidDataException("Login response did not include a UDP host.");
+                    if (!string.Equals(host, login.UdpHost, StringComparison.OrdinalIgnoreCase))
+                    {
+                        client.Dispose();
+                        using var advertisedHostClient = Client.Open(new Config { BaseUrl = baseUrl, UdpHost = login.UdpHost, UdpPort = config.UdpPort });
+                        await RunBotAsync(advertisedHostClient, config, stop.Token);
+                        return 0;
+                    }
+                }
                 await RunBotAsync(client, config, stop.Token);
                 return 0;
             }

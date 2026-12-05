@@ -153,7 +153,7 @@ fn the_layout_matches_the_c_header() {
     assert_eq!(size_of::<ffi::KfSdkFrame>(), 15072);
     assert_eq!(size_of::<ffi::KfSdkError>(), 264);
     assert_eq!(size_of::<ffi::KfSdkConfig>(), 324);
-    assert_eq!(size_of::<ffi::KfSdkSession>(), 2176);
+    assert_eq!(size_of::<ffi::KfSdkSession>(), 2240);
     assert_eq!(size_of::<ffi::KfSdkLobbyPlayer>(), 548);
     assert_eq!(size_of::<ffi::KfSdkLobbyStatus>(), 9292);
     assert_eq!(size_of::<ffi::KfSdkLobbyJoin>(), 388);

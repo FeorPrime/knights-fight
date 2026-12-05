@@ -192,6 +192,7 @@ namespace kf {
         std::string name;
         std::string jwt;
         std::string otpSeed;
+        std::string udpHost;
     };
 
 } // namespace kf

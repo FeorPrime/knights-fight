@@ -36,6 +36,7 @@ internal unsafe struct NativeSession
     public fixed byte Name[64];
     public fixed byte Jwt[2048];
     public fixed byte OtpSeed[64];
+    public fixed byte UdpHost[64];
 }
 
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]

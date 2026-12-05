@@ -161,7 +161,7 @@ if (status != KF_SDK_OK) {
     fprintf(stderr, "login failed (%d): %s\n", status, error.message);
     return 1;
 }
-/* session.name, session.jwt and session.otp_seed are filled */
+/* session.name, session.jwt, session.otp_seed and session.udp_host are filled */
 ```
 
 The client **keeps** the session, so the commands do not repeat the credentials:

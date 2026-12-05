@@ -104,12 +104,14 @@ public sealed class Session
     public string Jwt { get; init; } = string.Empty;
 
     public string OtpSeed { get; init; } = string.Empty;
+    public string UdpHost { get; init; } = string.Empty;
 
     internal static unsafe Session FromNative(NativeSession native) => new()
     {
         Name = NativeBuffer.Read(native.Name, 64),
         Jwt = NativeBuffer.Read(native.Jwt, 2048),
         OtpSeed = NativeBuffer.Read(native.OtpSeed, 64),
+        UdpHost = NativeBuffer.Read(native.UdpHost, 64),
     };
 }
 

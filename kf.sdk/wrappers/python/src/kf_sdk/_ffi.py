@@ -44,6 +44,7 @@ class KfSdkSession(Structure):
         ('name', c_char * 64),
         ('jwt', c_char * 2048),
         ('otp_seed', c_char * 64),
+        ('udp_host', c_char * 64),
     )
 
 

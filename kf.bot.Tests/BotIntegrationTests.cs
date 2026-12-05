@@ -39,7 +39,9 @@ public class BotIntegrationTests : IClassFixture<CustomWebApplicationFactory>
                 UdpHost = root.GetProperty("udpHost").GetString()!,
                 UdpPort = root.GetProperty("udpPort").GetInt32()
             });
-            Assert.NotEmpty(client.Login(name, secret).Jwt);
+            var login = client.Login(name, secret);
+            Assert.NotEmpty(login.Jwt);
+            Assert.Equal("127.0.0.1", login.UdpHost);
             Assert.Contains(client.LobbyStatus().Players, player => player.Name == name);
             var timeout = Assert.Throws<SdkException>(() => client.LobbyJoin());
             Assert.Equal(408, timeout.HttpStatus);

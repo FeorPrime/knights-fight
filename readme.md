@@ -41,7 +41,7 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 | Method | URL | Purpose | Auth |
 |---|---|---|---|
 | GET | `api/auth/public-key` | Server RSA-2048 public key — `{"result":"<PEM>"}` | none |
-| POST | `api/auth/login` | Authenticate → JWT + OTP seed | none (RSA-encrypted body) |
+| POST | `api/auth/login` | Authenticate → encrypted JWT + OTP seed and `udp_host` | none (RSA-encrypted body) |
 | POST | `api/challenger` | Register a challenger | none (RSA-encrypted body) |
 | GET | `api/challenger` | Newest challengers first, paged (`page`, `page_size`) | none |
 | GET | `api/challenger/stream` | SSE stream of newcomer events | none |
@@ -80,6 +80,7 @@ Every challenger has an avatar, shown on the leaderboard and in the newcomers pa
 - The format is decided by the file's magic bytes, never by the request's `Content-Type` header. Images larger than 4096×4096 are rejected before decoding; uploads are capped at 5 MB.
 - A player who chooses nothing is assigned a **random one of ten default avatars** when the challenger is created. The defaults live in `kf.api/Assets/avatars/` and are embedded in the API; the row stores the index (`Challengers.DefaultAvatarIndex`).
 - Avatars are served by `GET api/challenger/{id}/avatar` and carry an `ETag`.
+- Successful login includes `resultValue.udp_host` alongside the encrypted credentials. `udp_host` is the IP address resolved from the API request host.
 - `POST api/challenger/{id}/avatar` replaces an avatar and needs a **Bearer JWT** whose `sub` claim is the challenger's id — the same JWT `POST api/auth/login` returns.
 
 ### Match state and events

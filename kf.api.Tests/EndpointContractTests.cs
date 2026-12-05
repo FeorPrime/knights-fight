@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using KnightFight.Api.Infrastructure;
 using KnightFight.Api.Infrastructure.Services;
+using KnightFight.Api.Infrastructure.Services.Crypto;
+using KnightFight.Api.Models.Requests;
 using KnightFight.Api.Models.Entities;
 using KnightFight.Api.Models.Mappers;
 using KnightFight.Api.Models.Responses;
@@ -96,6 +99,38 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
         var pem = result.GetString();
         Assert.NotNull(pem);
         Assert.StartsWith("-----BEGIN PUBLIC KEY-----", pem);
+    }
+
+    [Fact]
+    public async Task Login_ReturnsTheResolvedIpAddressOfTheApiHost()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Host = "localhost:5000";
+        using var fallback = _factory.CreateClient();
+
+        var name = $"Login-{Guid.NewGuid():N}";
+        const string secret = "test-login-secret";
+        var hash = await CryptoService.GetHash(secret);
+        await _factory.SeedDatabaseAsync(ctx =>
+            ctx.Challengers.Add(new ChallengerModel { ChallengerName = name, Secret = hash }));
+
+        using var serverKey = RSA.Create();
+        serverKey.ImportFromPem(await CryptoService.GetPublicKeyPem());
+        using var clientKey = RSA.Create();
+        var credentials = JsonSerializer.SerializeToUtf8Bytes(new AuthTokenRequest(name, secret));
+        var request = new EncryptedRequest
+        {
+            Payload = Convert.ToBase64String(serverKey.Encrypt(credentials, RSAEncryptionPadding.OaepSHA256)),
+            OpenPayload = clientKey.ExportSubjectPublicKeyInfoPem()
+        };
+        using var response = await client.PostAsJsonAsync("/api/auth/login", request);
+        response.EnsureSuccessStatusCode();
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var result = body.GetProperty("resultValue");
+        Assert.Equal("127.0.0.1", result.GetProperty("udp_host").GetString());
+        Assert.NotEmpty(result.GetProperty("encryptedKey").GetString()!);
+        Assert.NotEmpty(result.GetProperty("ciphertext").GetString()!);
     }
 
     [Fact]

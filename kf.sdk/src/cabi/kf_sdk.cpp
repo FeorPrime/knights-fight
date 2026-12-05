@@ -265,7 +265,7 @@ namespace {
 extern "C" {
 
 int kf_sdk_abi_version(void) {
-    return 1;
+    return 2;
 }
 
 kf_sdk_client* kf_sdk_client_create(const kf_sdk_config* config, kf_sdk_error* error) {
@@ -348,6 +348,7 @@ int kf_sdk_client_login(kf_sdk_client* client, const char* name, const char* sec
             copyString(out->name, session->name);
             copyString(out->jwt, session->jwt);
             copyString(out->otp_seed, session->otpSeed);
+            copyString(out->udp_host, session->udpHost);
         }
         return KF_SDK_OK;
     } catch (const std::bad_alloc&) {
