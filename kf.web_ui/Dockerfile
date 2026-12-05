@@ -1,17 +1,16 @@
 # syntax=docker/dockerfile:1
 
-FROM ubuntu:24.04 AS sdk
+FROM quay.io/rockylinux/rockylinux:9-minimal AS sdk
 RUN --mount=type=secret,id=build_ca \
     set -eux; \
+    microdnf install -y ca-certificates cmake gcc-c++ git make curl libcurl-devel openssl openssl-devel; \
     if [ -s /run/secrets/build_ca ]; then \
         mkdir -p /usr/local/share/ca-certificates; \
         cp /run/secrets/build_ca /usr/local/share/ca-certificates/build-ca.crt; \
         cat /run/secrets/build_ca >> /etc/ssl/certs/ca-certificates.crt; \
     fi \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates cmake g++ git make curl libcurl4-openssl-dev openssl libssl-dev \
-    && update-ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && update-ca-trust \
+    && microdnf clean all
 WORKDIR /app/kf.web_ui
 COPY kf.sdk/CMakeLists.txt /app/kf.sdk/
 COPY kf.sdk/cmake /app/kf.sdk/cmake
@@ -22,10 +21,9 @@ COPY kf.sdk/docs /app/kf.sdk/docs
 COPY kf.web_ui/scripts/package-sdk.sh scripts/
 RUN sh scripts/package-sdk.sh -DKF_SDK_BUILD_TESTS=OFF
 
-FROM ubuntu:24.04 AS build
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl unzip \
-    && rm -rf /var/lib/apt/lists/* \
+FROM quay.io/rockylinux/rockylinux:9-minimal AS build
+RUN microdnf install -y bash ca-certificates curl unzip \
+    && microdnf clean all \
     && curl -fsSL https://bun.sh/install | bash
 ENV PATH="/root/.bun/bin:${PATH}"
 WORKDIR /app/kf.web_ui
@@ -35,11 +33,10 @@ COPY kf.web_ui/ ./
 COPY --from=sdk /app/kf.web_ui/public/sdk ./public/sdk
 RUN bun run tsc -b && bun run vite build
 
-FROM ubuntu:24.04 AS runtime
+FROM quay.io/rockylinux/rockylinux:9-minimal AS runtime
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates nginx wget \
-    && rm -rf /var/lib/apt/lists/*
+RUN microdnf install -y ca-certificates nginx wget \
+    && microdnf clean all
 
 ENV NGINX_ENTRYPOINT_QUIET_LOGS=1
 COPY --from=build /app/kf.web_ui/dist /usr/share/nginx/html

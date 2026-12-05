@@ -41,8 +41,9 @@ The network must provide the API container under the hostname `kf-api`, listenin
 
 | Stage | Base image | What it does |
 |---|---|---|
-| `build` | `ubuntu:24.04` | installs Bun, then runs `bun install --frozen-lockfile` → `bun run build` → `dist/` |
-| `runtime` | `ubuntu:24.04` | installs nginx, then serves `dist/` with SPA fallback, immutable asset caching and a healthcheck |
+| `sdk` | `quay.io/rockylinux/rockylinux:9-minimal` | packages the C++ SDK download for the web UI |
+| `build` | `quay.io/rockylinux/rockylinux:9-minimal` | installs Bun, then runs `bun install --frozen-lockfile` → `bun run build` → `dist/` |
+| `runtime` | `quay.io/rockylinux/rockylinux:9-minimal` | installs nginx, then serves `dist/` with SPA fallback, immutable asset caching and a healthcheck |
 
 `nginx.conf` (in this folder) configures the runtime stage:
 
