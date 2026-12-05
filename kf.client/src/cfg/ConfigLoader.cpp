@@ -232,6 +232,7 @@ namespace cfg {
 
         if (const auto base = values.find("base-url"); base != values.end()) {
             app.baseUrl = base->second;
+            app.baseUrl.erase(app.baseUrl.find_last_not_of('/') + 1);
         }
 
         for (const auto& key : CONFIG_KEYS) {

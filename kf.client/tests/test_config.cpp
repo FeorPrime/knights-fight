@@ -75,12 +75,13 @@ void test_development_defaults() {
 void test_base_url_and_single_endpoint() {
     // A new base URL moves every endpoint, except the ones given literally.
     const cfg::ConfigValues values{
-        {"base-url", "https://knightfight.example/api"},
+        {"base-url", "https://knightfight.example/api/"},
         {"test-url", "https://knightfight.example/health"},
         {"udp-port", "6001"},
     };
     const auto app = cfg::resolve(values);
     check(app.has_value(), "the overrides resolve");
+    check(app && app->baseUrl == "https://knightfight.example/api", "the trailing slash is removed");
     check(app && app->publicKeyUrl == "https://knightfight.example/api/auth/public-key",
         "the public key url follows the base url");
     check(app && app->lobbyUrl == "https://knightfight.example/api/lobby",

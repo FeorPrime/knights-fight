@@ -101,18 +101,29 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
         Assert.StartsWith("-----BEGIN PUBLIC KEY-----", pem);
     }
 
-    [Fact]
-    public async Task Login_ReturnsTheResolvedIpAddressOfTheApiHost()
+    [Theory]
+    [InlineData("", "127.0.0.1")]
+    [InlineData("192.0.2.42", "192.0.2.42")]
+    public async Task Login_ReturnsTheAdvertisedIpOrResolvesTheApiHost(string advertisedHost, string expectedIp)
     {
-        using var client = _factory.CreateClient();
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(config =>
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["UdpSettings:AdvertisedHost"] = advertisedHost
+            })));
+        using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Host = "localhost:5000";
-        using var fallback = _factory.CreateClient();
 
         var name = $"Login-{Guid.NewGuid():N}";
         const string secret = "test-login-secret";
         var hash = await CryptoService.GetHash(secret);
-        await _factory.SeedDatabaseAsync(ctx =>
-            ctx.Challengers.Add(new ChallengerModel { ChallengerName = name, Secret = hash }));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<KfContext>>();
+            await using var db = await dbFactory.CreateDbContextAsync();
+            db.Challengers.Add(new ChallengerModel { ChallengerName = name, Secret = hash });
+            await db.SaveChangesAsync();
+        }
 
         using var serverKey = RSA.Create();
         serverKey.ImportFromPem(await CryptoService.GetPublicKeyPem());
@@ -128,7 +139,7 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
 
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         var result = body.GetProperty("resultValue");
-        Assert.Equal("127.0.0.1", result.GetProperty("udp_host").GetString());
+        Assert.Equal(expectedIp, result.GetProperty("udp_host").GetString());
         Assert.NotEmpty(result.GetProperty("encryptedKey").GetString()!);
         Assert.NotEmpty(result.GetProperty("ciphertext").GetString()!);
     }

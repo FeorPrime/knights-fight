@@ -11,7 +11,7 @@ using System.Net;
 
 namespace KnightFight.Api.Features.Auth;
 
-public class AuthGetTokens(IAuthService authService, IOtpService otpService, IOtpSeedsProvider seedsProvider, IDbContextFactory<KfContext> factory, ILogger<AuthGetTokens> logger, IHttpContextAccessor httpContextAccessor)
+public class AuthGetTokens(IAuthService authService, IOtpService otpService, IOtpSeedsProvider seedsProvider, IDbContextFactory<KfContext> factory, ILogger<AuthGetTokens> logger, IHttpContextAccessor httpContextAccessor, IConfiguration configuration)
     : EncryptedPostEndpoint<AuthTokenRequest>(ApiMap.Auth.LOGIN)
 {
     private const string USER_NOT_ALLOWED = "User not allowed!";
@@ -40,8 +40,11 @@ public class AuthGetTokens(IAuthService authService, IOtpService otpService, IOt
         //3. Encrypt key with users public key
         var result = await CryptoService.Encrypt(publicKey, token);
         
-        var requestHost = httpContextAccessor.HttpContext!.Request.Host.Host;
-        var udpAddress = await ResolveUdpAddress(requestHost);
+        var advertisedHost = configuration["UdpSettings:AdvertisedHost"];
+        var host = string.IsNullOrWhiteSpace(advertisedHost)
+            ? httpContextAccessor.HttpContext!.Request.Host.Host
+            : advertisedHost.Trim();
+        var udpAddress = await ResolveUdpAddress(host);
 
         return ExceptResult<AuthTokenResponse>.Success(result with { UdpHost = udpAddress });
     }

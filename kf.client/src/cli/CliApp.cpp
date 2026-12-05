@@ -279,6 +279,7 @@ namespace cli {
         }
         std::cout << "   [✓] Successfully obtained and decrypted JWT token!\n";
         std::cout << std::format("   [✓] OTP Seed: {}\n", login->otpSeed);
+        std::cout << std::format("   [✓] UDP Host: {}\n", login->udpHost);
 
         auto http = std::make_shared<kf::http::CprHttpClient>();
 

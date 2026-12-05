@@ -27,6 +27,7 @@ services:
       - "5050:5050/udp"
     environment:
       POSTGRES_HOST: kf-db
+      UdpSettings__AdvertisedHost: "${KF_UDP_HOST:-}"
       POSTGRES_PORT: 5432
       POSTGRES_USER: ${POSTGRES_USER:-kf_user}
       POSTGRES_PW: ${POSTGRES_PW:?PG_PASS must be set in .env}
