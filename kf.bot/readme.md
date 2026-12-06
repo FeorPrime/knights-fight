@@ -70,7 +70,8 @@ Set the config's `strategy` field to one of these values.
 
 | Value | Behavior |
 |---|---|
-| `duel` | Default. Find a position where the equipped weapon can hit and prefer positions inside the next shrinking ring. |
+| `adaptive` | Default for new and strategy-less configs. Select a goal using both fighters’ weapons and offhands and useful nearby bonuses, then evaluate commands against all opponent replies using the game engine. |
+| `duel` | Find a position where the equipped weapon can hit and prefer positions inside the next shrinking ring. |
 | `center` | Close on the middle, then look for attacks. Raise the shield against a frontal threat in the center when out of attack range. |
 | `bonusThenCenter` | Seek a reachable Ring or a Heart when below full health, then move to the center. |
 | `bonusThenDuel` | Pick up one bonus of any type, choosing the one reachable in the fewest actions. Then close on the opponent and attack, with the same shield tactic near the center. |
@@ -79,3 +80,51 @@ Set the config's `strategy` field to one of these values.
 The tactical strategies use the hammer to push a target out of bounds or disrupt an immediate spear attack when the target is one square ahead. They prefer paths outside the opponent's current weapon range and account for Horse and Reverse movement.
 
 The config contains a plaintext secret. Keep it under the ignored `bots/` directory. On Unix the bot creates the file with owner-only permissions. It writes credentials before registration so they survive an interrupted response. Press Ctrl+C to stop. An in-flight synchronous SDK call can delay shutdown, including the lobby long poll.
+
+## Adaptive decisions and field safety
+
+Set `"strategy": "adaptive"` in an existing config to enable automatic selection.
+Explicit strategy values continue to select their own goals.
+
+The chooser prefers nearby Ring and Bolt pickups, and Hearts when health is at or below
+the opponent's. Bows favor the center and ranged spacing. Melee weapons flank spears,
+shields and hammers, with weapon-specific closing choices against bows. A close hammer
+favors positional utility. The tactical evaluator checks waiting and all five commands
+against the opponent's six possible replies using `kf.game`. This includes simultaneous
+attacks, shields, hammer and hook displacement, pickups, rings and shrinking.
+
+Field safety takes priority over the selected goal for every strategy. Escape planning
+includes turning, Horse, Reverse and the next two shrinking deadlines. It avoids routes
+that depend on crossing an uncollected movement modifier or teleport. The bot reassesses
+after each observed turn and sends at most one command per turn.
+
+The default rules shrink every five turns. At turn 50 the board has no safe square.
+Forced displacement, an already-unrecoverable position, or a missed command deadline can
+also make field damage unavoidable. The evaluator favors actions safe against every
+opponent reply when one exists, then maximizes the number of safe replies.
+
+### Opponent analysis, 6 December 2026
+
+The captured public match list contained 691 completed Olzhiro4ka games. All 691 histories
+were analyzed. Results were 569 wins, 78 losses and 44 draws, with a median duration of
+26 turns. Of those losses, 47 included field damage. Across all histories he took 213
+field-damage events and 485 main-weapon damage events.
+
+His shield blocked 816 attacks, and he raised it 876 times. He collected one teleport
+bonus across the sample. His main attacks damaged a fighter in 885 of 2,251 attempts.
+Hammer equipment yielded 197 wins in 218 games. Bow with Shield or GrapplingHook
+accounted for 34 of his 78 losses.
+
+These observations favor contesting safe useful bonuses, avoiding repeated frontal attacks
+into shields, keeping retreat time available, and evaluating displacement before committing
+near an edge. A bow's minimum range creates an opening for melee closing, while a spear
+can exploit its two-square reach against swords. Hammer users require extra edge clearance.
+A 60-game seeded engine simulation against Duel, Center and Flank produced 25 wins,
+18 losses and 17 draws, with zero field-damage events before turn 50. Both sides used
+the new safety filter. The slowest adaptive decision was approximately 16 ms locally.
+Live results against Olzhiro4ka require actual matches.
+
+Public data came from
+[the leaderboard](https://knights-fight.seqvi.ru/api/leaderboard?limit=100),
+[the match list](https://knights-fight.seqvi.ru/api/match), and each match's history endpoint.
+The live statistics may advance beyond this captured sample.

@@ -2,11 +2,29 @@ using Kf.Sdk;
 
 namespace KnightFight.Bot;
 
-public sealed class BotStrategy(Strategy strategy)
+public sealed class BotStrategy
 {
+    private readonly Strategy _configured;
+
+    public BotStrategy(Strategy strategy)
+    {
+        _configured = strategy;
+        _selected = strategy;
+        _strategy = Create(strategy);
+    }
+
     private static readonly Position[] Deltas = [new(0, -1), new(1, 0), new(0, 1), new(-1, 0)];
-    private Position? _bonusTarget;
-    private bool _pursuedBonus;
+    private Strategy _selected;
+    private SituationStrategy _strategy;
+
+    private static SituationStrategy Create(Strategy selected) => selected switch
+    {
+        Strategy.Center => new CenterStrategy(),
+        Strategy.BonusThenCenter => new BonusThenCenterStrategy(),
+        Strategy.Flank => new FlankStrategy(),
+        Strategy.BonusThenDuel => new BonusThenDuelStrategy(),
+        _ => new DuelStrategy()
+    };
     private int _lastShieldTurn = -2;
 
     public static bool IsInProgress(MatchState state) =>
@@ -20,9 +38,23 @@ public sealed class BotStrategy(Strategy strategy)
         var enemy = first ? state.Fighter2 : state.Fighter1;
         if (!string.Equals(me.Name, botName, StringComparison.OrdinalIgnoreCase) ||
             !me.IsAlive || !enemy.IsAlive || me.BufferedMovesCount > 0) return null;
+        if (_configured == Strategy.Adaptive)
+        {
+            var selected = StrategyChooser.Choose(state, me, enemy);
+            if (_selected != selected)
+            {
+                _selected = selected;
+                _strategy = Create(selected);
+            }
+        }
+        var preferred = ChoosePreferred(state, me, enemy);
+        return TacticalDecision.Choose(state, first, preferred, _configured == Strategy.Adaptive);
+    }
 
+    private Command? ChoosePreferred(MatchState state, Fighter me, Fighter enemy)
+    {
         var start = new Pose(me.Position, me.Direction);
-        bool useTactics = strategy != Strategy.Duel;
+        bool useTactics = _strategy.UseTactics;
         bool Threatened(Position position) =>
             CanHit(new Pose(enemy.Position, enemy.Direction), position, enemy.MainWeapon);
         bool Flanking(Position position) => Forward(enemy.Position, enemy.Direction, position) <= 0;
@@ -64,55 +96,16 @@ public sealed class BotStrategy(Strategy strategy)
             return Command.HitOff;
         }
 
-        if (canAttack && strategy != Strategy.BonusThenDuel && (strategy != Strategy.Flank || Flanking(me.Position))) return Command.HitMain;
-
-        if ((strategy is Strategy.BonusThenCenter or Strategy.BonusThenDuel) && !_pursuedBonus)
-        {
-            if (_bonusTarget == me.Position)
-                _pursuedBonus = true;
-            else
-            {
-                var anyBonus = strategy == Strategy.BonusThenDuel;
-                var bonuses = state.Bonuses.Where(bonus =>
-                    !bonus.IsCollected && !bonus.IsDestroyed &&
-                    (anyBonus || Inside(bonus.Position, 1) &&
-                        (bonus.Type == BonusType.Ring ||
-                         bonus.Type == BonusType.Heart && me.HitPoints < me.MaxHitPoints)))
-                    .Select(bonus => bonus.Position).ToHashSet();
-                var bonusPaths = anyBonus && bonuses.Count > 0
-                    ? FindPaths(start, steps, reverse, enemy.Position, DistanceToBounds, Threatened, false)
-                    : paths;
-                var pickup = bonusPaths.FirstOrDefault(path => bonuses.Contains(path.Pose.Position));
-                if (pickup is not null)
-                {
-                    _bonusTarget = pickup.Pose.Position;
-                    return pickup.First;
-                }
-            }
-        }
-
-        if (canAttack && strategy == Strategy.BonusThenDuel) return Command.HitMain;
-
-        if (strategy is Strategy.Center or Strategy.BonusThenCenter && !NearCenter(me.Position))
-        {
-            var centerPath = paths.FirstOrDefault(path => NearCenter(path.Pose.Position));
-            if (centerPath is not null) return centerPath.First;
-        }
-
         var attacks = paths.Where(path => CanAttack(path.Pose));
-        if (strategy == Strategy.Flank)
-        {
-            var flank = PreferredAttack(attacks.Where(path => Flanking(path.Pose.Position)));
-            if (flank is not null) return flank;
-        }
+        var situation = new TurnSituation(state, me, canAttack, NearCenter, Flanking, Inside, paths,
+            () => FindPaths(start, steps, reverse, enemy.Position, DistanceToBounds, Threatened, false),
+            attacks);
+        if (_strategy.Decide(situation) is { } decision)
+            return decision;
 
         if (canAttack) return Command.HitMain;
-        return PreferredAttack(attacks)
+        return situation.PreferredAttack(attacks)
             ?? (!Inside(me.Position, 1) ? paths.FirstOrDefault(path => Inside(path.Pose.Position, 1))?.First : null);
-
-        Command? PreferredAttack(IEnumerable<Path> candidates) =>
-            candidates.FirstOrDefault(path => Inside(path.Pose.Position, 1))?.First
-            ?? candidates.FirstOrDefault()?.First;
     }
 
     private static List<Path> FindPaths(Pose start, int steps, bool reverse, Position enemy,
@@ -170,6 +163,6 @@ public sealed class BotStrategy(Strategy strategy)
         };
     }
 
-    private readonly record struct Pose(Position Position, Direction Direction);
-    private sealed record Path(Pose Pose, Command? First);
+    internal readonly record struct Pose(Position Position, Direction Direction);
+    internal sealed record Path(Pose Pose, Command? First);
 }

@@ -28,7 +28,7 @@ public class BotIntegrationTests : IClassFixture<CustomWebApplicationFactory>
                 ["create", path, name, "--api", api, "--udp-host", "127.0.0.1", "--udp-port", port.ToString()]));
             using var config = JsonDocument.Parse(await File.ReadAllTextAsync(path));
             var root = config.RootElement;
-            Assert.Equal("duel", root.GetProperty("strategy").GetString());
+            Assert.Equal("adaptive", root.GetProperty("strategy").GetString());
             Assert.Equal("127.0.0.1", root.GetProperty("udpHost").GetString());
             Assert.Equal(port, root.GetProperty("udpPort").GetInt32());
             var baseUrl = root.GetProperty("apiUrl").GetString()!.TrimEnd('/');

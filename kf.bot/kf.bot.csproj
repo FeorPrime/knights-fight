@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../kf.game/kf.game.csproj" />
     <ProjectReference Include="../kf.sdk/wrappers/dotnet/Kf.Sdk/Kf.Sdk.csproj" />
   </ItemGroup>
 </Project>

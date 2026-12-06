@@ -1,10 +1,12 @@
 # syntax=docker/dockerfile:1
 FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS managed-build
 WORKDIR /src
+COPY kf.game/kf.game.csproj kf.game/
 COPY kf.bot/kf.bot.csproj kf.bot/
 COPY kf.sdk/wrappers/dotnet/Kf.Sdk/Kf.Sdk.csproj kf.sdk/wrappers/dotnet/Kf.Sdk/
 RUN dotnet restore kf.bot/kf.bot.csproj
 COPY kf.sdk/wrappers/dotnet/Kf.Sdk/ kf.sdk/wrappers/dotnet/Kf.Sdk/
+COPY kf.game/ kf.game/
 COPY kf.bot/ kf.bot/
 RUN dotnet publish kf.bot/kf.bot.csproj -c Release --no-restore -o /out /p:UseAppHost=false
 
