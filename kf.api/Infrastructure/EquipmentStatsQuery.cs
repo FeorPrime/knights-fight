@@ -1,0 +1,43 @@
+using KnightFight.Api.Models.Entities;
+using KnightFight.Api.Models.Responses;
+using Microsoft.EntityFrameworkCore;
+
+namespace KnightFight.Api.Infrastructure;
+
+internal static class EquipmentStatsQuery
+{
+    internal static async Task<EquipmentStatsResponse> ReadAsync(KfContext db, IQueryable<MatchItemUse> uses,
+        CancellationToken cancellationToken = default)
+    {
+        var aggregates = await (
+            from use in uses
+            join result in db.MatchResults.AsNoTracking() on use.MatchId equals result.MatchId
+            group new { use, result } by new { use.Category, use.ItemName } into items
+            select new
+            {
+                items.Key.Category,
+                items.Key.ItemName,
+                Appearances = items.Count(),
+                Wins = items.Sum(row => row.result.Outcome == row.use.FighterSlot ? 1 : 0),
+                Draws = items.Sum(row => row.result.Outcome == 0 ? 1 : 0)
+            }).ToListAsync(cancellationToken);
+
+        return new EquipmentStatsResponse(
+            ToItems(MatchItemCategory.Weapon),
+            ToItems(MatchItemCategory.Offhand),
+            ToItems(MatchItemCategory.Bonus));
+
+        List<EquipmentWinRateDto> ToItems(MatchItemCategory category) => aggregates
+            .Where(item => item.Category == category)
+            .OrderByDescending(item => (decimal)item.Wins / item.Appearances)
+            .ThenByDescending(item => item.Appearances)
+            .ThenBy(item => item.ItemName, StringComparer.Ordinal)
+            .Select(item => new EquipmentWinRateDto(
+                item.ItemName,
+                item.Appearances,
+                item.Wins,
+                item.Draws,
+                Math.Round((decimal)item.Wins / item.Appearances * 100m, 2, MidpointRounding.AwayFromZero)))
+            .ToList();
+    }
+}
