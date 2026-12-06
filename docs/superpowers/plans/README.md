@@ -15,3 +15,4 @@ before execution and are **not** kept in sync; the status line at the top of eac
 | [2026-11-28-kf-sdk-language-wrappers.md](2026-11-28-kf-sdk-language-wrappers.md) | executed except the shared examples | the example bots (Task 5) |
 
 The design specs live in [`../specs/`](../specs/).
+| [2026-12-06-live-match-3d-viewer.md](2026-12-06-live-match-3d-viewer.md) | implemented | manual browser/WebGL verification |
