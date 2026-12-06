@@ -223,14 +223,28 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
     {
         await using var db = await contextFactory.CreateDbContextAsync();
         var match = await db.Matches.FindAsync(id);
-        if (match?.LatestTurnNumber is not int head)
-            return match?.InitialSnapshotJson is string initial
-                ? ReadInitialSnapshot(initial) : null;
+        if (match is null)
+            return null;
 
-        var turn = await db.MatchTurns.FindAsync(id, head)
-            ?? throw new InvalidDataException($"Match {id} head is missing.");
+        MatchStateDto? state;
+        if (match.LatestTurnNumber is not int head)
+        {
+            state = match.InitialSnapshotJson is string initial ? ReadInitialSnapshot(initial) : null;
+        }
+        else
+        {
+            var turn = await db.MatchTurns.FindAsync(id, head)
+                ?? throw new InvalidDataException($"Match {id} head is missing.");
+            var turnParticipants = await Participants(db, id);
+            state = LegacyMatchImporter.RestoreFrame(turn, turnParticipants[0], turnParticipants[1]).State;
+        }
+
         var slots = await Participants(db, id);
-        return LegacyMatchImporter.RestoreFrame(turn, slots[0], slots[1]).State;
+        return state is null ? null : state with
+        {
+            Fighter1AvatarUrl = slots.ElementAtOrDefault(0)?.ChallengerId is long firstId ? AvatarUrl.For(firstId) : null,
+            Fighter2AvatarUrl = slots.ElementAtOrDefault(1)?.ChallengerId is long secondId ? AvatarUrl.For(secondId) : null
+        };
     }
 
     private static MatchStateDto ReadInitialSnapshot(string json)

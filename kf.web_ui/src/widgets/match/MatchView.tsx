@@ -195,11 +195,13 @@ function MatchResultSplash({ state, embedded }: { state: MatchState; embedded: b
                     <>
                         <h2 className="mt-2 text-2xl font-black sm:mt-4 sm:text-4xl">{winner.name} wins!</h2>
                         <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-6 sm:gap-4">
-                            <div className="rounded-xl bg-emerald-400/10 p-4">
+                            <div className="flex flex-col items-center rounded-xl bg-emerald-400/10 p-3 sm:p-4">
+                                <FighterAvatar name={winner.name} avatarUrl={state.winner === 'Fighter1' ? state.fighter1AvatarUrl : state.fighter2AvatarUrl} />
                                 <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">Winner</p>
                                 <p className="mt-2 text-lg font-bold">{winner.name}</p>
                             </div>
-                            <div className="rounded-xl bg-rose-400/10 p-4">
+                            <div className="flex flex-col items-center rounded-xl bg-rose-400/10 p-3 sm:p-4">
+                                <FighterAvatar name={loser.name} avatarUrl={state.winner === 'Fighter1' ? state.fighter2AvatarUrl : state.fighter1AvatarUrl} />
                                 <p className="text-xs font-semibold uppercase tracking-widest text-rose-300">Loser</p>
                                 <p className="mt-2 text-lg font-bold">{loser.name}</p>
                             </div>
@@ -211,6 +213,16 @@ function MatchResultSplash({ state, embedded }: { state: MatchState; embedded: b
                 {!embedded && <Link to="/" className="mt-3 inline-block sm:mt-6 text-sm text-amber-200 underline">Back to the dashboard</Link>}
             </section>
         </div>
+    );
+}
+
+function FighterAvatar({ name, avatarUrl }: { name: string; avatarUrl?: string | null }) {
+    return avatarUrl ? (
+        <img src={avatarUrl} alt={`${name}'s avatar`} className="mb-2 h-14 w-14 rounded-full object-cover sm:h-20 sm:w-20" />
+    ) : (
+        <span aria-hidden="true" className="mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-slate-700 text-xl font-bold text-white sm:h-20 sm:w-20">
+            {name.charAt(0).toUpperCase()}
+        </span>
     );
 }
 

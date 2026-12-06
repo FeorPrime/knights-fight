@@ -45,7 +45,9 @@ public record MatchStateDto(
     PositionDto BoundsMax,
     FighterStateDto Fighter1,
     FighterStateDto Fighter2,
-    IReadOnlyList<BonusStateDto> Bonuses);
+    IReadOnlyList<BonusStateDto> Bonuses,
+    string? Fighter1AvatarUrl = null,
+    string? Fighter2AvatarUrl = null);
 
 /// <summary>
 /// One thing that happened during a turn.

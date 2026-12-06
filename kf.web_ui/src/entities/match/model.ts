@@ -54,6 +54,8 @@ export type MatchState = {
     fighter1: FighterState;
     fighter2: FighterState;
     bonuses: BonusState[];
+    fighter1AvatarUrl?: string | null;
+    fighter2AvatarUrl?: string | null;
 };
 
 export type MatchEvent = {
