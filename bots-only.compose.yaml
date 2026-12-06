@@ -1,0 +1,31 @@
+x-kf-bot: &kf-bot
+  image: kf.bot:latest
+  build:
+    context: .
+    dockerfile: kf.bot/Dockerfile
+  profiles: [bots-only]
+  restart: unless-stopped
+  command: ["run", "/config/bot.json"]
+
+services:
+  kf-bot-goose:
+    <<: *kf-bot
+    container_name: kf_bot_goose
+    volumes:
+      - type: bind
+        source: ./bots/goose.json
+        target: /config/bot.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+  kf-bot-donkey:
+    <<: *kf-bot
+    container_name: kf_bot_donkey
+    volumes:
+      - type: bind
+        source: ./bots/donkey.json
+        target: /config/bot.json
+        read_only: true
+        bind:
+          create_host_path: false
