@@ -374,7 +374,7 @@ describe('MatchPage', () => {
             await vi.waitFor(() => expect(container.textContent).toContain('Match history could not be loaded.'));
         });
         await act(async () => {
-            container.querySelector<HTMLButtonElement>('button')?.click();
+            container.querySelector<HTMLButtonElement>('button[aria-label="Retry"]')?.click();
             await vi.waitFor(() => expect(getHistory).toHaveBeenCalledTimes(2));
         });
         await act(async () => {

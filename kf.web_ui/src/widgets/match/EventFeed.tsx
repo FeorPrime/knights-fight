@@ -20,7 +20,7 @@ export function EventFeed({ events }: EventFeedProps) {
             {events.length === 0 ? (
                 <p className="mt-2 text-xs text-slate-500">No events yet.</p>
             ) : (
-                <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto overscroll-contain">
+                <ul className="mt-2 max-h-[21.6rem] space-y-1 overflow-y-auto overscroll-contain lg:max-h-[calc(90vh-16rem)]">
                     {events.map((entry) => (
                         <li key={entry.id} data-entry-id={entry.id} className="text-xs text-slate-600 wrap-anywhere">
                             <span className="font-medium text-slate-800">Turn {entry.turnNumber}</span>

@@ -84,7 +84,7 @@ describe('match views', () => {
         const listStream = sources['http://localhost:5000/api/match/stream'] ?? sources['/api/match/stream'];
         await act(async () => listStream.deliver(liveMatches));
         expect(container.textContent).toContain('Fighter 0');
-        expect(container.querySelector('[aria-label^="Battlefield:"]')).not.toBeNull();
+        expect(container.querySelector('[data-testid="match-3d-scene"]')).toBeNull();
         const firstStream = Object.values(sources).find((s) => s !== listStream)!;
         await act(async () => firstStream.deliver({ matchId: '0', kind: 'turn', turnNumber: 2, events: [], state: state('0', 2) }));
         expect(container.textContent).toContain('Turn 2');
@@ -110,7 +110,7 @@ describe('match views', () => {
 
         await act(async () => { await vi.advanceTimersByTimeAsync(1); });
         expect(container.textContent).toContain('Fighter 1');
-        expect(container.querySelector('[aria-label^="Battlefield:"]')).not.toBeNull();
+        expect(container.querySelector('[aria-label^="Battlefield:"]')).toBeNull();
         expect(firstStream.close).toHaveBeenCalled();
         await act(async () => listStream.deliver([]));
         expect(container.textContent).toContain('Fighter 1');

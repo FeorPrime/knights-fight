@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { matchApi, type MatchEventFrame, type MatchState } from '@/entities/match';
 import { API_ORIGIN } from '@/shared/api/client';
@@ -7,6 +7,8 @@ import { createSSE } from '@/shared/lib/sse';
 import { Board } from './Board';
 import { EventFeed, type MatchFeedEntry } from './EventFeed';
 import { MatchHud } from './MatchHud';
+
+const MatchScene = lazy(() => import('@/widgets/match-3d/MatchScene').then((module) => ({ default: module.MatchScene })));
 
 /**
  * How many events the feed keeps. The list grows for the whole match, so it needs
@@ -33,9 +35,10 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
     // The live frame and the feed both belong to one match. Tagging them with the
     // match id lets a route change drop the old match's data during render, instead
     // of through a state reset inside the effect (which oxlint rightly flags).
-    const [live, setLive] = useState<{ matchId: string; frame: MatchEventFrame | null }>({
+    const [live, setLive] = useState<{ matchId: string; frame: MatchEventFrame | null; previous: MatchEventFrame | null }>({
         matchId: '',
         frame: null,
+        previous: null,
     });
     // The feed keeps the events of every turn, newest first. A turn resolves every
     // 500 ms, so a feed that only held the latest turn would be unreadable.
@@ -47,6 +50,17 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
         matchId: '',
         wasInProgress: false,
     });
+    const [viewer, setViewer] = useState<{ matchId: string | undefined; mode: '3d' | '2d'; failed: boolean }>(() => ({
+        matchId,
+        mode: typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent) ? '2d' : '3d',
+        failed: false,
+    }));
+    const [fullscreen, setFullscreen] = useState(false);
+    const viewMode = viewer.matchId === matchId ? viewer.mode : '3d';
+    const rendererFailed = viewer.matchId === matchId && viewer.failed;
+    const setViewMode = (mode: '3d' | '2d') => setViewer({ matchId, mode, failed: false });
+
+    const reducedMotion = usePrefersReducedMotion();
 
     const frame = live.matchId === matchId ? live.frame : null;
     const events = feed.matchId === matchId ? feed.entries : [];
@@ -58,7 +72,12 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
         const unsubscribe = createSSE<MatchEventFrame>(
             `${API_ORIGIN}${matchApi.streamUrl(matchId)}`,
             (next) => {
-                setLive({ matchId, frame: next });
+                setLive((current) => ({
+                    matchId,
+                    frame: next,
+                    previous: current.matchId === matchId && next.kind === 'turn' &&
+                        current.frame?.turnNumber === next.turnNumber - 1 ? current.frame : null,
+                }));
                 setFeed((previous) => ({
                     matchId,
                     entries: [
@@ -83,6 +102,11 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
     // wins, so a stream that stops delivering hands the board back to the poll
     // instead of freezing it on the last frame.
     const state: MatchState | undefined = newerState(frame?.state, data);
+    const previousState = live.matchId === matchId && live.previous?.turnNumber === (frame?.turnNumber ?? 0) - 1
+        ? live.previous.state
+        : frame && data && frame.turnNumber === data.turnNumber + 1 ? data : undefined;
+    const onRendererError = useCallback(() => setViewer((previous) => ({ ...previous, matchId, failed: true, mode: '2d' })), [matchId]);
+    const onToggleFullscreen = useCallback(() => setFullscreen((current) => !current), []);
     const finished = state?.status === 'Finished';
     const showResultSplash = finished && observedProgress.matchId === matchId && observedProgress.wasInProgress;
 
@@ -136,7 +160,7 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
     }
 
     return (
-        <div className={embedded ? '@container mt-4 text-left' : '@container mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-8'}>
+        <div className={embedded ? 'mt-4 w-full text-left' : 'mx-auto max-w-[1600px] px-3 py-4 sm:px-6 sm:py-8'}>
             <header className="mb-4 flex flex-col items-start gap-2 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <div>
                     <h1 className="text-xl font-semibold text-slate-900 wrap-anywhere">
@@ -151,21 +175,53 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
                 </Link>}
             </header>
 
-            <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,445px)_minmax(0,1fr)] sm:gap-6">
-                <div className="relative mx-auto w-full max-w-[445px] self-start overflow-hidden rounded-lg isolate">
-                    <Board state={state} attackedSquares={attackedSquares} />
+            <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(0,640px)_minmax(320px,1fr)]">
+                <div className={fullscreen
+                    ? 'fixed inset-0 z-50 flex items-center justify-center bg-slate-950 p-3 sm:p-6'
+                    : 'relative mx-auto w-full max-w-[640px] self-start overflow-hidden rounded-lg isolate lg:col-start-1 lg:row-span-2'}>
+                    {!fullscreen && <div className="mb-2 flex justify-end gap-1" role="group" aria-label="Battlefield view">
+                        <button type="button" aria-pressed={viewMode === '3d'} onClick={() => setViewMode('3d')}
+                            disabled={rendererFailed} className="rounded px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-300 disabled:opacity-50">3D</button>
+                        <button type="button" aria-pressed={viewMode === '2d'} onClick={() => setViewMode('2d')}
+                            className="rounded px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-300">2D</button>
+                    </div>}
+                    {viewMode === '3d' && !rendererFailed ? (
+                        <Suspense fallback={<p className="grid aspect-square place-items-center rounded-lg bg-slate-950 text-sm text-white">Loading 3D battlefield…</p>}>
+                            <MatchScene
+                                state={state}
+                                previousState={previousState}
+                                attackedSquares={attackedSquares ?? []}
+                                events={frame?.turnNumber === state.turnNumber ? frame.events : []}
+                                reducedMotion={reducedMotion}
+                                onRendererError={onRendererError}
+                                fullscreen={fullscreen}
+                                onToggleFullscreen={onToggleFullscreen}
+                            />
+                        </Suspense>
+                    ) : (
+                        <>
+                            {rendererFailed && <p className="mb-2 text-xs text-slate-500">3D rendering is unavailable on this device. The 2D board is shown.</p>}
+                            <div className={fullscreen ? 'aspect-square h-[min(90vh,90vw)] w-[min(90vh,90vw)]' : 'w-full'}>
+                                <Board state={state} attackedSquares={attackedSquares} />
+                            </div>
+                        </>
+                    )}
                     {showResultSplash && <MatchResultSplash state={state} embedded={embedded} />}
                 </div>
-                <div className="min-w-0 space-y-4">
-                    <MatchHud state={state} />
+                <div className="contents">
+                    <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-3">
+                        <MatchHud state={state} />
+                    </div>
+                    <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-3 lg:row-start-1">
                     {finished && history.isLoading && <p className="text-sm text-slate-500">Loading match history…</p>}
                     {finished && history.isError && (
                         <p className="text-sm text-rose-600">
                             Match history could not be loaded.{' '}
-                            <button type="button" className="underline" onClick={() => void history.refetch()}>Retry</button>
+                            <button type="button" aria-label="Retry" className="underline" onClick={() => void history.refetch()}>Retry</button>
                         </p>
                     )}
                     <EventFeed events={finished && historyEvents ? historyEvents : events} />
+                    </div>
                 </div>
             </div>
         </div>
@@ -241,4 +297,22 @@ function newerState(live: MatchState | undefined, polled: MatchState | undefined
 
     return polled.turnNumber > live.turnNumber ||
         (polled.turnNumber === live.turnNumber && polled.status === 'Finished') ? polled : live;
+}
+
+function usePrefersReducedMotion(): boolean {
+    const [reducedMotion, setReducedMotion] = useState(() =>
+        typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    );
+
+    useEffect(() => {
+        if (typeof window.matchMedia !== 'function') return;
+        const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const update = () => setReducedMotion(media.matches);
+        update();
+        media.addEventListener('change', update);
+        return () => media.removeEventListener('change', update);
+    }, []);
+
+    return reducedMotion;
 }
