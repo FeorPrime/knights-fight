@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using KnightFight.Api.Infrastructure.Services.Crypto;
 using KnightFight.Api.Models.Mappers;
 using KnightFight.Api.Models.Requests;
@@ -24,6 +25,7 @@ public abstract class EncryptedPostEndpoint<TRequest>(string uriPattern)
     where TRequest : class
 {
     private const string JSON_PROCESS_ERROR = "Skipping processing due to invalid JSON payload.";
+    private const string INVALID_ENCRYPTED_PAYLOAD = "Invalid encrypted payload.";
     private const string EMPTY_REQUEST = "Empty request can't be handled!";
     
     /// <summary>
@@ -47,7 +49,15 @@ public abstract class EncryptedPostEndpoint<TRequest>(string uriPattern)
     {
         if (string.IsNullOrEmpty(data.Payload)) return Results.BadRequest(EMPTY_REQUEST);
 
-        var decrypted = await CryptoService.Decrypt(data.Payload!);
+        string decrypted;
+        try
+        {
+            decrypted = await CryptoService.Decrypt(data.Payload);
+        }
+        catch (Exception exception) when (exception is FormatException or CryptographicException)
+        {
+            return Results.BadRequest(INVALID_ENCRYPTED_PAYLOAD);
+        }
 
         if (!TryDeserialize(decrypted, out var request))
             throw new CantProcessRequestException(JSON_PROCESS_ERROR);
