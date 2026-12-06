@@ -1,15 +1,15 @@
-import type { Challenger } from '@/entities/challenger';
+import type { LobbyPlayer } from '@/entities/lobby';
 
-export function NewcomersList({ items }: { items: Challenger[] }) {
+export function NewcomersList({ items }: { items: LobbyPlayer[] }) {
     if (items.length === 0) {
-        return <p className="p-4 text-sm text-slate-500">No newcomers yet.</p>;
+        return <p className="p-4 text-sm text-slate-500">No players online.</p>;
     }
 
     return (
         <ul className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
             {items.map((c) => (
                 <li
-                    key={c.id}
+                    key={c.name}
                     className="px-4 py-3 flex items-center gap-3 animate-in slide-in-from-right fade-in duration-300"
                 >
                     {c.avatarUrl ? (
@@ -24,15 +24,14 @@ export function NewcomersList({ items }: { items: Challenger[] }) {
                         </div>
                     )}
                     <div className="flex-1 min-w-0">
-                        <a
-                            href={`/challenger/${c.id}`}
+                        <p
                             data-name={c.name}
-                            className="block truncate text-sm font-medium text-indigo-700 hover:underline"
+                            className="block truncate text-sm font-medium text-slate-700"
                         >
                             {c.name}
-                        </a>
+                        </p>
                         <p className="text-xs text-slate-500">
-                            {new Date(c.registeredAt).toLocaleTimeString()}
+                            Active {new Date(c.lastActive).toLocaleTimeString()}
                         </p>
                     </div>
                 </li>

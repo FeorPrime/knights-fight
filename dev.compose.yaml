@@ -1,13 +1,71 @@
 services:
+  kf-bot-dummy1:
+    build:
+      context: .
+      dockerfile: kf.bot/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - kf-api
+    command: ["run", "/config/bot.json", "--api", "http://kf-api:8080/api", "--udp-host", "kf-api", "--udp-port", "5050", "--adopt"]
+    volumes:
+      - type: bind
+        source: ./bots/dummy1.json
+        target: /config/bot.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+  kf-bot-dummy2:
+    build:
+      context: .
+      dockerfile: kf.bot/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - kf-api
+    command: ["run", "/config/bot.json", "--api", "http://kf-api:8080/api", "--udp-host", "kf-api", "--udp-port", "5050", "--adopt"]
+    volumes:
+      - type: bind
+        source: ./bots/dummy2.json
+        target: /config/bot.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+  kf-api:
+    build:
+      context: .
+      dockerfile: kf.api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      kf-db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: 8080
+      POSTGRES_HOST: kf-db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-kf_user}
+      POSTGRES_PW: ${POSTGRES_PW:?POSTGRES_PW must be set in the shell environment}
+      POSTGRES_DB: ${POSTGRES_DB:-kf_db}
+      UdpSettings__Port: 5050
+    ports:
+      - "127.0.0.1:5000:8080"
+      - "127.0.0.1:5050:5050/udp"
+
   kf-db:
     image: postgres
     container_name: kf_db
     restart: unless-stopped
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-kf_user}
-      - POSTGRES_PASSWORD=${POSTGRES_PW:?POSTGRES_PW must be set in .env}
+      - POSTGRES_PASSWORD=${POSTGRES_PW:?POSTGRES_PW must be set in the shell environment}
       - POSTGRES_DB=${POSTGRES_DB:-kf_db}
     volumes:
       - ./data_vol:/var/lib/postgresql
     ports:
       - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10

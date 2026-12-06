@@ -3,43 +3,36 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useViewStore } from '@/app/model/viewStore';
-import type { Challenger, ChallengersPage } from '@/entities/challenger';
+import type { LobbyPlayer, LobbyStatus } from '@/entities/lobby';
 
 const { list } = vi.hoisted(() => ({ list: vi.fn() }));
-const { createSSE } = vi.hoisted(() => ({ createSSE: vi.fn() }));
-
-vi.mock('@/entities/challenger', () => ({
-    challengerApi: { list },
-}));
-
-vi.mock('@/shared/lib/sse', () => ({
-    createSSE,
-}));
+vi.mock('@/entities/lobby', () => ({ lobbyApi: { getStatus: list } }));
 
 import { NewcomersWidget } from './NewcomersWidget';
-import { isNewcomer, filterNewcomers, MAX_VISIBLE } from './filter';
+import { recentOnlinePlayers, MAX_VISIBLE } from './filter';
 
 declare global {
     // eslint-disable-next-line no-var
     var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 
-function makeChallenger(id: number, minutesAgo: number): Challenger {
+function makeChallenger(id: number, minutesAgo: number): LobbyPlayer {
     const registeredAt = new Date(Date.now() - minutesAgo * 60 * 1000).toISOString();
     return {
-        id,
         name: `Knight_${id}`,
-        registeredAt,
+        lastActive: registeredAt,
+        isReady: false,
+        status: 'unready',
+        readySince: null,
         avatarUrl: null,
     };
 }
 
-function makePage(items: Challenger[]): ChallengersPage {
+function makePage(items: LobbyPlayer[]): LobbyStatus {
     return {
-        items,
-        totalCount: items.length,
-        page: 0,
-        pageSize: 15,
+        players: items,
+        waitingCount: items.length,
+        queue: items.map((item) => item.name),
     };
 }
 
@@ -59,6 +52,8 @@ function namesOf(container: HTMLElement): string[] {
     );
 }
 
+const cleanups: (() => void)[] = [];
+
 async function renderWidget() {
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -76,6 +71,7 @@ async function renderWidget() {
         );
     });
 
+    cleanups.push(() => { root.unmount(); queryClient.clear(); });
     return { container, root, queryClient };
 }
 
@@ -100,52 +96,16 @@ function uninstallMatchMedia() {
     delete (window as unknown as { matchMedia?: unknown }).matchMedia;
 }
 
-describe('isNewcomer & filterNewcomers', () => {
-    it('identifies challengers registered within 15 minutes as newcomers', () => {
-        const now = 1_000_000_000_000;
-        const recent = new Date(now - 14 * 60 * 1000).toISOString();
-        const boundary = new Date(now - 15 * 60 * 1000).toISOString();
-        const old = new Date(now - 16 * 60 * 1000).toISOString();
-
-        expect(isNewcomer(recent, now)).toBe(true);
-        expect(isNewcomer(boundary, now)).toBe(true);
-        expect(isNewcomer(old, now)).toBe(false);
-    });
-
-    it('filters out newcomers older than 15 minutes and caps at 15 items', () => {
-        const now = 1_000_000_000_000;
-        const items: Challenger[] = [];
-
-        // 20 newcomers within 10 minutes
-        for (let i = 1; i <= 20; i++) {
-            items.push({
-                id: i,
-                name: `Knight_${i}`,
-                registeredAt: new Date(now - 5 * 60 * 1000).toISOString(),
-                avatarUrl: null,
-            });
-        }
-        // 5 older challengers (> 15 min)
-        for (let i = 21; i <= 25; i++) {
-            items.push({
-                id: i,
-                name: `OldKnight_${i}`,
-                registeredAt: new Date(now - 20 * 60 * 1000).toISOString(),
-                avatarUrl: null,
-            });
-        }
-
-        const filtered = filterNewcomers(items, now);
-        expect(filtered).toHaveLength(MAX_VISIBLE);
-        expect(filtered.every((c) => !c.name.startsWith('OldKnight'))).toBe(true);
-        expect(filtered.map((c) => c.id)).toEqual(
-            Array.from({ length: 15 }, (_, i) => i + 1),
-        );
+describe('recentOnlinePlayers', () => {
+    it('sorts by latest activity and caps the online list at 15', () => {
+        const players = Array.from({ length: 20 }, (_, i) => makeChallenger(i, 20 - i));
+        expect(recentOnlinePlayers(players)).toHaveLength(MAX_VISIBLE);
+        expect(recentOnlinePlayers(players)[0].name).toBe('Knight_19');
+        expect(players[0].name).toBe('Knight_0');
     });
 });
 
 describe('NewcomersWidget', () => {
-    let sseCallback: ((newcomer: Challenger) => void) | undefined;
 
     beforeEach(() => {
         globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -153,22 +113,17 @@ describe('NewcomersWidget', () => {
         // The store is module-global — a previous test may have hidden the panel.
         useViewStore.setState({ newcomersOpen: true });
         list.mockReset();
-        createSSE.mockReset();
-        createSSE.mockImplementation((_url: string, onMessage: (msg: Challenger) => void) => {
-            sseCallback = onMessage;
-            return () => {
-                sseCallback = undefined;
-            };
-        });
+
     });
 
     afterEach(() => {
+        act(() => { cleanups.splice(0).forEach((cleanup) => cleanup()); });
         vi.useRealTimers();
         uninstallMatchMedia();
         document.body.innerHTML = '';
     });
 
-    it('fetches newcomers with page size 15 on mount', async () => {
+    it('fetches online lobby players on mount', async () => {
         list.mockResolvedValue(makePage([]));
         await renderWidget();
 
@@ -177,10 +132,10 @@ describe('NewcomersWidget', () => {
         });
 
         expect(list).toHaveBeenCalledTimes(1);
-        expect(list).toHaveBeenCalledWith(0, 15);
+        expect(list).toHaveBeenCalledWith();
     });
 
-    it('shows only challengers registered within 15 minutes', async () => {
+    it('includes online players regardless of registration age', async () => {
         const fresh1 = makeChallenger(1, 2); // 2 min ago
         const fresh2 = makeChallenger(2, 10); // 10 min ago
         const expired = makeChallenger(3, 16); // 16 min ago
@@ -193,23 +148,15 @@ describe('NewcomersWidget', () => {
         });
 
         const listItems = container.querySelectorAll('li');
-        expect(listItems).toHaveLength(2);
-        expect(namesOf(container)).toEqual(['Knight_1', 'Knight_2']);
+        expect(listItems).toHaveLength(3);
+        expect(namesOf(container)).toEqual(['Knight_1', 'Knight_2', 'Knight_3']);
     });
 
-    it('shows "No newcomers yet." when all challengers are older than 15 minutes', async () => {
-        const expired1 = makeChallenger(1, 16);
-        const expired2 = makeChallenger(2, 60);
-
-        list.mockResolvedValue(makePage([expired1, expired2]));
+    it('shows an empty state when nobody is online', async () => {
+        list.mockResolvedValue(makePage([]));
         const { container } = await renderWidget();
-
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(0);
-        });
-
-        expect(container.querySelectorAll('li')).toHaveLength(0);
-        expect(container.textContent).toContain('No newcomers yet.');
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(container.textContent).toContain('No players online.');
     });
 
     it('limits display to at most 15 newcomers when more than 15 exist', async () => {
@@ -226,32 +173,14 @@ describe('NewcomersWidget', () => {
         expect(listItems).toHaveLength(15);
     });
 
-    it('integrates real-time SSE newcomer events and filters out expired newcomers', async () => {
-        const initial = Array.from({ length: 15 }, (_, i) => makeChallenger(i + 1, 5));
-        list.mockResolvedValue(makePage(initial));
-
+    it('removes offline players on the next refresh', async () => {
+        list.mockResolvedValueOnce(makePage([makeChallenger(1, 0)]))
+            .mockResolvedValue(makePage([]));
         const { container } = await renderWidget();
-
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(0);
-        });
-
-        expect(container.querySelectorAll('li')).toHaveLength(15);
-        expect(namesOf(container)).toContain('Knight_1');
-
-        // New challenger arrives via SSE
-        const realTimeNewcomer = makeChallenger(99, 0);
-        await act(async () => {
-            sseCallback?.(realTimeNewcomer);
-            await vi.advanceTimersByTimeAsync(0);
-        });
-
-        const listItems = container.querySelectorAll('li');
-        expect(listItems).toHaveLength(15);
-        const names = namesOf(container);
-        expect(names).toContain('Knight_99');
-        // The 15th old challenger should have been pushed out
-        expect(names).not.toContain('Knight_15');
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(namesOf(container)).toEqual(['Knight_1']);
+        await act(async () => { await vi.advanceTimersByTimeAsync(5_010); });
+        expect(namesOf(container)).toEqual([]);
     });
 
     it('hides the panel when the hide button is clicked and pops it back from the chip', async () => {
@@ -262,17 +191,17 @@ describe('NewcomersWidget', () => {
             await vi.advanceTimersByTimeAsync(0);
         });
 
-        const panel = container.querySelector('aside[aria-label="Newcomers"]');
+        const panel = container.querySelector('aside[aria-label="Online players"]');
         expect(panel).not.toBeNull();
         expect(panel?.className).toContain('translate-x-0');
 
         await act(async () => {
-            container.querySelector<HTMLButtonElement>('[aria-label="Hide newcomers"]')?.click();
+            container.querySelector<HTMLButtonElement>('[aria-label="Hide online players"]')?.click();
         });
 
         expect(panel?.className).toContain('translate-x-full');
         expect(panel?.getAttribute('aria-hidden')).toBe('true');
-        const chip = container.querySelector('[aria-label="Show newcomers"]');
+        const chip = container.querySelector('[aria-label="Show online players"]');
         expect(chip).not.toBeNull();
 
         await act(async () => {
@@ -280,7 +209,7 @@ describe('NewcomersWidget', () => {
         });
 
         expect(panel?.className).toContain('translate-x-0');
-        expect(container.querySelector('[aria-label="Show newcomers"]')).toBeNull();
+        expect(container.querySelector('[aria-label="Show online players"]')).toBeNull();
     });
 
     it('starts collapsed on mobile and opens a slide-over from the floating button', async () => {
@@ -295,7 +224,7 @@ describe('NewcomersWidget', () => {
         // Nothing covers the page: no dialog and no permanent panel — only the FAB.
         expect(container.querySelector('[role="dialog"]')).toBeNull();
         expect(container.querySelector('aside')).toBeNull();
-        const fab = container.querySelector('[aria-label="Show newcomers"]');
+        const fab = container.querySelector('[aria-label="Show online players"]');
         expect(fab).not.toBeNull();
 
         await act(async () => {
@@ -311,6 +240,6 @@ describe('NewcomersWidget', () => {
             (dialog?.previousElementSibling as HTMLElement)?.click();
         });
         expect(container.querySelector('[role="dialog"]')).toBeNull();
-        expect(container.querySelector('[aria-label="Show newcomers"]')).not.toBeNull();
+        expect(container.querySelector('[aria-label="Show online players"]')).not.toBeNull();
     });
 });

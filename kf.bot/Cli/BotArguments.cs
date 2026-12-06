@@ -1,10 +1,10 @@
 namespace KnightFight.Bot;
 
 internal sealed record BotArguments(
-    string ConfigPath, string? ChallengerName, string? ApiUrl, string? UdpHost, int? UdpPort)
+    string ConfigPath, string? ChallengerName, string? ApiUrl, string? UdpHost, int? UdpPort, bool Adopt)
 {
     public const string Usage =
-        "Usage: kf.bot create <config.json> <name> [--api URL] [--udp-host HOST] [--udp-port PORT] | run <config.json> [--api URL] [--udp-host HOST] [--udp-port PORT]";
+        "Usage: kf.bot create <config.json> <name> [--api URL] [--udp-host HOST] [--udp-port PORT] | run <config.json> [--api URL] [--udp-host HOST] [--udp-port PORT] [--adopt]";
 
     public static BotArguments? Parse(string[] args)
     {
@@ -18,9 +18,17 @@ internal sealed record BotArguments(
         string? apiUrl = null;
         string? udpHost = null;
         int? udpPort = null;
-        for (var i = create ? 3 : 2; i < args.Length; i += 2)
+        var adopt = false;
+        for (var i = create ? 3 : 2; i < args.Length;)
         {
             var option = args[i];
+            if (!create && option == "--adopt")
+            {
+                adopt = true;
+                i++;
+                continue;
+            }
+
             if (i + 1 >= args.Length)
                 throw new ArgumentException($"Missing value for {option}.");
 
@@ -32,8 +40,9 @@ internal sealed record BotArguments(
                 case "--udp-port": udpPort = int.Parse(value); break;
                 default: throw new ArgumentException($"Unknown option {option}.");
             }
+            i += 2;
         }
 
-        return new BotArguments(args[1], create ? args[2] : null, apiUrl, udpHost, udpPort);
+        return new BotArguments(args[1], create ? args[2] : null, apiUrl, udpHost, udpPort, adopt);
     }
 }

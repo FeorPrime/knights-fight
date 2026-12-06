@@ -15,14 +15,14 @@
 export POSTGRES_PW='...'
 ```
 
-## 1. Database
+## 1. API and database containers
 
 ```bash
-docker compose -f dev.compose.yaml up -d
+docker compose -f dev.compose.yaml up -d --build
 docker compose -f dev.compose.yaml ps     # expect kf_db to be healthy
 ```
 
-This starts only Postgres (the API is run from source in development). If the data volume is stale and you want a clean slate:
+This starts the API, Postgres, and both bots from `bots/dummy1.json` and `bots/dummy2.json`. The API waits for the database health check, exposes HTTP at `http://localhost:5000` and game commands on UDP 5050. The bots connect to the API container over HTTP and UDP, and register from their configured credentials if needed. If the data volume is stale and you want a clean slate:
 
 ```bash
 docker compose -f dev.compose.yaml down -v
@@ -30,7 +30,11 @@ docker compose -f dev.compose.yaml down -v
 
 ## 2. API
 
+To run the API from source, start just the database and stop any containerized API first:
+
 ```bash
+docker compose -f dev.compose.yaml stop kf-api
+docker compose -f dev.compose.yaml up -d kf-db
 dotnet run --project kf.api/kf.api.csproj --urls http://localhost:5000
 ```
 
