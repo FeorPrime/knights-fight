@@ -2,15 +2,6 @@ using Kf.Sdk;
 
 namespace KnightFight.Bot;
 
-public enum Strategy
-{
-    Duel,
-    Center,
-    BonusThenCenter,
-    Flank,
-    BonusThenDuel
-}
-
 public sealed class BotStrategy(Strategy strategy)
 {
     private static readonly Position[] Deltas = [new(0, -1), new(1, 0), new(0, 1), new(-1, 0)];

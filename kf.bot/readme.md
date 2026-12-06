@@ -36,6 +36,16 @@ docker compose up -d --build kf-bot-goose
 docker compose --profile bots stop kf-bot-goose kf-bot-donkey
 ```
 
+### Bots-only Compose profile
+
+Use the standalone Compose file to run Goose and Donkey against an existing API.
+Each bot uses the HTTP and UDP addresses from its config above. Both addresses
+must be reachable from the bot container.
+
+```bash
+docker compose --env-file /dev/null -p kf-bots-only -f bots-only.compose.yaml --profile bots-only up -d --build
+```
+
 ## Run locally
 
 Running outside Docker requires .NET 10 and the native SDK shared library.
