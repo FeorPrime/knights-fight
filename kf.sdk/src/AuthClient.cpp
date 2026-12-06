@@ -113,11 +113,7 @@ namespace kf {
 
     AuthClient::~AuthClient() = default;
 
-    auto AuthClient::ensureServerKey() -> Result<void> {
-        if (_serverKeyLoaded) {
-            return {};
-        }
-
+    auto AuthClient::fetchServerKey() -> Result<void> {
         const auto response = _http->get(_config.publicKeyUrl);
         if (!response) {
             return std::unexpected(response.error());
@@ -138,14 +134,13 @@ namespace kf {
             return std::unexpected(loaded.error());
         }
 
-        _serverKeyLoaded = true;
         return {};
     }
 
     auto AuthClient::sealedEnvelope(const std::string& name, const std::string& secret)
         -> Result<std::string>
     {
-        if (const auto key = ensureServerKey(); !key) {
+        if (const auto key = fetchServerKey(); !key) {
             return std::unexpected(key.error());
         }
 

@@ -41,7 +41,7 @@ namespace kf {
 
     private:
         /// Fetches the server's public key once and keeps it for the session.
-        Result<void> ensureServerKey();
+        Result<void> fetchServerKey();
 
         /// The encrypted body both the create and the login post.
         Result<std::string> sealedEnvelope(const std::string& name, const std::string& secret);
@@ -50,7 +50,6 @@ namespace kf {
         std::shared_ptr<http::IHttpClient> _http;
         std::shared_ptr<crypto::OpensslRsaEncryptor> _serverEncryptor;
         std::unique_ptr<crypto::ClientKeyManager> _clientKeyManager;
-        bool _serverKeyLoaded{false};
     };
 
 } // namespace kf
