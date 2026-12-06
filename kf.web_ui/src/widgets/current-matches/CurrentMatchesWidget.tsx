@@ -6,28 +6,66 @@ import { API_ORIGIN } from '@/shared/api/client';
 import { createSSE } from '@/shared/lib/sse';
 import { MatchView } from '@/widgets/match';
 
+const filterClass = 'rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900';
 const MATCH_RESULT_DISPLAY_MS = 4_000;
 
 export function CurrentMatchesWidget() {
     const [page, setPage] = useState(0);
+    const [fighter, setFighter] = useState('');
+    const [result, setResult] = useState('');
     const { data: matches, isLoading, isError } = useQuery({
         queryKey: ['matches'],
         queryFn: matchApi.getAll,
         staleTime: 10_000,
     });
     const completed = (matches ?? []).filter((match) => match.status === 'Finished');
-    const pages = Math.max(1, Math.ceil(completed.length / 10));
+    const search = fighter.trim().toLowerCase();
+    const filtered = completed.filter((match) =>
+        (match.challenger1.toLowerCase().includes(search) || match.challenger2.toLowerCase().includes(search)) &&
+        (!result || (result === 'draw' ? match.winner === 'Draw' :
+            match.winner === 'Fighter1' || match.winner === 'Fighter2')));
+    const pages = Math.max(1, Math.ceil(filtered.length / 10));
     const currentPage = Math.min(page, pages - 1);
 
     return (
         <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 text-center">
             <h2 className="text-lg font-semibold text-slate-900">Match History</h2>
-            {isLoading ? <p>Loading matches…</p> : isError ? <p>Couldn't load matches.</p> : <MatchList matches={completed.slice(currentPage * 10, (currentPage + 1) * 10)} empty="No completed matches yet." />}
-            <div className="mt-4 flex justify-center gap-4">
-                <button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button>
-                <span>Page {currentPage + 1} of {pages}</span>
-                <button disabled={currentPage >= pages - 1} onClick={() => setPage(currentPage + 1)}>Next</button>
+            <div className="mt-4 flex flex-wrap items-end justify-center gap-3 text-left text-sm">
+                <label className="grid gap-1 font-medium">
+                    Fighter name
+                    <input type="search" className={filterClass} value={fighter} onChange={(event) => {
+                        setFighter(event.target.value);
+                        setPage(0);
+                    }} />
+                </label>
+                <label className="grid gap-1 font-medium">
+                    Result
+                    <select className={filterClass} value={result} onChange={(event) => {
+                        setResult(event.target.value);
+                        setPage(0);
+                    }}>
+                        <option value="">All results</option>
+                        <option value="win">Winner decided</option>
+                        <option value="draw">Draw</option>
+                    </select>
+                </label>
+                <button type="button" className={`${filterClass} disabled:opacity-40`} disabled={!fighter && !result} onClick={() => {
+                    setFighter('');
+                    setResult('');
+                    setPage(0);
+                }}>Clear filters</button>
             </div>
+            {isLoading ? <p>Loading matches…</p> : isError ? <p>Couldn't load matches.</p> : (
+                <MatchList matches={filtered.slice(currentPage * 10, (currentPage + 1) * 10)}
+                    empty={search || result ? 'No matches fit these filters.' : 'No completed matches yet.'} />
+            )}
+            {!isError && pages > 1 && (
+                <nav aria-label="Match history pages" className="mt-4 flex justify-center gap-4">
+                    <button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button>
+                    <span>Page {currentPage + 1} of {pages}</span>
+                    <button disabled={currentPage >= pages - 1} onClick={() => setPage(currentPage + 1)}>Next</button>
+                </nav>
+            )}
         </section>
     );
 }
