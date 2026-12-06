@@ -118,6 +118,43 @@ public class MatchHistoryStoreTests
     }
 
     [Fact]
+    public async Task CompletedMatchCountsEveryCollectedBonusForItsCollector()
+    {
+        var options = new DbContextOptionsBuilder<KfContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var factory = new Factory(options);
+        var store = new MatchHistoryStore(factory);
+        var id = Guid.NewGuid();
+        var start = DateTime.UtcNow;
+        var firstTurn = Frame(id, 1, "InProgress");
+        var types = Enum.GetNames<KnightFight.Game.Bonuses.BonusType>();
+        var bonuses = types.Select((type, index) =>
+            new BonusStateDto(Guid.NewGuid(), type, new PositionDto(index, 2), 1, true, false)).ToArray();
+        var pickups = bonuses.Select(bonus => new MatchEventDto(
+            "BonusCollected", $"Alice picked up {bonus.Type}", "Alice", bonus.Position, null)).ToArray();
+        await store.SaveTurnAsync(firstTurn with
+        {
+            State = firstTurn.State with { Bonuses = bonuses },
+            Events = [.. pickups, new("BonusBoltApplied", "Bob struck by bolt", "Bob", null, 1)]
+        }, start);
+
+        var finalTurn = Frame(id, 2, "Finished");
+        await store.SaveTurnAsync(finalTurn with
+        {
+            State = finalTurn.State with
+            {
+                Bonuses = bonuses,
+                Fighter1 = finalTurn.State.Fighter1 with { ActiveBonuses = ["Horse", "Reverse", "Ring"] }
+            },
+            Events = [pickups[0]]
+        }, start);
+
+        await using var db = factory.CreateDbContext();
+        var uses = await db.MatchItemUses.Where(use => use.Category == MatchItemCategory.Bonus).ToListAsync();
+        Assert.All(uses, use => Assert.Equal(1, use.FighterSlot));
+        Assert.Equal(types.Order(), uses.Select(use => use.ItemName).Order());
+    }
+
+    [Fact]
     public async Task StartupImportPreservesHistoryAndScoresAcrossRuns()
     {
         var options = new DbContextOptionsBuilder<KfContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;

@@ -120,7 +120,10 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
         var slots = await Participants(db, id);
         var result = new MatchResult { MatchId = id, TerminalTurnNumber = frame.TurnNumber, Outcome = outcome };
         db.MatchResults.Add(result);
-        db.MatchItemUses.AddRange(MatchItemUseRecorder.CreateFacts(id, frame.State));
+        var turns = await db.MatchTurns.AsNoTracking().Where(turn => turn.MatchId == id &&
+            turn.TurnNumber < frame.TurnNumber).ToListAsync();
+        var frames = turns.Select(turn => LegacyMatchImporter.RestoreFrame(turn, slots[0], slots[1])).Append(frame);
+        db.MatchItemUses.AddRange(MatchItemUseRecorder.CreateFacts(id, frame.State, frames));
         if (slots[0].ChallengerId is not long first || slots[1].ChallengerId is not long second || first == second)
             return;
 

@@ -100,15 +100,17 @@ public sealed class LegacyMatchImporter(DbContextOptions<KfContext> options, Tex
                 if (result is null || await db.MatchItemUses.AnyAsync(use => use.MatchId == id, ct))
                     continue;
 
-                var turn = await db.MatchTurns.AsNoTracking().SingleOrDefaultAsync(
-                    row => row.MatchId == id && row.TurnNumber == result.TerminalTurnNumber, ct)
-                    ?? throw new InvalidDataException($"Match {id} is missing its terminal turn.");
+                var turns = await db.MatchTurns.AsNoTracking()
+                    .Where(row => row.MatchId == id && row.TurnNumber <= result.TerminalTurnNumber)
+                    .OrderBy(row => row.TurnNumber).ToListAsync(ct);
+                if (turns.LastOrDefault()?.TurnNumber != result.TerminalTurnNumber)
+                    throw new InvalidDataException($"Match {id} is missing its terminal turn.");
                 var participants = await db.MatchParticipants.AsNoTracking().Where(p => p.MatchId == id)
                     .OrderBy(p => p.Slot).ToListAsync(ct);
                 if (participants.Count != 2 || participants[0].Slot != 1 || participants[1].Slot != 2)
                     throw new InvalidDataException($"Match {id} does not have two ordered participants.");
 
-                var frame = RestoreFrame(turn, participants[0], participants[1]);
+                var frame = RestoreFrame(turns[^1], participants[0], participants[1]);
                 var outcome = frame.State.Winner switch
                 {
                     "Draw" => 0,
@@ -120,7 +122,8 @@ public sealed class LegacyMatchImporter(DbContextOptions<KfContext> options, Tex
                     !ValidFighter(frame.State.Fighter1) || !ValidFighter(frame.State.Fighter2))
                     throw new InvalidDataException($"Match {id} terminal turn does not agree with its result.");
 
-                var facts = MatchItemUseRecorder.CreateFacts(id, frame.State);
+                var frames = turns.SkipLast(1).Select(turn => RestoreFrame(turn, participants[0], participants[1])).Append(frame);
+                var facts = MatchItemUseRecorder.CreateFacts(id, frame.State, frames);
                 if (apply)
                 {
                     db.MatchItemUses.AddRange(facts);
