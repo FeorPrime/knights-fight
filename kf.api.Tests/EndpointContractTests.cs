@@ -234,6 +234,75 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task GetChallengerStats_ReportsResultsAndEquipmentFromTheChallengersSlot()
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var now = DateTime.UtcNow;
+        await factory.SeedDatabaseAsync(db =>
+        {
+            db.Challengers.AddRange(
+                new ChallengerModel { Id = 10, ChallengerName = "Player", Secret = "hash" },
+                new ChallengerModel { Id = 11, ChallengerName = "First", Secret = "hash" },
+                new ChallengerModel { Id = 12, ChallengerName = "Second", Secret = "hash" },
+                new ChallengerModel { Id = 13, ChallengerName = "New", Secret = "hash" });
+
+            void AddMatch(int playerSlot, long opponentId, string opponentName, int? outcome, int minutesAgo)
+            {
+                var matchId = Guid.NewGuid();
+                db.Matches.Add(new PersistedMatch
+                {
+                    Id = matchId, StartedAt = now.AddMinutes(-minutesAgo),
+                    Lifecycle = outcome.HasValue ? MatchLifecycle.Finished : MatchLifecycle.Interrupted
+                });
+                db.MatchParticipants.AddRange(
+                    new MatchParticipant
+                    {
+                        MatchId = matchId, Slot = playerSlot, ChallengerId = 10, FighterId = "Player", DisplayName = "Player"
+                    },
+                    new MatchParticipant
+                    {
+                        MatchId = matchId, Slot = 3 - playerSlot, ChallengerId = opponentId,
+                        FighterId = opponentName, DisplayName = opponentName
+                    });
+                if (outcome is not int winner)
+                    return;
+
+                db.MatchResults.Add(new MatchResult { MatchId = matchId, TerminalTurnNumber = 1, Outcome = winner });
+                db.MatchTurns.Add(new MatchTurn { MatchId = matchId, TurnNumber = 1, PayloadVersion = 1, PayloadJson = "{}" });
+                db.MatchItemUses.AddRange(
+                    new MatchItemUse { MatchId = matchId, FighterSlot = playerSlot, Category = MatchItemCategory.Weapon, ItemName = "Sword" },
+                    new MatchItemUse { MatchId = matchId, FighterSlot = playerSlot, Category = MatchItemCategory.Bonus, ItemName = "Haste" },
+                    new MatchItemUse { MatchId = matchId, FighterSlot = 3 - playerSlot, Category = MatchItemCategory.Weapon, ItemName = "Axe" });
+            }
+
+            AddMatch(2, 11, "First", 2, 4);
+            AddMatch(1, 12, "Second", 2, 3);
+            AddMatch(1, 11, "First", 0, 2);
+            AddMatch(2, 12, "Second", null, 1);
+        });
+
+        var stats = Assert.IsType<ChallengerStatsResponse>(
+            await client.GetFromJsonAsync<ChallengerStatsResponse>("/api/challenger/10/stats?page=99", JsonOptions));
+        Assert.Equal((1, 1, 1), (stats.Wins, stats.Losses, stats.Draws));
+        Assert.Equal(0, stats.Page);
+        Assert.Equal(4, stats.TotalMatches);
+        Assert.Equal(new[] { "Interrupted", "Draw", "Loss", "Win" }, stats.Matches.Select(m => m.Result));
+        Assert.Equal(new ChallengerOpponentDto(11, "First", 1, 0, 1), stats.BestOpponent);
+        Assert.Equal(new ChallengerOpponentDto(12, "Second", 0, 1, 0), stats.ToughestOpponent);
+        Assert.Equal(new EquipmentWinRateDto("Sword", 3, 1, 1, 33.33m), Assert.Single(stats.Equipment.Weapons));
+        Assert.Equal(new EquipmentWinRateDto("Haste", 3, 1, 1, 33.33m), Assert.Single(stats.Equipment.Bonuses));
+
+        var newcomer = await client.GetFromJsonAsync<ChallengerStatsResponse>("/api/challenger/13/stats", JsonOptions);
+        Assert.NotNull(newcomer);
+        Assert.Empty(newcomer.Matches);
+        Assert.Null(newcomer.BestOpponent);
+        Assert.Null(newcomer.ToughestOpponent);
+        using var unknown = await client.GetAsync("/api/challenger/999/stats");
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    [Fact]
     public async Task GetEquipmentStats_EmptyDatabase_ReturnsAllCollections()
     {
         await using var factory = new CustomWebApplicationFactory();

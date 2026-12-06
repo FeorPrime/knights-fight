@@ -24,12 +24,13 @@ export function NewcomersList({ items }: { items: Challenger[] }) {
                         </div>
                     )}
                     <div className="flex-1 min-w-0">
-                        <p
+                        <a
+                            href={`/challenger/${c.id}`}
                             data-name={c.name}
-                            className="text-sm font-medium text-slate-800 truncate"
+                            className="block truncate text-sm font-medium text-indigo-700 hover:underline"
                         >
                             {c.name}
-                        </p>
+                        </a>
                         <p className="text-xs text-slate-500">
                             {new Date(c.registeredAt).toLocaleTimeString()}
                         </p>

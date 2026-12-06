@@ -31,7 +31,9 @@ export function LeaderboardTable({ items }: { items: RankedChallenger[] }) {
                     )}
 
                     <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-slate-900 truncate">{c.name}</p>
+                        <a href={`/challenger/${c.id}`} className="block truncate text-sm font-medium text-indigo-700 hover:underline">
+                            {c.name}
+                        </a>
                         <p className="text-xs text-slate-500">
                             {c.wins}W / {c.losses}L
                         </p>

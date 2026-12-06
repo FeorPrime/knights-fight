@@ -44,6 +44,7 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 | POST | `api/auth/login` | Authenticate → encrypted JWT + OTP seed and `udp_host` | none (RSA-encrypted body) |
 | POST | `api/challenger` | Register a challenger | none (RSA-encrypted body) |
 | GET | `api/challenger` | Newest challengers first, paged (`page`, `page_size`) | none |
+| GET | `api/challenger/{id}/stats` | Challenger record, opponent records, equipment stats, and match history (zero-based `page`, 20 per page) | none |
 | GET | `api/challenger/stream` | SSE stream of newcomer events | none |
 | GET | `api/challenger/{id}/avatar` | A challenger's avatar (PNG) | none |
 | POST | `api/challenger/{id}/avatar` | Upload or replace a challenger's avatar | **Bearer JWT** |
@@ -125,6 +126,10 @@ The web UI therefore needs **no** auth flow. The full login flow lives in `kf.sd
 | 80 / 443 | HTTP(S) | nginx reverse proxy (`compose-modules/nginx`) |
 
 ---
+
+### Challenger profiles
+
+Open a challenger from the leaderboard or newcomers panel. Profiles show recorded match history, including active and interrupted matches, with links to the match pages. The best opponent has the highest win rate against that opponent from the challenger's perspective. The toughest has the highest loss rate. Each requires at least one win or loss, respectively. Draws count toward both rates, and ties favor larger samples. Personal equipment rates use the same definitions as the global table.
 
 ## Game design
 

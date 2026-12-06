@@ -1,3 +1,5 @@
+import type { EquipmentStats } from '@/entities/equipment-stats';
+
 export type Challenger = {
     id: number;
     name: string;
@@ -8,6 +10,36 @@ export type Challenger = {
 export type ChallengersPage = {
     items: Challenger[];
     totalCount: number;
+    page: number;
+    pageSize: number;
+};
+
+export type ChallengerRecord = {
+    wins: number;
+    losses: number;
+    draws: number;
+};
+
+export type ChallengerOpponent = ChallengerRecord & {
+    id: number | null;
+    name: string;
+};
+
+export type ChallengerStats = ChallengerRecord & {
+    id: number;
+    name: string;
+    avatarUrl: string;
+    bestOpponent: ChallengerOpponent | null;
+    toughestOpponent: ChallengerOpponent | null;
+    equipment: EquipmentStats;
+    matches: {
+        id: string;
+        startedAt: string;
+        opponentId: number | null;
+        opponentName: string;
+        result: 'Win' | 'Loss' | 'Draw' | 'In progress' | 'Interrupted';
+    }[];
+    totalMatches: number;
     page: number;
     pageSize: number;
 };
