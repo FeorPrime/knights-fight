@@ -31,7 +31,7 @@ describe('match views', () => {
         const root = createRoot(container);
         await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><CurrentMatchesWidget /></MemoryRouter></QueryClientProvider>));
         expect(container.querySelectorAll('a')).toHaveLength(10);
-        await act(async () => container.querySelectorAll('nav button')[1].click());
+        await act(async () => container.querySelectorAll<HTMLButtonElement>('nav button')[1].click());
         expect(container.querySelectorAll('a')).toHaveLength(1);
         expect(container.textContent).toContain('Fighter 10');
         expect(container.textContent).not.toContain('Live fighter');

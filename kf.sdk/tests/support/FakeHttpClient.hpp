@@ -35,6 +35,7 @@ namespace kf::test {
         [[nodiscard]] auto get(std::string_view url, std::string_view bearerToken)
             -> Result<http::HttpResponse> override {
             calls.push_back({.method = "GET", .url = std::string{url},
+                             .body = {}, .contentType = {},
                              .bearerToken = std::string{bearerToken}});
             if (!responder) {
                 return std::unexpected(makeError(ErrorCode::Transport, "no responder configured"));
@@ -59,6 +60,7 @@ namespace kf::test {
                                         std::string_view bearerToken)
             -> Result<http::HttpResponse> override {
             calls.push_back({.method = "POST", .url = std::string{url},
+                             .body = {}, .contentType = {},
                              .bearerToken = std::string{bearerToken}});
             if (!responder) {
                 return std::unexpected(makeError(ErrorCode::Transport, "no responder configured"));

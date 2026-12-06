@@ -39,7 +39,12 @@ namespace kf {
                 return std::unexpected(makeError(ErrorCode::Protocol, "The OTP part is empty"));
             }
 
-        return AuthSession{.jwt = std::move(jwt), .otpSeed = std::move(seed)};
+            return AuthSession{
+                .name = {},
+                .jwt = std::move(jwt),
+                .otpSeed = std::move(seed),
+                .udpHost = {}
+            };
         }
 
         /// The API answers the public key as a JSON string, as a

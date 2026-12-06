@@ -22,7 +22,7 @@ namespace {
         }
     }
 
-    const kf::AuthSession SESSION{.name = "bot", .jwt = "token", .otpSeed = "seed"};
+    const kf::AuthSession SESSION{.name = "bot", .jwt = "token", .otpSeed = "seed", .udpHost = {}};
 
 } // namespace
 
