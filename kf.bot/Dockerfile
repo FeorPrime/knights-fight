@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-ARG UBUNTU_MIRROR=http://mirror.yandex.ru/ubuntu
+ARG UBUNTU_MIRROR=https://mirror.yandex.ru/ubuntu
+ARG UBUNTU_PORTS_MIRROR=https://mirror.yandex.ru/ubuntu-ports
 FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS managed-build
 WORKDIR /src
 COPY kf.game/kf.game.csproj kf.game/
@@ -13,8 +14,13 @@ RUN dotnet publish kf.bot/kf.bot.csproj -c Release --no-restore -o /out /p:UseAp
 
 FROM mcr.microsoft.com/dotnet/runtime:10.0-noble AS native-build
 ARG UBUNTU_MIRROR
-RUN sed -i "s|^URIs:.*|URIs: ${UBUNTU_MIRROR}|" /etc/apt/sources.list.d/ubuntu.sources \
-    && apt-get update \
+ARG UBUNTU_PORTS_MIRROR
+RUN case "$(dpkg --print-architecture)" in \
+        amd64|i386) mirror="$UBUNTU_MIRROR" ;; \
+        *) mirror="$UBUNTU_PORTS_MIRROR" ;; \
+    esac \
+    && sed -i "s|^URIs:.*|URIs: ${mirror}|" /etc/apt/sources.list.d/ubuntu.sources \
+    && apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update \
     && apt-get install -y --no-install-recommends ccache cmake g++-14 git libcurl4-openssl-dev libssl-dev ninja-build \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/kf.sdk
@@ -30,8 +36,13 @@ RUN --mount=type=cache,id=kf-bot-ccache,target=/var/cache/ccache \
 
 FROM mcr.microsoft.com/dotnet/runtime:10.0-noble
 ARG UBUNTU_MIRROR
-RUN sed -i "s|^URIs:.*|URIs: ${UBUNTU_MIRROR}|" /etc/apt/sources.list.d/ubuntu.sources \
-    && apt-get update \
+ARG UBUNTU_PORTS_MIRROR
+RUN case "$(dpkg --print-architecture)" in \
+        amd64|i386) mirror="$UBUNTU_MIRROR" ;; \
+        *) mirror="$UBUNTU_PORTS_MIRROR" ;; \
+    esac \
+    && sed -i "s|^URIs:.*|URIs: ${mirror}|" /etc/apt/sources.list.d/ubuntu.sources \
+    && apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update \
     && apt-get install -y --no-install-recommends libcurl4t64 libssl3t64 libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
