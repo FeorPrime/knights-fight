@@ -7,5 +7,6 @@ public enum Strategy
     BonusThenCenter,
     Flank,
     BonusThenDuel,
-    Adaptive
+    Adaptive,
+    DecisionTree
 }

@@ -4,13 +4,13 @@ namespace KnightFight.Bot;
 
 internal sealed class BotRunner
 {
-    public async Task RunAsync(Client client, BotConfig config, CancellationToken ct)
+    public async Task RunAsync(Client client, BotConfig config, TreeWeightStore? weights, CancellationToken ct)
     {
         bool loggedIn = false;
         uint sequence = 0;
         string? matchId = null;
         int lastTurn = -1;
-        var strategy = new BotStrategy(config.Strategy);
+        BotStrategy? strategy = null;
         while (!ct.IsCancellationRequested)
         {
             try
@@ -30,7 +30,7 @@ internal sealed class BotRunner
                         await Task.Delay(1000, ct);
                         continue;
                     }
-                    strategy = new BotStrategy(config.Strategy);
+                    strategy = new BotStrategy(config.Strategy, weights);
                     lastTurn = -1;
                     Console.WriteLine($"Playing match {matchId} using {config.Strategy}.");
                 }
@@ -39,6 +39,7 @@ internal sealed class BotRunner
                 var state = client.MatchState(matchId);
                 if (!BotStrategy.IsInProgress(state))
                 {
+                    strategy!.CompleteMatch(state, config.Name);
                     Console.WriteLine($"Match {matchId} finished.");
                     matchId = null;
                     continue;
@@ -46,11 +47,12 @@ internal sealed class BotRunner
 
                 if (state.TurnNumber > lastTurn)
                 {
-                    if (strategy.Choose(state, config.Name) is { } command)
+                    if (strategy!.Choose(state, config.Name) is { } command)
                     {
                         client.SendCommand(command, sequence++);
                         Console.WriteLine($"Turn {state.TurnNumber}, chose {command}.");
                     }
+                    strategy.RecordDecision();
                     lastTurn = state.TurnNumber;
                 }
                 await Task.Delay(150, ct);

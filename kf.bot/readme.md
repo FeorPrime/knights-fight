@@ -70,7 +70,8 @@ Set the config's `strategy` field to one of these values.
 
 | Value | Behavior |
 |---|---|
-| `adaptive` | Default for new and strategy-less configs. Select a goal using both fighters’ weapons and offhands and useful nearby bonuses, then evaluate commands against all opponent replies using the game engine. |
+| `adaptive` | Default for new and strategy-less configs. Select a goal using both fighters' weapons and offhands and useful nearby bonuses, then evaluate commands against all opponent replies using the game engine. |
+| `decisionTree` | Use the adaptive tactics as a starting point, then learn which actions work in each starting equipment matchup. Stores the learned weights in SQLite. |
 | `duel` | Find a position where the equipped weapon can hit and prefer positions inside the next shrinking ring. |
 | `center` | Close on the middle, then look for attacks. Raise the shield against a frontal threat in the center when out of attack range. |
 | `bonusThenCenter` | Seek a reachable Ring or a Heart when below full health, then move to the center. |
@@ -80,6 +81,26 @@ Set the config's `strategy` field to one of these values.
 The tactical strategies use the hammer to push a target out of bounds or disrupt an immediate spear attack when the target is one square ahead. They prefer paths outside the opponent's current weapon range and account for Horse and Reverse movement.
 
 The config contains a plaintext secret. Keep it under the ignored `bots/` directory. On Unix the bot creates the file with owner-only permissions. It writes credentials before registration so they survive an interrupted response. Press Ctrl+C to stop. An in-flight synchronous SDK call can delay shutdown, including the lobby long poll.
+
+## Decision-tree learning
+
+Set `"strategy": "decisionTree"` in the bot config. By default `bots/mybot.json` stores
+weights in `bots/mybot.weights.sqlite3`. Set `"weightsPath"` to override it; relative paths
+are resolved from the config directory. The database directory must be writable and already
+exist. In Docker, mount a writable directory for the database and point `weightsPath` there.
+
+Each ordered matchup (bot main weapon and offhand versus opponent main weapon and offhand)
+has its own tree with fixed splits. It branches on relative position and facing, turn phase
+and field edges, both fighters' health, and the type, location and effects of bonuses. Actions
+start with the tactical evaluation and use broader branch weights when little data has been
+seen in a specific situation. The bot sometimes explores tactically competitive actions;
+learning and exploration never reduce the number of replies it can safely handle.
+
+When the server reports a finished match, a win raises weights and a loss lowers them, with
+an adjustment based on the final HP difference. Each visited branch/action pair receives one
+sample per match, and the SQLite transaction prevents the same result from being counted
+twice. Matches without a confirmed result do not train the tree. Keep the database to carry
+learning across runs, or start with a different path to reset learning.
 
 ## Adaptive decisions and field safety
 

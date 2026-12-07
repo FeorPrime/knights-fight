@@ -5,12 +5,16 @@ namespace KnightFight.Bot;
 public sealed class BotStrategy
 {
     private readonly Strategy _configured;
+    private readonly DecisionTreeMatch? _tree;
 
-    public BotStrategy(Strategy strategy)
+    public BotStrategy(Strategy strategy) : this(strategy, null) { }
+
+    internal BotStrategy(Strategy strategy, TreeWeightStore? weights)
     {
         _configured = strategy;
         _selected = strategy;
         _strategy = Create(strategy);
+        if (strategy == Strategy.DecisionTree) _tree = new DecisionTreeMatch(weights);
     }
 
     private static readonly Position[] Deltas = [new(0, -1), new(1, 0), new(0, 1), new(-1, 0)];
@@ -32,13 +36,15 @@ public sealed class BotStrategy
 
     public Command? Choose(MatchState state, string botName)
     {
+        _tree?.ClearPending();
         if (!IsInProgress(state)) return null;
         var first = string.Equals(state.Fighter1.Name, botName, StringComparison.OrdinalIgnoreCase);
         var me = first ? state.Fighter1 : state.Fighter2;
         var enemy = first ? state.Fighter2 : state.Fighter1;
-        if (!string.Equals(me.Name, botName, StringComparison.OrdinalIgnoreCase) ||
-            !me.IsAlive || !enemy.IsAlive || me.BufferedMovesCount > 0) return null;
-        if (_configured == Strategy.Adaptive)
+        if (!string.Equals(me.Name, botName, StringComparison.OrdinalIgnoreCase)) return null;
+        _tree?.Observe(state, me, enemy);
+        if (!me.IsAlive || !enemy.IsAlive || me.BufferedMovesCount > 0) return null;
+        if (_configured is Strategy.Adaptive or Strategy.DecisionTree)
         {
             var selected = StrategyChooser.Choose(state, me, enemy);
             if (_selected != selected)
@@ -48,8 +54,14 @@ public sealed class BotStrategy
             }
         }
         var preferred = ChoosePreferred(state, me, enemy);
+        if (_tree is not null)
+            return _tree.Choose(state, first, preferred);
         return TacticalDecision.Choose(state, first, preferred, _configured == Strategy.Adaptive);
     }
+
+    internal void RecordDecision() => _tree?.RecordDecision();
+
+    internal void CompleteMatch(MatchState state, string botName) => _tree?.Complete(state, botName);
 
     private Command? ChoosePreferred(MatchState state, Fighter me, Fighter enemy)
     {

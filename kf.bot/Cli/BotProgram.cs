@@ -40,7 +40,10 @@ public static class BotProgram
                 using var client = arguments.Adopt
                     ? await OpenOrAdoptAsync(config, stop.Token)
                     : BotConnection.FromConfig(config).OpenForRun(config);
-                await new BotRunner().RunAsync(client, config, stop.Token);
+                using var weights = config.Strategy == Strategy.DecisionTree
+                    ? new TreeWeightStore(config.ResolveWeightsPath(arguments.ConfigPath))
+                    : null;
+                await new BotRunner().RunAsync(client, config, weights, stop.Token);
             }
 
             return 0;

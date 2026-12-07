@@ -7,12 +7,19 @@ internal static class TacticalDecision
     private static readonly Command?[] Actions =
         [null, Command.Move, Command.TurnLeft, Command.TurnRight, Command.HitMain, Command.HitOff];
 
-    public static Command? Choose(MatchState state, bool first, Command? preferred, bool adaptive)
+    internal readonly record struct Option(Command? Action, int SafeResponses, double Score);
+
+    public static Command? Choose(MatchState state, bool first, Command? preferred, bool adaptive) =>
+        EvaluateOptions(state, first, preferred, !adaptive)
+            .OrderByDescending(option => option.SafeResponses)
+            .ThenByDescending(option => option.Score)
+            .First().Action;
+
+    internal static IEnumerable<Option> EvaluateOptions(MatchState state, bool first,
+        Command? preferred, bool stopAtSafePreferred = false)
     {
         var me = first ? state.Fighter1 : state.Fighter2;
         var enemy = first ? state.Fighter2 : state.Fighter1;
-        var best = double.NegativeInfinity;
-        Command? chosen = null;
         var safety = new Dictionary<(Position, Direction, string, bool), bool>();
         foreach (var action in Actions)
         {
@@ -37,16 +44,15 @@ internal static class TacticalDecision
                 worst = Math.Min(worst, score);
                 total += score;
             }
-            if (!adaptive && action == preferred && safeResponses == Actions.Length)
-                return preferred;
-            // Field safety dominates combat rewards even when the opponent chooses a utility action.
-            var value = safeResponses * 100000 + worst + total / Actions.Length * 0.15;
+            if (stopAtSafePreferred && action == preferred && safeResponses == Actions.Length)
+            {
+                yield return new Option(action, safeResponses, double.PositiveInfinity);
+                yield break;
+            }
+            var value = worst + total / Actions.Length * 0.15;
             if (action == preferred) value += 2;
-            if (value <= best) continue;
-            best = value;
-            chosen = action;
+            yield return new Option(action, safeResponses, value);
         }
-        return chosen;
     }
 
     private static double Evaluate(MatchState state, Fighter me, Fighter enemy, Fighter before, Fighter enemyBefore)
