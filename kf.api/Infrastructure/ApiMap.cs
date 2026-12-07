@@ -25,6 +25,7 @@ public static partial class ApiMap
         public const string STREAM = $"{RESOURCE_ROOT}/stream";
         public const string AVATAR = $"{RESOURCE_ROOT}/{{id}}/avatar";
         public const string GET_STATS = $"{RESOURCE_ROOT}/{{id:long}}/stats";
+        public const string RATING = $"{RESOURCE_ROOT}/{{id:long}}/rating";
     }
 
     public static class Leaderboard

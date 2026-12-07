@@ -6,4 +6,8 @@ public record GetLeaderboardRequest
 {
     [FromQuery(Name = "limit")]
     public int? Limit { get; init; }
+    [FromQuery(Name = "sort")]
+    public string? Sort { get; init; }
+    [FromQuery(Name = "search")]
+    public string? Search { get; init; }
 }

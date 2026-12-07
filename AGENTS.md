@@ -167,7 +167,7 @@ Endpoints are registered by reflection: `ApiMapper.RegisterApiEndpoints()` scans
 
 ### Leaderboard scoring lives in the API
 
-`Features/Leaderboard/LeaderboardGet.cs` scores **3 points per win, 1 per draw**, then orders by score, then wins, then id. Challengers who have never fought are included (0 points, at the bottom). `limit` is clamped to 1–100, default 20.
+`Features/Leaderboard/LeaderboardGet.cs` defaults to Elo skill rating; `sort=points` preserves **3 points per win, 1 per draw**, then wins and id. `RatingService` replays finished recorded matches between distinct identified challengers by UTC start time and match id, caching snapshots for five seconds. Elo defaults to 1000, K=32, and provisional placement until 20 matches against three opponents; policies live under `Rating` configuration. Unrated bots have null rank and appear last. `limit` is clamped to 1–100, default 20; `search` preserves global ranks. `ApiMap.Challenger.RATING` serves daily UTC ratings at `api/challenger/{id}/rating?days=30` (1–365 days), based explicitly on match start dates and carrying ratings through idle days. Keep lifetime counters separate from rated history and never infer ratings from counters.
 
 **Do not re-implement this in the client.** An earlier revision of the web UI ranked challengers in the browser; it was removed once the API endpoint landed, because two implementations of the same rule are exactly how this repo's contracts drifted apart before. The web UI only renders what `GET /api/leaderboard` returns.
 

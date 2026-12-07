@@ -1,7 +1,9 @@
 import { apiClient } from '@/shared/api/client';
-import type { ChallengerStats, ChallengersPage } from './model';
+import type { ChallengerStats, ChallengersPage, RatingHistory } from './model';
 
 export const challengerApi = {
+    rating: (id: string, days = 30, signal?: AbortSignal) =>
+        apiClient.get(`challenger/${id}/rating`, { searchParams: { days }, signal }).json<RatingHistory>(),
     stats: (id: string, page: number, signal?: AbortSignal) =>
         apiClient.get(`challenger/${id}/stats`, { searchParams: { page }, signal }).json<ChallengerStats>(),
     /** Newest challengers first, paged. */

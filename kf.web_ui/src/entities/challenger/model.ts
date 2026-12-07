@@ -1,5 +1,22 @@
 import type { EquipmentStats } from '@/entities/equipment-stats';
 
+export type DailyRating = { date: string; rating: number; change: number; games: number };
+export type RatingHistory = {
+    id: number;
+    name: string;
+    rating: number;
+    change7Days: number;
+    ratedGames: number;
+    uniqueOpponents: number;
+    isProvisional: boolean;
+    initialRating: number;
+    placementMatches: number;
+    placementOpponents: number;
+    timezone: string;
+    dateBasis: string;
+    days: DailyRating[];
+};
+
 export type Challenger = {
     id: number;
     name: string;

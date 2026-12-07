@@ -18,6 +18,7 @@ namespace KnightFight.Api.Infrastructure;
 [JsonSerializable(typeof(EquipmentWinRateDto))]
 [JsonSerializable(typeof(EquipmentStatsResponse))]
 [JsonSerializable(typeof(ChallengerStatsResponse))]
+[JsonSerializable(typeof(RatingHistoryResponse))]
 [JsonSerializable(typeof(MatchDto))]
 [JsonSerializable(typeof(List<MatchDto>))]
 [JsonSerializable(typeof(MatchDto[]))]

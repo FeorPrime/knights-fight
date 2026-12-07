@@ -48,7 +48,8 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 | GET | `api/challenger/stream` | SSE stream of newcomer events | none |
 | GET | `api/challenger/{id}/avatar` | A challenger's avatar (PNG) | none |
 | POST | `api/challenger/{id}/avatar` | Upload or replace a challenger's avatar | **Bearer JWT** |
-| GET | `api/leaderboard` | Ranked challengers (`limit`, 1–100) | none |
+| GET | `api/leaderboard` | Elo ladder (`limit`, 1–100; `sort=rating` or `points`; `search`) | none |
+| GET | `api/challenger/{id}/rating` | Daily Elo history (`days`, 1–365, default 30) | none |
 | GET | `api/stats/equipment` | Global observed win rates and sample counts for weapons, off-hand items, and collected bonuses | none |
 | GET | `api/match` | Live and recorded matches | none |
 | GET | `api/match/stream` | SSE snapshots of live matches | none |
@@ -67,7 +68,13 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 
 ### Leaderboard scoring
 
-The API owns the ranking: **3 points per win, 1 per draw**, ordered by score, then wins, then id. Challengers who have never fought are included and sit at the bottom with 0 points.
+The API owns the ranking. The default is an **Elo skill ladder**, starting at 1000 with K = 32 and expected score `1 / (1 + 10^((opponentRating - rating) / 400))`. A win scores 1, a draw 0.5 and a loss 0. Both ratings update from the pre-match values, with no intermediate rounding. Displayed ratings round to whole numbers. Bots without rated matches have a null rank and appear after rated bots; other ties use challenger id. Provisional bots remain visible in the ladder, labeled until they complete 20 matches against at least 3 different opponents. Configure these policies under `Rating:InitialRating`, `Rating:KFactor`, `Rating:PlacementMatches` and `Rating:PlacementOpponents`.
+
+Ratings are replayed deterministically from finished, recorded matches with two distinct identified challengers, ordered by UTC match start and match id. Unknown participants, self matches and interrupted matches are excluded. Snapshots are shared between leaderboard and history requests and cached for five seconds. No database migration is required; existing normalized match history supplies historical ratings. Lifetime counters alone cannot supply ratings, so rated-game counts may be smaller than lifetime records.
+
+`sort=points` preserves **3 points per win, 1 per draw**, then wins and id. Search is applied after ranking, so it retains global ranks. The UI shows lifetime W–D–L, games and win percentage separately from rated-game count, opponent diversity, seven-day Elo change, last ten rated results, and current lobby/match status. An absent lobby session is labeled “Not in lobby”, not “Offline”.
+
+Daily charts are available from a leaderboard row and on each challenger profile, with 7/30/90/365-day selectors and keyboard/touch date selection. `GET api/challenger/{id}/rating?days=30` returns ordered UTC daily ratings, changes and rated-game counts, carrying the previous rating through idle days. The first day's change includes that day's matches, even when the previous day lies outside the requested range. Seven-day movement covers today and the previous six UTC days. Historical results have no completion timestamp, so both ordering and chart buckets explicitly use **match start date**; today's point is partial. The chart refreshes every 30 seconds, and the leaderboard every five seconds. Failed leaderboard refreshes preserve the last successful data and timestamp.
 
 ### Equipment statistics
 
@@ -297,4 +304,4 @@ An automated deployment script `install.sh` is provided for Linux hosts to conti
 
 - **Live matches live in memory, their history does not.** The running state is held by `GameManager`, so a restart loses a game in progress; every resolved turn and the final result are persisted (`StoredMatchTurns`, `MatchHistoryStore`), which is what feeds the leaderboard and the recorded-match endpoints.
 - **No end-to-end match run is exercised in tests.** `TurnService` paces `TickAllActiveGames()` and `CommandProcessorTests` cover the queue path, but nothing asserts a full UDP packet-to-`TurnResult` round trip through the running server.
-- The web UI's leaderboard shows no draws — the leaderboard response carries wins, losses and score, but not the draw count.
+- Elo history covers recorded finished matches with identifiable distinct challengers; older lifetime counters may have no attributable rating history.
