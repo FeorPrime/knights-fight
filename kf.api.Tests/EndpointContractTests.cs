@@ -215,7 +215,7 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
             }
         });
 
-        var response = await _client.GetAsync("/api/leaderboard?limit=10");
+        var response = await _client.GetAsync("/api/leaderboard?limit=10&sort=points");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var items = await response.Content.ReadFromJsonAsync<List<RankedChallengerResponse>>(JsonOptions);
@@ -225,7 +225,7 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
         // Check ranking and scores are ordered descending
         for (int i = 0; i < items.Count; i++)
         {
-            Assert.Equal(i + 1, items[i].Rank);
+            Assert.Equal(items[i].Games == 0 ? (int?)null : i + 1, items[i].Rank);
             if (i > 0)
             {
                 Assert.True(items[i - 1].Score >= items[i].Score);

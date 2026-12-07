@@ -209,3 +209,11 @@ The compose build paths match the current layout: `compose.yaml` points at `kf.a
 **`bun run build` fails with a type error** — the build runs `tsc -b` first on purpose. Fix the type error rather than skipping the typecheck.
 
 **Curl returns 404 for a route you can see in the source** — check for singular/plural drift and remember that routing is case-insensitive but not plural-insensitive. The collection routes are singular: `GET /api/challenger` and `GET /api/match` — a plural URL does not resolve. There is **one** challenger collection route, not two: `POST` and `GET` share the path `api/challenger` and differ only by the method.
+
+### Elo ladder and daily rating chart
+
+The leaderboard defaults to Elo. Use `GET /api/leaderboard?sort=points` for lifetime points or `?search=bot` to find a bot while preserving global rank. `GET /api/challenger/{id}/rating?days=30` returns daily UTC ratings (days clamped to 1–365), including idle days. Open **Rating chart** on a leaderboard row or a challenger profile and select 7/30/90/365 days. Charts use recorded match start dates; today is partial.
+
+Defaults are initial rating 1000, K factor 32, and provisional placement until 20 matches against three opponents. Override with `Rating__InitialRating`, `Rating__KFactor`, `Rating__PlacementMatches`, and `Rating__PlacementOpponents`. Elo is replayed from normalized recorded results and cached for five seconds; no schema migration is required. Interrupted, unidentified and self matches are excluded. Lifetime points remain 3 per win and 1 per draw, and may include results outside recorded Elo history.
+
+Validation: `dotnet test kf.api.Tests` (including `EndpointContractTests` and `RatingContractTests`), then `cd kf.web_ui` and `bun run build`, `bun run test`, `bun run lint`.

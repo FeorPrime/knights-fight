@@ -46,6 +46,13 @@ builder.Services.AddSingleton<IGameManager>(_ => new GameManager());
 builder.Services.AddSingleton<ILobbyMatchService, LobbyMatchService>();
 builder.Services.AddSingleton<IMatchEventBroker, MatchEventBroker>();
 builder.Services.AddSingleton<MatchHistoryStore>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddOptions<RatingOptions>().BindConfiguration("Rating")
+    .Validate(options => double.IsFinite(options.InitialRating) &&
+        double.IsFinite(options.KFactor) && options.KFactor > 0 &&
+        options.PlacementMatches > 0 && options.PlacementOpponents > 0, "Invalid Elo rating configuration.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<RatingService>();
 
 // Command processing services
 builder.Services.AddSingleton<ICommandProcessor, CommandProcessor>();

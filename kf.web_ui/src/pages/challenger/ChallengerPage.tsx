@@ -3,6 +3,7 @@ import { HTTPError } from 'ky';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { challengerApi, type ChallengerOpponent, type ChallengerRecord } from '@/entities/challenger';
 import { EquipmentTable } from '@/widgets/equipment-stats';
+import { RatingHistoryWidget } from '@/widgets/rating-history';
 
 const linkClass = 'font-medium text-indigo-700 hover:underline';
 const panelClass = 'rounded-xl border border-slate-200 bg-white p-5 shadow-sm';
@@ -48,6 +49,7 @@ export function ChallengerPage() {
                             <p className="mt-1 text-slate-600"><RecordLine record={data} /> in recorded matches</p>
                         </div>
                     </header>
+                    <RatingHistoryWidget key={challengerId} challengerId={challengerId} />
                     <div className="grid gap-4 sm:grid-cols-2">
                         <OpponentCard title="Best Opponent" opponent={data.bestOpponent} empty="No recorded wins yet." />
                         <OpponentCard title="Toughest Opponent" opponent={data.toughestOpponent} empty="No recorded losses yet." />

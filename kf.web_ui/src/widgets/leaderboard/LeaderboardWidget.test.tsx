@@ -27,6 +27,9 @@ function challenger(overrides: Partial<RankedChallenger> = {}): RankedChallenger
         wins: 3,
         losses: 1,
         score: 9,
+        draws: 0, games: 4, winRate: 75, rating: 1030, change7Days: 30, ratedGames: 4,
+        uniqueOpponents: 1, isProvisional: true, status: 'not_in_lobby',
+        lastActive: null, lastPlayedAt: null, matchId: null, recentResults: [],
         ...overrides,
     };
 }
@@ -52,6 +55,20 @@ async function renderWidget() {
 }
 
 describe('LeaderboardWidget', () => {
+    it('keeps the last successful standings visible after a refresh failure', async () => {
+        getLeaderboard.mockResolvedValue([challenger()]);
+        const { container, root } = await renderWidget();
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(container.textContent).toContain('Alice');
+        getLeaderboard.mockRejectedValue(new Error('Unavailable'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(REFRESH_INTERVAL + 1); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+        expect(container.textContent).toContain('Alice');
+        expect(container.textContent).toContain('Update failed');
+        expect(container.textContent).toContain('Updated');
+        await act(async () => root.unmount());
+    });
+
     beforeEach(() => {
         globalThis.IS_REACT_ACT_ENVIRONMENT = true;
         vi.useFakeTimers();
@@ -72,7 +89,7 @@ describe('LeaderboardWidget', () => {
         });
 
         expect(getLeaderboard).toHaveBeenCalledTimes(1);
-        expect(getLeaderboard).toHaveBeenCalledWith(20);
+        expect(getLeaderboard).toHaveBeenCalledWith(100, 'rating', '');
     });
 
     it('re-fetches every 5 seconds', async () => {

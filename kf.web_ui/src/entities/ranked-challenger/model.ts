@@ -1,9 +1,22 @@
 export type RankedChallenger = {
     id: number;
     name: string;
-    rank: number;
+    rank: number | null;
     wins: number;
     losses: number;
     score: number;
+    draws: number;
+    games: number;
+    winRate: number;
+    rating: number;
+    change7Days: number;
+    ratedGames: number;
+    uniqueOpponents: number;
+    isProvisional: boolean;
+    status: 'fighting' | 'queued' | 'connected' | 'not_in_lobby';
+    lastActive: string | null;
+    lastPlayedAt: string | null;
+    matchId: string | null;
+    recentResults: { matchId: string; startedAt: string; result: 'Win' | 'Draw' | 'Loss' }[];
     avatarUrl?: string | null;
 };

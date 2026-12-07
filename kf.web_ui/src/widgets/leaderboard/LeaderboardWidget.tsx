@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { RatingHistoryWidget } from '@/widgets/rating-history';
 import { ErrorBoundary } from 'react-error-boundary';
 import { rankedChallengerApi } from '@/entities/ranked-challenger';
 import { LeaderboardTable } from './LeaderboardTable';
@@ -16,9 +18,12 @@ export function LeaderboardWidget() {
 }
 
 function LeaderboardWidgetInner() {
+    const [sort, setSort] = useState<'rating' | 'points'>('rating');
+    const [search, setSearch] = useState('');
+    const [selected, setSelected] = useState<number | null>(null);
     const { data, isLoading, isError, refetch, isFetching, dataUpdatedAt } = useQuery({
-        queryKey: QUERY_KEY,
-        queryFn: () => rankedChallengerApi.getLeaderboard(20),
+        queryKey: [...QUERY_KEY, sort, search],
+        queryFn: () => rankedChallengerApi.getLeaderboard(100, sort, search),
         staleTime: 15_000,
         // Auto-refresh the board.
         refetchInterval: REFRESH_INTERVAL,
@@ -28,12 +33,10 @@ function LeaderboardWidgetInner() {
 
     return (
         <section className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <header className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+            <header className="px-6 py-4 border-b border-slate-100 flex flex-wrap gap-3 items-center justify-between">
                 <div>
                     <h2 className="text-lg font-semibold text-slate-900">Top Fighters</h2>
-                    <p className="text-sm text-slate-500">
-                        Ranked by points · refreshes every {REFRESH_INTERVAL / 1000}s
-                    </p>
+                    <p className="text-sm text-slate-500">{sort === 'rating' ? 'Ranked by Elo skill rating' : 'Ranked by lifetime points'} · refreshes every 5s</p>
                 </div>
                 <div className="flex items-center gap-4">
                     <LastUpdated at={dataUpdatedAt} />
@@ -46,10 +49,27 @@ function LeaderboardWidgetInner() {
                     </button>
                 </div>
             </header>
+            <div className="flex flex-wrap gap-3 border-b border-slate-100 px-6 py-3">
+                <select aria-label="Leaderboard ranking" value={sort} onChange={event => setSort(event.target.value as 'rating' | 'points')}
+                    className="rounded border border-slate-300 px-3 py-2 text-sm">
+                    <option value="rating">Skill rating</option><option value="points">Lifetime points</option>
+                </select>
+                <input aria-label="Search bots" type="search" value={search} onChange={event => setSearch(event.target.value)}
+                    placeholder="Search bots…" className="min-w-0 rounded border border-slate-300 px-3 py-2 text-sm" />
+                <p className="w-full text-xs text-slate-500">Elo uses recorded completed matches between identified opponents. Lifetime records can include older matches without rating history.</p>
+            </div>
 
             {isLoading && <LeaderboardSkeleton />}
-            {isError && <LeaderboardError onRetry={() => refetch()} />}
-            {data && <LeaderboardTable items={data} />}
+            {isError && (data ? <p role="alert" className="px-6 py-3 text-sm text-amber-800">Update failed. Showing standings from the last successful refresh.</p>
+                : <LeaderboardError onRetry={() => refetch()} />)}
+            {data && <LeaderboardTable items={data} onSelect={setSelected} />}
+            {selected !== null && <div className="border-t border-slate-200 p-4">
+                <div className="mb-2 flex justify-between text-sm">
+                    <a href={`/challenger/${selected}`} className="font-medium text-indigo-700">{data?.find(player => player.id === selected)?.name ?? 'Bot profile'}</a>
+                    <button onClick={() => setSelected(null)} className="text-slate-500 underline">Close chart</button>
+                </div>
+                <RatingHistoryWidget key={selected} challengerId={String(selected)} />
+            </div>}
         </section>
     );
 }

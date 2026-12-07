@@ -18,6 +18,9 @@ function challenger(overrides: Partial<RankedChallenger> = {}): RankedChallenger
         wins: 3,
         losses: 1,
         score: 9,
+        draws: 0, games: 4, winRate: 75, rating: 1030, change7Days: 30, ratedGames: 4,
+        uniqueOpponents: 1, isProvisional: true, status: 'not_in_lobby',
+        lastActive: null, lastPlayedAt: null, matchId: null, recentResults: [],
         avatarUrl: null,
         ...overrides,
     };
@@ -60,5 +63,18 @@ describe('LeaderboardTable', () => {
 
         expect(container.querySelector('img')).toBeNull();
         expect(container.textContent).toContain('A');
+    });
+
+    it('distinguishes placement, lifetime record and rated form and links to a live match', async () => {
+        const container = await renderTable([challenger({
+            draws: 2, games: 6, winRate: 50, status: 'fighting', matchId: 'live-match',
+            recentResults: [{ matchId: 'past-match', startedAt: '2026-12-06T12:00:00Z', result: 'Draw' }],
+        })]);
+        expect(container.textContent).toContain('3W / 2D / 1L');
+        expect(container.textContent).toContain(`${(1030).toLocaleString()} Elo`);
+        expect(container.textContent).toContain('Provisional');
+        expect(container.textContent).toContain('50.0% wins');
+        expect(container.querySelector('a[href="/match/live-match"]')?.textContent).toContain('Watch');
+        expect(container.querySelector('a[href="/match/past-match"]')?.textContent).toBe('D');
     });
 });
