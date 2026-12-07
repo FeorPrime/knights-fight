@@ -19,26 +19,29 @@ Replace `mybot.json` and `kf_bot_mybot` with your config filename and a unique c
 
 ### Optional Compose bots
 
-Plain `docker compose up -d` leaves both bots off. Put the existing production configs at the paths below on the Compose host; the services mount them read-only and use the Compose stack's own API (`http://kf-api:8080/api`) and UDP endpoint (`kf-api:5050`), regardless of the addresses in the JSON. The challengers must already be registered with that stack.
+Plain `docker compose up -d` leaves the bots off. Put the existing production configs at the paths below on the Compose host; the services mount them read-only and use the Compose stack's own API (`http://kf-api:8080/api`) and UDP endpoint (`kf-api:5050`), regardless of the addresses in the JSON. The challengers must already be registered with that stack.
 
 | Bot | Config | Compose service | Container name |
 |---|---|---|---|
 | Goose | `bots/goose.json` | `kf-bot-goose` | `kf_bot_goose` |
 | Donkey | `bots/donkey.json` | `kf-bot-donkey` | `kf_bot_donkey` |
+| Evolution | `bots/evolution.json` | `kf-bot-evolution` | `kf_bot_evolution` |
 
 ```bash
-# Start the stack with both bots
+# Start the stack with all bots
 docker compose --profile bots up -d --build
 
-# Or start just Goose (use kf-bot-donkey for Donkey)
+# Or start just Evolution (use kf-bot-goose or kf-bot-donkey for the others)
+docker compose up -d --build kf-bot-evolution
+
 docker compose up -d --build kf-bot-goose
 
-docker compose --profile bots stop kf-bot-goose kf-bot-donkey
+docker compose --profile bots stop kf-bot-goose kf-bot-donkey kf-bot-evolution
 ```
 
 ### Bots-only Compose profile
 
-Use the standalone Compose file to run Goose and Donkey against an existing API.
+Use the standalone Compose file to run Goose, Donkey and Evolution against an existing API.
 Each bot uses the HTTP and UDP addresses from its config above. Both addresses
 must be reachable from the bot container.
 
@@ -88,6 +91,10 @@ Set `"strategy": "decisionTree"` in the bot config. By default `bots/mybot.json`
 weights in `bots/mybot.weights.sqlite3`. Set `"weightsPath"` to override it; relative paths
 are resolved from the config directory. The database directory must be writable and already
 exist. In Docker, mount a writable directory for the database and point `weightsPath` there.
+The Evolution Compose services mount `bots/evolution.json` read-only and persist the default
+`/config/bot.weights.sqlite3` in the `evolution-weights` volume. Keep `weightsPath` unset in
+that config. Create and register the config for the target API, then set its `strategy` to
+`decisionTree` before starting the service. Do not commit the config or its secret.
 
 Each ordered matchup (bot main weapon and offhand versus opponent main weapon and offhand)
 has its own tree with fixed splits. It branches on relative position and facing, turn phase

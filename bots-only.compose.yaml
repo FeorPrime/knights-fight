@@ -29,3 +29,20 @@ services:
         read_only: true
         bind:
           create_host_path: false
+
+  kf-bot-evolution:
+    <<: *kf-bot
+    container_name: kf_bot_evolution
+    volumes:
+      - type: volume
+        source: evolution-weights
+        target: /config
+      - type: bind
+        source: ./bots/evolution.json
+        target: /config/bot.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  evolution-weights:
