@@ -6,7 +6,10 @@ namespace KnightFight.Game.Management;
 /// <param name="Id">Stable identifier. In the API this is the challenger name.</param>
 /// <param name="Name">Display name.</param>
 /// <param name="ReadySince">When the challenger declared themselves ready.</param>
-public sealed record MatchCandidate(string Id, string Name, DateTime ReadySince);
+public sealed record MatchCandidate(string Id, string Name, DateTime ReadySince)
+{
+    public double Rating { get; init; }
+}
 
 /// <summary>
 /// Two challengers that will fight each other.
@@ -19,8 +22,8 @@ public sealed record MatchPair(MatchCandidate First, MatchCandidate Second);
 public interface IMatchmaker
 {
     /// <summary>
-    /// Pairs the given candidates. The challengers that have been ready the longest are
-    /// paired first. A candidate without a partner is left out of the result and keeps
+    /// Pairs the closest ratings first, breaking ties by queue age and then id.
+    /// A candidate without a partner is left out of the result and keeps
     /// waiting for the next call.
     /// </summary>
     IReadOnlyList<MatchPair> PairUp(IReadOnlyList<MatchCandidate> candidates);
@@ -46,9 +49,19 @@ public sealed class Matchmaker : IMatchmaker
             .ToArray();
 
         var pairs = new List<MatchPair>(ordered.Length / 2);
-        for (var i = 0; i + 1 < ordered.Length; i += 2)
+        var possiblePairs =
+            from first in Enumerable.Range(0, ordered.Length - 1)
+            from second in Enumerable.Range(first + 1, ordered.Length - first - 1)
+            orderby Math.Abs(ordered[first].Rating - ordered[second].Rating), first, second
+            select (First: first, Second: second);
+        var matched = new bool[ordered.Length];
+        foreach (var pair in possiblePairs)
         {
-            pairs.Add(new MatchPair(ordered[i], ordered[i + 1]));
+            if (matched[pair.First] || matched[pair.Second]) continue;
+
+            pairs.Add(new MatchPair(ordered[pair.First], ordered[pair.Second]));
+            matched[pair.First] = matched[pair.Second] = true;
+            if (pairs.Count == ordered.Length / 2) break;
         }
 
         // An odd candidate out has no partner and stays ready for the next round.

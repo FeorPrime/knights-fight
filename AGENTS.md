@@ -189,6 +189,9 @@ Endpoints are registered by reflection: `ApiMapper.RegisterApiEndpoints()` scans
   `408 Request Timeout` and the challenger stays in the ready queue.
 - **One live match per challenger.** A challenger who is already in an `InProgress` game is
   refused with `409 Conflict`, and `LobbyMatchService` never pairs them again.
+- After a match, each player can queue immediately but must wait a random 10–20 seconds
+  before starting another match. Eligible players are paired by smallest Elo gap first,
+  with queue age breaking ties. Unrated players use the configured starting Elo.
 - The wait keeps the lobby session alive with `IOtpSeedsProvider.Touch` — the session expires
   after a minute of inactivity, which is exactly the length of the wait.
 

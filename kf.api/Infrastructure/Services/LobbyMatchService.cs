@@ -10,12 +10,10 @@ public sealed class LobbyMatchService(
     IMatchmaker matchmaker,
     IGameManager gameManager,
     MatchHistoryStore? history = null,
-    TimeProvider? timeProvider = null) : ILobbyMatchService
+    TimeProvider? timeProvider = null,
+    RatingService? ratings = null) : ILobbyMatchService
 {
-    public const int RematchCooldownSeconds = 10;
-
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-    private static readonly TimeSpan _rematchCooldown = TimeSpan.FromSeconds(RematchCooldownSeconds);
     // Two players can press "ready" at the same moment. Without this gate both requests
     // would read the same ready set and create the same fight twice.
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -47,7 +45,7 @@ public sealed class LobbyMatchService(
                 }
 
                 if (gameManager.GetGamesByChallenger(candidate.Id)
-                    .Any(game => game.FinishedAt is DateTime finishedAt && finishedAt + _rematchCooldown > now))
+                    .Any(game => game.RematchEligibleAt(candidate.Id) > now))
                 {
                     continue;
                 }
@@ -58,6 +56,17 @@ public sealed class LobbyMatchService(
             if (ready.Count < 2)
             {
                 return new MatchStartOutcome(Array.Empty<StartedMatch>());
+            }
+
+            if (ratings is not null && ready.Count > 2)
+            {
+                var names = ready.Select(candidate => candidate.Id).ToArray();
+                var readyRatings = await ratings.ReadByNameAsync(names);
+                for (var index = 0; index < ready.Count; index++)
+                {
+                    var candidate = ready[index];
+                    ready[index] = candidate with { Rating = readyRatings[candidate.Id] };
+                }
             }
 
             var pairs = matchmaker.PairUp(ready);

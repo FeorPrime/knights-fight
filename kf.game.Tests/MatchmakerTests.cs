@@ -9,6 +9,19 @@ public class MatchmakerTests
     private readonly IMatchmaker _matchmaker = new Matchmaker();
 
     [Fact]
+    public void PairUp_PrefersSmallestRatingGapOverQueueOrder()
+    {
+        var pair = Assert.Single(_matchmaker.PairUp([
+            new MatchCandidate("Alice", "Alice", T0) { Rating = 1400 },
+            new MatchCandidate("Bob", "Bob", T0.AddSeconds(1)) { Rating = 1000 },
+            new MatchCandidate("Carol", "Carol", T0.AddSeconds(2)) { Rating = 1010 }
+        ]));
+
+        Assert.Equal("Bob", pair.First.Id);
+        Assert.Equal("Carol", pair.Second.Id);
+    }
+
+    [Fact]
     public void PairUp_NoCandidates_ReturnsNoPairs()
     {
         Assert.Empty(_matchmaker.PairUp(Array.Empty<MatchCandidate>()));

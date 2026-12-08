@@ -20,6 +20,20 @@ public sealed class RatingService(
     private RatingSnapshot? _cached;
     private DateTimeOffset _expires;
 
+    public async Task<IReadOnlyDictionary<string, double>> ReadByNameAsync(string[] names)
+    {
+        var snapshot = await ReadAsync();
+        await using var db = await factory.CreateDbContextAsync();
+        var challengers = await db.Challengers.AsNoTracking()
+            .Where(challenger => names.Contains(challenger.ChallengerName))
+            .Select(challenger => new { challenger.ChallengerName, challenger.Id })
+            .ToDictionaryAsync(challenger => challenger.ChallengerName, challenger => challenger.Id);
+
+        return names.ToDictionary(name => name, name => challengers.TryGetValue(name, out var id)
+            ? snapshot.For(id).Value
+            : snapshot.Options.InitialRating);
+    }
+
     public async Task<RatingSnapshot> ReadAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken);

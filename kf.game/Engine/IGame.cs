@@ -22,6 +22,8 @@ public interface IGame
     /// </summary>
     DateTime? FinishedAt { get; }
 
+    DateTime? RematchEligibleAt(string challengerId);
+
     int TurnNumber { get; }
     GameStatus Status { get; }
     GameWinner Winner { get; }

@@ -183,7 +183,18 @@ public class LobbyMatchServiceTests
         _time.Advance(TimeSpan.FromSeconds(9));
         Assert.Empty((await _service.TryStartMatchesAsync()).StartedMatches);
 
-        _time.Advance(TimeSpan.FromSeconds(1));
+        var eligibleAt = game.RematchEligibleAt("Alice");
+        foreach (var name in new[] { "Alice", "Bob" })
+        {
+            var deadline = game.RematchEligibleAt(name);
+            Assert.NotNull(deadline);
+            Assert.InRange(deadline.Value - game.FinishedAt!.Value,
+                TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20));
+        }
+        _time.Advance(eligibleAt!.Value - _time.GetUtcNow().UtcDateTime - TimeSpan.FromTicks(1));
+        Assert.Empty((await _service.TryStartMatchesAsync()).StartedMatches);
+
+        _time.Advance(TimeSpan.FromTicks(1));
         var afterCooldown = await _service.TryStartMatchesAsync();
         Assert.Single(afterCooldown.StartedMatches);
     }

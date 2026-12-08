@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using KnightFight.Api.Infrastructure;
+using KnightFight.Api.Infrastructure.Services;
 using KnightFight.Api.Models.Entities;
 using KnightFight.Api.Models.Responses;
 using Microsoft.AspNetCore.Hosting;
@@ -13,6 +14,27 @@ namespace KnightFight.Api.Tests;
 public sealed class RatingContractTests
 {
     private static readonly DateTime Today = new(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public async Task MatchmakingUsesRecordedEloAndStartingRatingForNewcomers()
+    {
+        await using var factory = new RatingFactory();
+        using var client = factory.CreateClient();
+        await Seed(factory);
+
+        var seeds = factory.Services.GetRequiredService<IOtpSeedsProvider>();
+        foreach (var name in new[] { "Alpha", "Beta", "Fresh" })
+        {
+            await seeds.ForceAdd(name, $"SEED-{name}");
+            Assert.True((await seeds.SetReady(name, true)).IsSuccess);
+        }
+
+        var matchmaking = factory.Services.GetRequiredService<ILobbyMatchService>();
+        var outcome = await matchmaking.TryStartMatchesAsync();
+
+        Assert.Single(outcome.StartedMatches);
+        Assert.NotNull(outcome.OpponentFor("Fresh"));
+    }
 
     [Fact]
     public async Task NewResultRefreshesCachedRatingsAndCombinesMatchesOnTheSameUtcDay()

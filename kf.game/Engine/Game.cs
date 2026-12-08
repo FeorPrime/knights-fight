@@ -16,6 +16,8 @@ public sealed class Game : IGame
     private readonly IRandomProvider _random;
     private readonly TimeProvider _time;
     private readonly List<BonusEntity> _bonuses = [];
+    private DateTime? _fighter1RematchAt;
+    private DateTime? _fighter2RematchAt;
 
     public Guid Id { get; }
 
@@ -24,6 +26,16 @@ public sealed class Game : IGame
 
     /// <inheritdoc />
     public DateTime? FinishedAt { get; private set; }
+
+    public DateTime? RematchEligibleAt(string challengerId)
+    {
+        lock (_syncRoot)
+        {
+            var fighter = GetFighter(challengerId);
+            return fighter == Fighter1 ? _fighter1RematchAt :
+                fighter == Fighter2 ? _fighter2RematchAt : null;
+        }
+    }
 
     public int TurnNumber { get; private set; }
     public GameStatus Status { get; private set; }
@@ -544,21 +556,18 @@ public sealed class Game : IGame
         if (!f1Alive && !f2Alive)
         {
             Status = GameStatus.Finished;
-            FinishedAt = _time.GetUtcNow().UtcDateTime;
             Winner = GameWinner.Draw;
             events.Add(new GameEvent("GameEnded", "Both fighters died. The match is a draw.", null, null, null));
         }
         else if (!f1Alive)
         {
             Status = GameStatus.Finished;
-            FinishedAt = _time.GetUtcNow().UtcDateTime;
             Winner = GameWinner.Fighter2;
             events.Add(new GameEvent("GameEnded", $"{Fighter2.Name} won the match!", Fighter2.Id, null, null));
         }
         else if (!f2Alive)
         {
             Status = GameStatus.Finished;
-            FinishedAt = _time.GetUtcNow().UtcDateTime;
             Winner = GameWinner.Fighter1;
             events.Add(new GameEvent("GameEnded", $"{Fighter1.Name} won the match!", Fighter1.Id, null, null));
         }
@@ -566,6 +575,14 @@ public sealed class Game : IGame
         {
             Status = GameStatus.InProgress;
             Winner = GameWinner.None;
+        }
+
+        if (Status == GameStatus.Finished)
+        {
+            var finishedAt = _time.GetUtcNow().UtcDateTime;
+            FinishedAt = finishedAt;
+            _fighter1RematchAt = finishedAt.AddSeconds(Random.Shared.Next(10, 21));
+            _fighter2RematchAt = finishedAt.AddSeconds(Random.Shared.Next(10, 21));
         }
     }
 
