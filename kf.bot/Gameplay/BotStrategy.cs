@@ -133,8 +133,10 @@ public sealed class BotStrategy
             if (bestCosts[path.Pose] != priority.Cost) continue;
             if (path.First is not null) paths.Add(path);
             var pose = path.Pose;
-            var next = Advance(pose, reverse ? -steps : steps);
-            if (next != enemy && (distanceToBounds(next) == 0 || distanceToBounds(next) < distanceToBounds(pose.Position)))
+            var direction = reverse ? -1 : 1;
+            var next = Advance(pose, direction * steps);
+            if (next != enemy && Advance(pose, direction) != enemy &&
+                (distanceToBounds(next) == 0 || distanceToBounds(next) < distanceToBounds(pose.Position)))
                 Add(pose with { Position = next }, Command.Move);
             Add(pose with { Direction = (Direction)(((int)pose.Direction + 3) % 4) }, Command.TurnLeft);
             Add(pose with { Direction = (Direction)(((int)pose.Direction + 1) % 4) }, Command.TurnRight);

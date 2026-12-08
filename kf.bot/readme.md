@@ -114,6 +114,8 @@ learning across runs, or start with a different path to reset learning.
 Set `"strategy": "adaptive"` in an existing config to enable automatic selection.
 Explicit strategy values continue to select their own goals.
 
+See the [game rules](../docs/rules.md) for combat, movement, and bonus effects.
+
 The chooser prefers nearby Ring and Bolt pickups, and Hearts when health is at or below
 the opponent's. Bows favor the center and ranged spacing. Melee weapons flank spears,
 shields and hammers, with weapon-specific closing choices against bows. A close hammer

@@ -313,6 +313,37 @@ describe('MatchPage', () => {
         expect(container.querySelector('[role="img"]')).not.toBeNull();
     });
 
+    it('replays recorded positions, health, and events and stops on the final turn', async () => {
+        const first = { ...baseState(), fighter1: { ...fighter('Alice', 2, 2), hitPoints: 2 } };
+        const last = { ...baseState(), status: 'Finished', turnNumber: 8 };
+        getState.mockResolvedValue(last);
+        getHistory.mockResolvedValue([
+            frameOf('match-1', 7, [{ eventType: 'Moved', description: 'first replay event' }], first),
+            frameOf('match-1', 8, [{ eventType: 'Moved', description: 'last replay event' }], last),
+        ]);
+        const { container } = await renderPage('/match/match-1');
+        await act(async () => {
+            await vi.waitFor(() => expect(container.textContent).toContain('last replay event'));
+        });
+        const hud = container.querySelector('[data-fighter="Alice"]')!;
+        const board = container.querySelector('[aria-label^="Battlefield:"]')!;
+        expect(hud.compareDocumentPosition(board) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const play = () => Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Play');
+        vi.useFakeTimers();
+        try {
+            await act(async () => { play()!.click(); });
+            expect(hud.textContent).toContain('2/3');
+            expect(board.querySelector('[data-cell="2,2"] [data-token]')).not.toBeNull();
+            expect(container.textContent).not.toContain('last replay event');
+            await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+            expect(hud.textContent).toContain('3/3');
+            expect(container.textContent).toContain('last replay event');
+            expect(play()).toBeDefined();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('limits the result splash to the playing field', async () => {
         getState.mockResolvedValue(baseState());
         const { deliveries } = trackStreams();

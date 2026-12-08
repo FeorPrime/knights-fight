@@ -3,7 +3,6 @@ using KnightFight.Game.Engine;
 using EngineAction = KnightFight.Game.Actions.GameAction;
 using EngineBonus = KnightFight.Game.Bonuses.BonusType;
 using EngineFighter = KnightFight.Game.Entities.Fighter;
-using EnginePosition = KnightFight.Game.Common.Position;
 using EngineWeapon = KnightFight.Game.Weapons.MainWeapon;
 using EngineOffhand = KnightFight.Game.Weapons.OffhandItem;
 using EngineDirection = KnightFight.Game.Common.Direction;
@@ -16,22 +15,22 @@ internal static class TurnSimulator
     public static (MatchState State, bool FieldDamage) Resolve(
         MatchState state, bool first, Command? command, Command? opponent)
     {
-        var bonuses = state.Bonuses.Where(b => !b.IsCollected && !b.IsDestroyed).ToArray();
+        var bonuses = state.Bonuses.Select(bonus => new KnightFight.Game.Bonuses.BonusEntity(
+            (EngineBonus)bonus.Type, new(bonus.Position.X, bonus.Position.Y), bonus.HitPoints,
+            Guid.TryParse(bonus.Id, out var id) ? id : null)
+        {
+            HitPoints = bonus.HitPoints,
+            IsCollected = bonus.IsCollected
+        }).ToArray();
         var config = new GameConfig
         {
             InitialBounds = new(state.BoundsMin.X, state.BoundsMax.X, state.BoundsMin.Y, state.BoundsMax.Y),
-            TurnsPerShrink = (state.TurnNumber + 1) % 5 == 0 ? 1 : int.MaxValue,
-            Bonus1Position = PositionAt(0),
-            Bonus2Position = PositionAt(1)
+            TurnsPerShrink = (state.TurnNumber + 1) % 5 == 0 ? 1 : int.MaxValue
         };
         var game = new KnightFight.Game.Engine.Game("first", "second", state.Fighter1.Name,
-            state.Fighter2.Name, config, new RolloutRandom(bonuses));
+            state.Fighter2.Name, config, restoredBonuses: bonuses);
         CopyFighter(state.Fighter1, game.Fighter1);
         CopyFighter(state.Fighter2, game.Fighter2);
-        for (var i = 0; i < game.Bonuses.Count; i++)
-        {
-            game.Bonuses[i].HitPoints = i < bonuses.Length ? bonuses[i].HitPoints : 0;
-        }
         game.EnqueueAction(first ? "first" : "second", Action(command));
         game.EnqueueAction(first ? "second" : "first", Action(opponent));
         var result = game.CalculateTurn();
@@ -48,15 +47,11 @@ internal static class TurnSimulator
             Fighter2 = ConvertFighter(snapshot.Fighter2),
             Bonuses = snapshot.Bonuses.Select(b => new Bonus
             {
-                Type = (BonusType)b.Type, Position = new(b.Position.X, b.Position.Y),
+                Id = b.Id.ToString(), Type = (BonusType)b.Type, Position = new(b.Position.X, b.Position.Y),
                 HitPoints = b.HitPoints, IsCollected = b.IsCollected, IsDestroyed = b.IsDestroyed
             }).ToArray()
         }, result.Events.Any(e => e.EventType == "OutOfBoundsDamage" &&
             e.SubjectId == (first ? "first" : "second")));
-
-        EnginePosition PositionAt(int index) => index < bonuses.Length
-            ? new(bonuses[index].Position.X, bonuses[index].Position.Y)
-            : new(-100, -100);
     }
 
     private static EngineAction Action(Command? command) =>
@@ -84,14 +79,4 @@ internal static class TurnSimulator
         IsShieldActive = source.IsShieldActive,
         ActiveBonuses = source.ActiveBonuses.Select(b => b.ToString()).ToArray()
     };
-
-    private sealed class RolloutRandom(Bonus[] bonuses) : IRandomProvider
-    {
-        private int _index;
-        public EngineWeapon NextMainWeapon() => EngineWeapon.Sword;
-        public EngineOffhand NextOffhandItem() => EngineOffhand.Shield;
-        public EngineBonus NextBonusType() =>
-            _index < bonuses.Length ? (EngineBonus)bonuses[_index++].Type : EngineBonus.Heart;
-        public int NextInt(int minValue, int maxValue) => minValue;
-    }
 }

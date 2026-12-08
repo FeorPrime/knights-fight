@@ -110,7 +110,8 @@ describe('match views', () => {
 
         await act(async () => { await vi.advanceTimersByTimeAsync(1); });
         expect(container.textContent).toContain('Fighter 1');
-        expect(container.querySelector('[aria-label^="Battlefield:"]')).toBeNull();
+        expect(container.querySelector('[aria-label^="Battlefield:"]')).not.toBeNull();
+        expect(container.querySelector('[data-testid="match-result-splash"]')).toBeNull();
         expect(firstStream.close).toHaveBeenCalled();
         await act(async () => listStream.deliver([]));
         expect(container.textContent).toContain('Fighter 1');

@@ -16,3 +16,4 @@ before execution and are **not** kept in sync; the status line at the top of eac
 
 The design specs live in [`../specs/`](../specs/).
 | [2026-12-06-live-match-3d-viewer.md](2026-12-06-live-match-3d-viewer.md) | implemented | manual browser/WebGL verification |
+| [2026-12-07-game-rules-replay-and-period-stats.md](2026-12-07-game-rules-replay-and-period-stats.md) | implemented | manual browser smoke checks |

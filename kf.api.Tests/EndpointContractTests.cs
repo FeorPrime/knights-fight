@@ -280,18 +280,31 @@ public class EndpointContractTests : IClassFixture<CustomWebApplicationFactory>
             AddMatch(1, 12, "Second", 2, 3);
             AddMatch(1, 11, "First", 0, 2);
             AddMatch(2, 12, "Second", null, 1);
+            AddMatch(1, 11, "First", 1, 15 * 24 * 60);
         });
 
         var stats = Assert.IsType<ChallengerStatsResponse>(
             await client.GetFromJsonAsync<ChallengerStatsResponse>("/api/challenger/10/stats?page=99", JsonOptions));
-        Assert.Equal((1, 1, 1), (stats.Wins, stats.Losses, stats.Draws));
+        Assert.Equal((2, 1, 1), (stats.Wins, stats.Losses, stats.Draws));
         Assert.Equal(0, stats.Page);
-        Assert.Equal(4, stats.TotalMatches);
-        Assert.Equal(new[] { "Interrupted", "Draw", "Loss", "Win" }, stats.Matches.Select(m => m.Result));
-        Assert.Equal(new ChallengerOpponentDto(11, "First", 1, 0, 1), stats.BestOpponent);
+        Assert.Equal(5, stats.TotalMatches);
+        Assert.Equal(new[] { "Interrupted", "Draw", "Loss", "Win", "Win" }, stats.Matches.Select(m => m.Result));
+        Assert.Equal(new ChallengerOpponentDto(11, "First", 2, 0, 1), stats.BestOpponent);
         Assert.Equal(new ChallengerOpponentDto(12, "Second", 0, 1, 0), stats.ToughestOpponent);
-        Assert.Equal(new EquipmentWinRateDto("Sword", 3, 1, 1, 33.33m), Assert.Single(stats.Equipment.Weapons));
-        Assert.Equal(new EquipmentWinRateDto("Haste", 3, 1, 1, 33.33m), Assert.Single(stats.Equipment.Bonuses));
+        Assert.Equal(new EquipmentWinRateDto("Sword", 4, 2, 1, 50m), Assert.Single(stats.Equipment.Weapons));
+        Assert.Equal(new EquipmentWinRateDto("Haste", 4, 2, 1, 50m), Assert.Single(stats.Equipment.Bonuses));
+
+        var recent = Assert.IsType<ChallengerStatsResponse>(
+            await client.GetFromJsonAsync<ChallengerStatsResponse>("/api/challenger/10/stats?period=7d", JsonOptions));
+        Assert.Equal((1, 1, 1), (recent.Wins, recent.Losses, recent.Draws));
+        Assert.Equal(4, recent.TotalMatches);
+        Assert.Equal("/api/challenger/11/avatar", recent.BestOpponent?.AvatarUrl);
+        Assert.Equal(1, recent.Trend!.Sum(day => day.Draws));
+        Assert.Equal(3, Assert.Single(recent.Equipment.Weapons).Trend!.Sum(day => day.Appearances));
+        var ranked = Assert.Single((await client.GetFromJsonAsync<List<RankedChallengerResponse>>(
+            "/api/leaderboard?period=7d&limit=1&search=SECOND", JsonOptions))!);
+        Assert.Equal(2, ranked.Rank);
+        Assert.Equal(3, ranked.Score);
 
         var newcomer = await client.GetFromJsonAsync<ChallengerStatsResponse>("/api/challenger/13/stats", JsonOptions);
         Assert.NotNull(newcomer);

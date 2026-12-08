@@ -46,6 +46,9 @@ Verify it:
 
 ```bash
 curl -s "http://localhost:5000/api/leaderboard?limit=20" | jq
+curl -s "http://localhost:5000/api/leaderboard?period=30d&search=bot" | jq
+curl -s "http://localhost:5000/api/stats/equipment?period=7d" | jq
+curl -s "http://localhost:5000/api/challenger/1/stats?period=90d&page=0" | jq
 curl -s "http://localhost:5000/api/challenger?page=0&page_size=5" | jq
 curl -s "http://localhost:5000/api/match" | jq
 curl -s "http://localhost:5000/api/lobby/status" | jq

@@ -37,8 +37,8 @@ public class AdaptiveStrategyTests
     [InlineData(Strategy.Adaptive)]
     public void LeavesEdgeBeforeShrinkEvenWhenAnAttackIsAvailable(Strategy strategy)
     {
-        var state = State(4, Fighter("bot", 0, 5, Direction.East),
-            Fighter("enemy", 1, 5, Direction.West));
+        var state = State(4, Fighter("bot", 0, 5, Direction.East, MainWeapon.Spear),
+            Fighter("enemy", 2, 5, Direction.West));
         Assert.Equal(Command.Move, new BotStrategy(strategy).Choose(state, "bot"));
     }
 
@@ -65,11 +65,27 @@ public class AdaptiveStrategyTests
     }
 
     [Fact]
-    public void AvoidsHammerPushOutOfField()
+    public void DoesNotTryToEscapeHammerByMovingIntoOpponent()
     {
         var state = State(4, Fighter("bot", 1, 5, Direction.East),
             Fighter("enemy", 2, 5, Direction.West, offhand: OffhandItem.Hammer));
-        Assert.Equal(Command.Move, new BotStrategy(Strategy.Adaptive).Choose(state, "bot"));
+        Assert.NotEqual(Command.Move, new BotStrategy(Strategy.Adaptive).Choose(state, "bot"));
+    }
+
+    [Fact]
+    public void RolloutPreservesHistoricalDuplicateLoadoutsAndBonusSlots()
+    {
+        var state = State(0, Fighter("bot", 8, 8, Direction.East),
+            Fighter("enemy", 16, 16, Direction.West),
+            [new Bonus { Type = BonusType.Heart, Position = new(7, 7), HitPoints = 1, IsCollected = true },
+             new Bonus { Type = BonusType.Heart, Position = new(9, 8), HitPoints = 1 }]);
+        var (next, _) = TurnSimulator.Resolve(state, true, Command.Move, null);
+        Assert.Equal(state.Fighter1.MainWeapon, next.Fighter1.MainWeapon);
+        Assert.Equal(state.Fighter2.MainWeapon, next.Fighter2.MainWeapon);
+        Assert.Equal(state.Fighter2.OffhandItem, next.Fighter2.OffhandItem);
+        Assert.Equal(2, next.Bonuses.Count);
+        Assert.All(next.Bonuses, bonus => Assert.True(bonus.IsCollected));
+        Assert.Equal(7, next.Fighter1.MaxHitPoints);
     }
 
     [Theory]

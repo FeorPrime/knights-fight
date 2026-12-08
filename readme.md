@@ -44,13 +44,13 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 | POST | `api/auth/login` | Authenticate → encrypted JWT + OTP seed and `udp_host` | none (RSA-encrypted body) |
 | POST | `api/challenger` | Register a challenger | none (RSA-encrypted body) |
 | GET | `api/challenger` | Newest challengers first, paged (`page`, `page_size`) | none |
-| GET | `api/challenger/{id}/stats` | Challenger record, opponent records, equipment stats, and match history (zero-based `page`, 20 per page) | none |
+| GET | `api/challenger/{id}/stats` | Challenger record, opponents, equipment trends, and history (`page`, `period`) | none |
 | GET | `api/challenger/stream` | SSE stream of newcomer events | none |
 | GET | `api/challenger/{id}/avatar` | A challenger's avatar (PNG) | none |
 | POST | `api/challenger/{id}/avatar` | Upload or replace a challenger's avatar | **Bearer JWT** |
-| GET | `api/leaderboard` | Elo ladder (`limit`, 1–100; `sort=rating` or `points`; `search`) | none |
+| GET | `api/leaderboard` | Elo ladder or points (`limit`, 1–100; `sort=rating` or `points`; `search`; `period`) | none |
 | GET | `api/challenger/{id}/rating` | Daily Elo history (`days`, 1–365, default 30) | none |
-| GET | `api/stats/equipment` | Global observed win rates and sample counts for weapons, off-hand items, and collected bonuses | none |
+| GET | `api/stats/equipment` | Global observed item win rates and counts, with trends when `period` is supplied | none |
 | GET | `api/match` | Live and recorded matches | none |
 | GET | `api/match/stream` | SSE snapshots of live matches | none |
 | GET | `api/match/{id}` | A single live or recorded match | none |
@@ -79,6 +79,8 @@ Daily charts are available from a leaderboard row and on each challenger profile
 ### Equipment statistics
 
 `GET api/stats/equipment` reports each weapon, off-hand item, and collected bonus with its wins, appearances, draws, and observed win-rate percentage. Win rate is `wins / appearances`; draws are included in appearances and reported separately. Bonus appearances include only fighter-matches where the bonus was collected. These are observed associations, not evidence that an item caused a win; use the sample counts when comparing rates.
+
+Use `period=7d`, `30d`, `90d`, or `all` for equipment, challenger stats, and leaderboard. A bounded leaderboard period ranks by points from recorded completed matches. Equipment and challenger trends use UTC match-start buckets; lifetime wins do not stand in for missing dated results.
 
 ### Avatars
 
@@ -142,14 +144,16 @@ Open a challenger from the leaderboard or newcomers panel. Profiles show recorde
 
 ### Battlefield and rules
 
+See the [full game rules](docs/rules.md) for collision examples, turn order, and bonus effects.
+
 - The battlefield is a square, 20 × 20.
-- Whoever leaves the battlefield or reaches 0 hit points loses.
+- Fighters outside the active field take 1 damage per turn. A fighter at 0 HP is defeated.
 - Both challengers start with 3 hit points.
 - Two challengers start from opposite corners — red and blue.
-- Random bonuses are spawned on the field from the bonuses list.
-- Each challenger starts the game with a random main weapon, a random offhand item, and no bonus.
+- Two different bonus types spawn on the field.
+- Each challenger starts with a different main weapon and a different offhand item from their opponent, and no active bonus.
 - Each turn a challenger can move forward, turn 90°, use the main weapon, use the offhand item, or wait.
-- After every 5 turns the battlefield shrinks by one row/column, from a random side.
+- After every 5 turns the battlefield shrinks by one tile on every edge.
 - Each turn lasts 0.5 seconds.
 
 ### Matchmaking

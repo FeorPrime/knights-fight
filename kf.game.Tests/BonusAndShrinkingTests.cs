@@ -16,7 +16,6 @@ public class BonusAndShrinkingTests
     {
         var rand = new DeterministicRandomProvider { BonusTypeToReturn = BonusType.Heart };
         var game = new GameSession("f1", "f2", randomProvider: rand);
-
         game.Fighter1.HitPoints = startingHp;
 
         // Position F1 on Bonus 1 at (5, 14)

@@ -8,6 +8,41 @@ namespace KnightFight.Game.Tests;
 
 public class CombatAndMovementTests
 {
+    [Theory]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void OpposingMovesCannotSwapOrClaimTheSameTile(int secondX)
+    {
+        var game = new GameSession("f1", "f2");
+        game.Fighter1.Position = new Position(5, 5);
+        game.Fighter2.Position = new Position(secondX, 5);
+        game.Fighter1.Direction = Direction.East;
+        game.Fighter2.Direction = Direction.West;
+        game.EnqueueAction("f1", GameAction.Move);
+        game.EnqueueAction("f2", GameAction.Move);
+        var result = game.CalculateTurn();
+        Assert.Equal(new Position(5, 5), game.Fighter1.Position);
+        Assert.Equal(new Position(secondX, 5), game.Fighter2.Position);
+        Assert.DoesNotContain(result.Events, item => item.EventType == "Moved");
+    }
+
+    [Fact]
+    public void ReverseHorseCannotPassThroughLivingFighterEvenWhenItMovesAway()
+    {
+        var game = new GameSession("f1", "f2");
+        game.Fighter1.Position = new Position(5, 5);
+        game.Fighter1.Direction = Direction.West;
+        game.Fighter1.AddBonus(BonusType.Reverse);
+        game.Fighter1.AddBonus(BonusType.Horse);
+        game.Fighter2.Position = new Position(6, 5);
+        game.Fighter2.Direction = Direction.East;
+        game.EnqueueAction("f1", GameAction.Move);
+        game.EnqueueAction("f2", GameAction.Move);
+        game.CalculateTurn();
+        Assert.Equal(new Position(5, 5), game.Fighter1.Position);
+        Assert.Equal(new Position(7, 5), game.Fighter2.Position);
+    }
+
     [Fact]
     public void MovementAndRotations_WorkCorrectly()
     {
@@ -121,6 +156,7 @@ public class CombatAndMovementTests
             OffhandItemToReturn = OffhandItem.Shield
         };
         var game = new GameSession("f1", "f2", randomProvider: rand);
+        game.Fighter2.OffhandItem = OffhandItem.Shield;
 
         // F1 at (5, 5) facing East attacking F2 at (6, 5)
         game.Fighter1.Position = new Position(5, 5);

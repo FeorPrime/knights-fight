@@ -6,7 +6,7 @@ namespace KnightFight.Game.Bonuses;
 public enum BonusType
 {
     /// <summary>
-    /// Additional hit point (+1 HP).
+    /// Adds 1 current and maximum HP for the rest of the match.
     /// </summary>
     Heart = 0,
 

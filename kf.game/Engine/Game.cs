@@ -51,7 +51,8 @@ public sealed class Game : IGame
         GameConfig? config = null,
         IRandomProvider? randomProvider = null,
         Guid? gameId = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IReadOnlyList<BonusEntity>? restoredBonuses = null)
     {
         _config = config ?? GameConfig.Default;
         _random = randomProvider ?? new DefaultRandomProvider();
@@ -66,8 +67,8 @@ public sealed class Game : IGame
 
         var f1Main = _random.NextMainWeapon();
         var f1Off = _random.NextOffhandItem();
-        var f2Main = _random.NextMainWeapon();
-        var f2Off = _random.NextOffhandItem();
+        var f2Main = DrawDifferent(f1Main);
+        var f2Off = DrawDifferent(f1Off);
 
         Fighter1 = new Fighter(
             fighter1Id,
@@ -89,11 +90,22 @@ public sealed class Game : IGame
             _config.InitialFighterHp
         );
 
-        var bonus1Type = _random.NextBonusType();
-        var bonus2Type = _random.NextBonusType();
+        if (restoredBonuses is not null)
+        {
+            _bonuses.AddRange(restoredBonuses);
+            return;
+        }
 
+        var bonus1Type = _random.NextBonusType();
+        var bonus2Type = DrawDifferent(bonus1Type);
         _bonuses.Add(new BonusEntity(bonus1Type, _config.Bonus1Position, _config.InitialBonusHp));
         _bonuses.Add(new BonusEntity(bonus2Type, _config.Bonus2Position, _config.InitialBonusHp));
+    }
+
+    private T DrawDifferent<T>(T first) where T : struct, Enum
+    {
+        var candidates = Enum.GetValues<T>().Where(value => !value.Equals(first)).ToArray();
+        return candidates[_random.NextInt(0, candidates.Length)];
     }
 
     public bool HasChallenger(string challengerId) =>
@@ -172,8 +184,7 @@ public sealed class Game : IGame
             ApplyRotationsAndStances(Fighter2, action2, events);
 
             // Step 4: Movement
-            ApplyMovement(Fighter1, action1, events);
-            ApplyMovement(Fighter2, action2, events);
+            ResolveMovement(action1, action2, events);
 
             // Step 5: Bonus Pickups
             CheckBonusPickups(events);
@@ -241,15 +252,34 @@ public sealed class Game : IGame
         }
     }
 
-    private static void ApplyMovement(Fighter fighter, GameAction action, List<GameEvent> events)
+    private void ResolveMovement(GameAction firstAction, GameAction secondAction, List<GameEvent> events)
     {
-        if (!fighter.IsAlive || action != GameAction.Move) return;
+        var first = MovementIntent(Fighter1, Fighter2, firstAction);
+        var second = MovementIntent(Fighter2, Fighter1, secondAction);
+        if (first is { } firstMove && second is { } secondMove &&
+            firstMove.Destination == secondMove.Destination) return;
 
+        if (first is { } allowedFirst) Apply(Fighter1, allowedFirst);
+        if (second is { } allowedSecond) Apply(Fighter2, allowedSecond);
+
+        void Apply(Fighter fighter, (Position Destination, int Steps) move)
+        {
+            fighter.Position = move.Destination;
+            events.Add(new GameEvent("Moved", $"{fighter.Name} moved to {fighter.Position}", fighter.Id, fighter.Position, move.Steps));
+        }
+    }
+
+    private static (Position Destination, int Steps)? MovementIntent(Fighter fighter, Fighter opponent, GameAction action)
+    {
+        if (!fighter.IsAlive || action != GameAction.Move) return null;
         int steps = fighter.HasBonus(BonusType.Horse) ? 2 : 1;
         var dir = fighter.HasBonus(BonusType.Reverse) ? fighter.Direction.Opposite() : fighter.Direction;
 
-        fighter.Position = fighter.Position.Move(dir, steps);
-        events.Add(new GameEvent("Moved", $"{fighter.Name} moved to {fighter.Position}", fighter.Id, fighter.Position, steps));
+        for (var step = 1; step <= steps; step++)
+            if (opponent.IsAlive && fighter.Position.Move(dir, step) == opponent.Position)
+                return null;
+
+        return (fighter.Position.Move(dir, steps), steps);
     }
 
     private void CheckBonusPickups(List<GameEvent> events)

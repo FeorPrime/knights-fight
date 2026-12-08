@@ -1,14 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { equipmentStatsApi } from '@/entities/equipment-stats';
+import type { Period } from '@/shared/lib/statsPeriod';
+import { StatsPeriod } from '@/shared/ui/StatsPeriod';
 
 import { EquipmentTable } from './EquipmentTable';
 
 const QUERY_KEY = ['equipment-stats'] as const;
 
 export function EquipmentStatsWidget() {
+    const [period, setPeriod] = useState<Period>('all');
     const { data, isLoading, isError, isFetching, refetch } = useQuery({
-        queryKey: QUERY_KEY,
-        queryFn: equipmentStatsApi.getEquipmentStats,
+        queryKey: [...QUERY_KEY, period],
+        queryFn: () => equipmentStatsApi.getEquipmentStats(period),
         staleTime: 30_000,
     });
     const hasStats = data && (data.weapons.length > 0 || data.offhandItems.length > 0 || data.bonuses.length > 0);
@@ -17,8 +21,9 @@ export function EquipmentStatsWidget() {
         <section className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <header className="px-6 py-4 border-b border-slate-100">
                 <h2 className="text-lg font-semibold text-slate-900">Equipment Win Rates</h2>
+                <StatsPeriod value={period} onChange={setPeriod} />
                 <p className="text-sm text-slate-500">
-                    Observed rates across completed matches; draws count as appearances. Sample sizes are shown and rates are not causal proof.
+                    Observed rates across completed matches; draws count as appearances. Older pickups may not be recorded.
                 </p>
             </header>
 

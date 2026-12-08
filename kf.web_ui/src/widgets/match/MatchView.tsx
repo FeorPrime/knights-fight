@@ -17,7 +17,14 @@ const MatchScene = lazy(() => import('@/widgets/match-3d/MatchScene').then((modu
 const MATCH_FEED_LIMIT = 100;
 
 export function MatchView({ matchId, embedded = false }: { matchId: string | undefined; embedded?: boolean }) {
+    return <MatchViewer key={matchId} matchId={matchId} embedded={embedded} />;
+}
 
+function MatchViewer({ matchId, embedded }: { matchId: string | undefined; embedded: boolean }) {
+    const [cursor, setCursor] = useState<number>();
+    const [playing, setPlaying] = useState(false);
+    const [sequential, setSequential] = useState(false);
+    const [speed, setSpeed] = useState(1);
     const { data, isLoading, isError } = useQuery({
         queryKey: ['match', matchId],
         queryFn: () => matchApi.getState(matchId ?? ''),
@@ -27,7 +34,7 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
         // It stops on a failed request and on a finished match, so a dead match id
         // does not turn into an endless loop of failing requests.
         refetchInterval: (query) =>
-            query.state.status === 'error' || query.state.data?.status === 'Finished'
+            query.state.status === 'error' || ['Finished', 'Interrupted'].includes(query.state.data?.status ?? '')
                 ? false
                 : 2_000,
     });
@@ -101,34 +108,60 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
     // The stream is the live source and the poll is the fallback. The newer snapshot
     // wins, so a stream that stops delivering hands the board back to the poll
     // instead of freezing it on the last frame.
-    const state: MatchState | undefined = newerState(frame?.state, data);
-    const previousState = live.matchId === matchId && live.previous?.turnNumber === (frame?.turnNumber ?? 0) - 1
+    const latestState = newerState(frame?.state, data);
+    const livePreviousState = live.matchId === matchId && live.previous?.turnNumber === (frame?.turnNumber ?? 0) - 1
         ? live.previous.state
         : frame && data && frame.turnNumber === data.turnNumber + 1 ? data : undefined;
     const onRendererError = useCallback(() => setViewer((previous) => ({ ...previous, matchId, failed: true, mode: '2d' })), [matchId]);
     const onToggleFullscreen = useCallback(() => setFullscreen((current) => !current), []);
-    const finished = state?.status === 'Finished';
-    const showResultSplash = finished && observedProgress.matchId === matchId && observedProgress.wasInProgress;
+    const finished = latestState?.status === 'Finished';
+    const archived = finished || latestState?.status === 'Interrupted';
+    const showResultSplash = cursor === undefined && finished && observedProgress.matchId === matchId && observedProgress.wasInProgress;
 
     useEffect(() => {
-        if (matchId && state?.status === 'InProgress') {
+        if (matchId && latestState?.status === 'InProgress') {
             setObservedProgress((previous) => previous.matchId === matchId && previous.wasInProgress
                 ? previous
                 : { matchId, wasInProgress: true });
         }
-    }, [matchId, state]);
+    }, [matchId, latestState]);
 
     const history = useQuery({
         queryKey: ['match', matchId, 'history'],
         queryFn: () => matchApi.getHistory(matchId ?? ''),
-        enabled: Boolean(matchId) && finished,
+        enabled: Boolean(matchId) && archived,
         retry: false,
         // The final SSE frame may arrive before its database write completes.
         refetchInterval: (query) => query.state.status !== 'error' &&
-            (query.state.data?.at(-1)?.turnNumber ?? 0) < (state?.turnNumber ?? 0) ? 2_000 : false,
+            finished && (query.state.data?.at(-1)?.turnNumber ?? 0) < (latestState?.turnNumber ?? 0) ? 2_000 : false,
     });
 
-    const historyEvents = history.data?.flatMap((turn) =>
+    const finalIndex = (history.data?.length ?? 0) - 1;
+    const visibleIndex = Math.min(cursor ?? finalIndex, finalIndex);
+    const replayFrame = cursor === undefined ? undefined : history.data?.[visibleIndex];
+    const state: MatchState | undefined = replayFrame?.state ?? latestState;
+    const previousState = replayFrame
+        ? sequential && visibleIndex > 0 && history.data?.[visibleIndex - 1]?.turnNumber === replayFrame.turnNumber - 1
+            ? history.data[visibleIndex - 1]?.state : undefined
+        : livePreviousState;
+
+    useEffect(() => {
+        if (!playing || cursor === undefined || cursor >= finalIndex) return;
+        const timer = window.setTimeout(() => {
+            setSequential(true);
+            setCursor(cursor + 1);
+            if (cursor + 1 === finalIndex) setPlaying(false);
+        }, 500 / speed);
+        return () => window.clearTimeout(timer);
+    }, [cursor, finalIndex, playing, speed]);
+
+    const seek = (index: number) => {
+        setPlaying(false);
+        setSequential(false);
+        setCursor(index);
+    };
+
+    const historyEvents = history.data?.slice(0, visibleIndex + 1).flatMap((turn) =>
         turn.events.filter((event) => event.eventType !== 'SquareAttacked').map((event, index) => ({
             id: `${turn.turnNumber}-${index}`,
             turnNumber: turn.turnNumber,
@@ -137,9 +170,9 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
     ).reverse();
 
     const historyFrame = history.data?.at(-1);
-    const boardFrame = frame?.turnNumber === state?.turnNumber && frame?.kind === 'turn'
+    const boardFrame = replayFrame ?? (frame?.turnNumber === state?.turnNumber && frame?.kind === 'turn'
         ? frame
-        : historyFrame?.turnNumber === state?.turnNumber ? historyFrame : undefined;
+        : historyFrame?.turnNumber === state?.turnNumber ? historyFrame : undefined);
     const attackedSquares = boardFrame?.events.flatMap((event) =>
         event.eventType === 'SquareAttacked' && event.position ? [event.position] : [],
     );
@@ -175,6 +208,29 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
                 </Link>}
             </header>
 
+            <div className={fullscreen ? 'fixed inset-x-4 top-3 z-[51] mx-auto max-w-3xl' : 'mb-4'}>
+                <MatchHud state={state} />
+            </div>
+            {finalIndex >= 0 && (
+                <div className="mb-4 flex flex-wrap items-center gap-3" role="group" aria-label="Replay controls">
+                    <button type="button" disabled={finalIndex < 1} onClick={() => {
+                        if (playing) { setPlaying(false); return; }
+                        if (cursor === undefined || visibleIndex === finalIndex) {
+                            setSequential(false);
+                            setCursor(0);
+                        }
+                        setPlaying(true);
+                    }}>{playing ? 'Pause' : 'Play'}</button>
+                    <button type="button" onClick={() => seek(0)}>Restart</button>
+                    <button type="button" disabled={visibleIndex <= 0} onClick={() => seek(visibleIndex - 1)}>Previous turn</button>
+                    <button type="button" disabled={visibleIndex >= finalIndex} onClick={() => seek(visibleIndex + 1)}>Next turn</button>
+                    <input type="range" aria-label="Replay turn" aria-valuetext={`Turn ${history.data?.[visibleIndex]?.turnNumber}`}
+                        min={0} max={finalIndex} value={visibleIndex} onChange={(event) => seek(Number(event.target.value))} />
+                    <label>Speed <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
+                        <option value={0.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option>
+                    </select></label>
+                </div>
+            )}
             <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(0,640px)_minmax(320px,1fr)]">
                 <div className={fullscreen
                     ? 'fixed inset-0 z-50 flex items-center justify-center bg-slate-950 p-3 sm:p-6'
@@ -191,7 +247,7 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
                                 state={state}
                                 previousState={previousState}
                                 attackedSquares={attackedSquares ?? []}
-                                events={frame?.turnNumber === state.turnNumber ? frame.events : []}
+                                events={boardFrame?.events ?? []}
                                 reducedMotion={reducedMotion}
                                 onRendererError={onRendererError}
                                 fullscreen={fullscreen}
@@ -209,18 +265,19 @@ export function MatchView({ matchId, embedded = false }: { matchId: string | und
                     {showResultSplash && <MatchResultSplash state={state} embedded={embedded} />}
                 </div>
                 <div className="contents">
-                    <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-3">
-                        <MatchHud state={state} />
-                    </div>
                     <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-3 lg:row-start-1">
-                    {finished && history.isLoading && <p className="text-sm text-slate-500">Loading match history…</p>}
-                    {finished && history.isError && (
+                    {archived && history.isLoading && <p className="text-sm text-slate-500">Loading match history…</p>}
+                    {archived && history.isError && (
                         <p className="text-sm text-rose-600">
                             Match history could not be loaded.{' '}
                             <button type="button" aria-label="Retry" className="underline" onClick={() => void history.refetch()}>Retry</button>
                         </p>
                     )}
-                    <EventFeed events={finished && historyEvents ? historyEvents : events} />
+                    {archived && history.isSuccess && finalIndex < 0 && <p>No recorded turns.</p>}
+                    {latestState?.status === 'Interrupted' && <p>Interrupted match · recorded turns only</p>}
+                    {finished && history.isSuccess && historyFrame && historyFrame.turnNumber < latestState.turnNumber &&
+                        <p>Incomplete replay · recorded turns only</p>}
+                    <EventFeed events={archived && historyEvents ? historyEvents : events} />
                     </div>
                 </div>
             </div>

@@ -1,4 +1,5 @@
 import type { EquipmentWinRate } from '@/entities/equipment-stats';
+import { MiniTrend } from '@/shared/ui/MiniTrend';
 
 export function EquipmentTable({ title, items }: { title: string; items: EquipmentWinRate[] }) {
     return (
@@ -21,8 +22,15 @@ export function EquipmentTable({ title, items }: { title: string; items: Equipme
                         <tbody className="divide-y divide-slate-100">
                             {items.map((item) => (
                                 <tr key={item.itemName}>
-                                    <th scope="row" className="py-3 pr-3 font-medium text-slate-900">{item.itemName}</th>
-                                    <td className="py-3 pr-3 tabular-nums">{item.winRatePercent.toFixed(2)}%</td>
+                                    <th scope="row" className="py-3 pr-3 font-medium text-slate-900">
+                                        {item.itemName}
+                                        {item.trend && <MiniTrend label="Appearances by period" points={item.trend.map(point =>
+                                            ({ date: point.date, value: point.appearances }))} />}
+                                    </th>
+                                    <td className="py-3 pr-3 tabular-nums">{item.winRatePercent.toFixed(2)}%
+                                        {item.trend && <MiniTrend label="Win rate (%) by period" maximum={100} points={item.trend.map(point =>
+                                            ({ date: point.date, value: point.winRatePercent }))} />}
+                                    </td>
                                     <td className="py-3 pr-3 tabular-nums">{item.wins}</td>
                                     <td className="py-3 pr-3 tabular-nums">{item.appearances}</td>
                                     <td className="py-3 tabular-nums">{item.draws}</td>

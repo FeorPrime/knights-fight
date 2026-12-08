@@ -4,8 +4,8 @@ import type { ChallengerStats, ChallengersPage, RatingHistory } from './model';
 export const challengerApi = {
     rating: (id: string, days = 30, signal?: AbortSignal) =>
         apiClient.get(`challenger/${id}/rating`, { searchParams: { days }, signal }).json<RatingHistory>(),
-    stats: (id: string, page: number, signal?: AbortSignal) =>
-        apiClient.get(`challenger/${id}/stats`, { searchParams: { page }, signal }).json<ChallengerStats>(),
+    stats: (id: string, page: number, signal?: AbortSignal, period?: string) =>
+        apiClient.get(`challenger/${id}/stats`, { searchParams: period ? { page, period } : { page }, signal }).json<ChallengerStats>(),
     /** Newest challengers first, paged. */
     list: (page = 0, pageSize = 20) =>
         apiClient

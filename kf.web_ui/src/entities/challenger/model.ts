@@ -40,6 +40,7 @@ export type ChallengerRecord = {
 export type ChallengerOpponent = ChallengerRecord & {
     id: number | null;
     name: string;
+    avatarUrl?: string | null;
 };
 
 export type ChallengerStats = ChallengerRecord & {
@@ -49,11 +50,13 @@ export type ChallengerStats = ChallengerRecord & {
     bestOpponent: ChallengerOpponent | null;
     toughestOpponent: ChallengerOpponent | null;
     equipment: EquipmentStats;
+    trend?: (ChallengerRecord & { date: string })[] | null;
     matches: {
         id: string;
         startedAt: string;
         opponentId: number | null;
         opponentName: string;
+        opponentAvatarUrl?: string | null;
         result: 'Win' | 'Loss' | 'Draw' | 'In progress' | 'Interrupted';
     }[];
     totalMatches: number;

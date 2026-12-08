@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { Period } from '@/shared/lib/statsPeriod';
+import { StatsPeriod } from '@/shared/ui/StatsPeriod';
 import { RatingHistoryWidget } from '@/widgets/rating-history';
 import { ErrorBoundary } from 'react-error-boundary';
 import { rankedChallengerApi } from '@/entities/ranked-challenger';
@@ -20,10 +22,19 @@ export function LeaderboardWidget() {
 function LeaderboardWidgetInner() {
     const [sort, setSort] = useState<'rating' | 'points'>('rating');
     const [search, setSearch] = useState('');
+    const [query, setQuery] = useState('');
+    const [period, setPeriod] = useState<Period>('all');
+    useEffect(() => {
+        const timer = window.setTimeout(() => setQuery(search.trim()), 250);
+        return () => window.clearTimeout(timer);
+    }, [search]);
+    const ranking = period === 'all' ? sort : 'points';
     const [selected, setSelected] = useState<number | null>(null);
     const { data, isLoading, isError, refetch, isFetching, dataUpdatedAt } = useQuery({
-        queryKey: [...QUERY_KEY, sort, search],
-        queryFn: () => rankedChallengerApi.getLeaderboard(100, sort, search),
+        queryKey: [...QUERY_KEY, ranking, query, period],
+        queryFn: () => period === 'all'
+            ? rankedChallengerApi.getLeaderboard(100, ranking, query)
+            : rankedChallengerApi.getLeaderboard(100, ranking, query, period),
         staleTime: 15_000,
         // Auto-refresh the board.
         refetchInterval: REFRESH_INTERVAL,
@@ -36,7 +47,8 @@ function LeaderboardWidgetInner() {
             <header className="px-6 py-4 border-b border-slate-100 flex flex-wrap gap-3 items-center justify-between">
                 <div>
                     <h2 className="text-lg font-semibold text-slate-900">Top Fighters</h2>
-                    <p className="text-sm text-slate-500">{sort === 'rating' ? 'Ranked by Elo skill rating' : 'Ranked by lifetime points'} · refreshes every 5s</p>
+                    <p className="text-sm text-slate-500">{ranking === 'rating' ? 'Ranked by Elo skill rating'
+                        : period === 'all' ? 'Ranked by lifetime points' : 'Ranked by points from recorded matches in this period'} · refreshes every 5s</p>
                 </div>
                 <div className="flex items-center gap-4">
                     <LastUpdated at={dataUpdatedAt} />
@@ -50,19 +62,23 @@ function LeaderboardWidgetInner() {
                 </div>
             </header>
             <div className="flex flex-wrap gap-3 border-b border-slate-100 px-6 py-3">
-                <select aria-label="Leaderboard ranking" value={sort} onChange={event => setSort(event.target.value as 'rating' | 'points')}
+                <select aria-label="Leaderboard ranking" value={ranking} disabled={period !== 'all'} onChange={event => setSort(event.target.value as 'rating' | 'points')}
                     className="rounded border border-slate-300 px-3 py-2 text-sm">
-                    <option value="rating">Skill rating</option><option value="points">Lifetime points</option>
+                    <option value="rating">Skill rating</option><option value="points">{period === 'all' ? 'Lifetime points' : 'Period points'}</option>
                 </select>
                 <input aria-label="Search bots" type="search" value={search} onChange={event => setSearch(event.target.value)}
                     placeholder="Search bots…" className="min-w-0 rounded border border-slate-300 px-3 py-2 text-sm" />
+                {search && <button type="button" onClick={() => setSearch('')} className="text-sm underline">Clear search</button>}
+                <StatsPeriod value={period} onChange={setPeriod} />
                 <p className="w-full text-xs text-slate-500">Elo uses recorded completed matches between identified opponents. Lifetime records can include older matches without rating history.</p>
             </div>
 
             {isLoading && <LeaderboardSkeleton />}
             {isError && (data ? <p role="alert" className="px-6 py-3 text-sm text-amber-800">Update failed. Showing standings from the last successful refresh.</p>
                 : <LeaderboardError onRetry={() => refetch()} />)}
-            {data && <LeaderboardTable items={data} onSelect={setSelected} />}
+            {data && query && data.length === 0
+                ? <p className="p-6 text-sm text-slate-500">No bots match this search.</p>
+                : data && <LeaderboardTable items={data} onSelect={setSelected} />}
             {selected !== null && <div className="border-t border-slate-200 p-4">
                 <div className="mb-2 flex justify-between text-sm">
                     <a href={`/challenger/${selected}`} className="font-medium text-indigo-700">{data?.find(player => player.id === selected)?.name ?? 'Bot profile'}</a>

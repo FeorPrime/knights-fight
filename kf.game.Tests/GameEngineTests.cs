@@ -52,7 +52,9 @@ public class GameInitializationTests
         // Bonuses at (5, 14) and (14, 5)
         Assert.Equal(2, game.Bonuses.Count);
         Assert.Contains(game.Bonuses, b => b.Position == new Position(5, 14) && b.Type == BonusType.Horse);
-        Assert.Contains(game.Bonuses, b => b.Position == new Position(14, 5) && b.Type == BonusType.Horse);
+        Assert.Contains(game.Bonuses, b => b.Position == new Position(14, 5) && b.Type != BonusType.Horse);
+        Assert.NotEqual(game.Fighter1.MainWeapon, game.Fighter2.MainWeapon);
+        Assert.NotEqual(game.Fighter1.OffhandItem, game.Fighter2.OffhandItem);
     }
 }
 
