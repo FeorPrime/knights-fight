@@ -1,9 +1,9 @@
-import { BOARD_SIZE, type BonusState, type FighterState, type MatchState, type Position } from '@/entities/match';
+import { BOARD_SIZE, type AttackedSquare, type BonusState, type FighterState, type MatchState } from '@/entities/match';
 import { cn } from '@/shared/lib/cn';
 
 type BoardProps = {
     state: MatchState;
-    attackedSquares?: readonly Position[];
+    attackedSquares?: readonly AttackedSquare[];
 };
 
 /**
@@ -36,7 +36,11 @@ export function Board({ state, attackedSquares = [] }: BoardProps) {
                     const x = index % BOARD_SIZE;
                     const y = Math.floor(index / BOARD_SIZE);
                     const inside = isInside(x, y);
-                    const attacked = attackedSquares.some((position) => position.x === x && position.y === y);
+                    const attacks = attackedSquares.filter((position) => position.x === x && position.y === y);
+                    const attackers = fighters.filter(({ fighter }) => attacks.some((attack) => attack.attackerId === fighter.id));
+                    const attackTone = attackers.length === 2
+                        ? 'bg-[linear-gradient(135deg,var(--color-rose-600)_50%,var(--color-sky-600)_50%)]'
+                        : attackers[0]?.tone ?? (attacks.length ? 'bg-red-400' : undefined);
 
                     const fighter = fighters.find((entry) => entry.fighter.position.x === x && entry.fighter.position.y === y);
                     const bonus = state.bonuses.find((entry) => entry.position.x === x && entry.position.y === y);
@@ -50,7 +54,7 @@ export function Board({ state, attackedSquares = [] }: BoardProps) {
                             className={cn(
                                 'aspect-square flex items-center justify-center text-[min(10px,3cqw)] leading-none font-bold',
                                 inside ? 'text-slate-700' : 'text-slate-300',
-                                attacked ? 'bg-red-400' : inside ? 'bg-slate-100' : 'bg-slate-50/60',
+                                attackTone ?? (inside ? 'bg-slate-100' : 'bg-slate-50/60'),
                             )}
                         >
                             {fighter ? (

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MatchEvent, MatchState, Position } from '@/entities/match';
+import type { AttackedSquare, MatchEvent, MatchState, Position } from '@/entities/match';
 import { BOARD_SIZE } from '@/entities/match';
 import { boardToWorld, facingRotation, isBonusVisible } from './coordinates';
 
@@ -9,7 +9,7 @@ type MatchSceneProps = {
     state: MatchState;
     events: readonly MatchEvent[];
     previousState?: MatchState;
-    attackedSquares: readonly Position[];
+    attackedSquares: readonly AttackedSquare[];
     reducedMotion: boolean;
     onRendererError: () => void;
     fullscreen: boolean;
@@ -109,8 +109,8 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
 
                 const attackGroup = new THREE.Group();
                 const attackGeometry = new THREE.PlaneGeometry(0.82, 0.82);
-                const attackMaterial = new THREE.MeshBasicMaterial({
-                    color: 0xf04444,
+                const createAttackMaterial = (color: number) => new THREE.MeshBasicMaterial({
+                    color,
                     transparent: true,
                     opacity: 0.48,
                     side: THREE.DoubleSide,
@@ -124,6 +124,9 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                     { fighter: current.state.fighter1, color: 0xe45161, accent: 0xffc7a7 },
                     { fighter: current.state.fighter2, color: 0x4a9fe3, accent: 0xc0efff },
                 ];
+                const attackMaterials = new Map(knightSpecs.map(({ fighter, color }) =>
+                    [fighter.id, createAttackMaterial(color)] as const));
+                const fallbackAttackMaterial = createAttackMaterial(0xf04444);
                 for (const spec of knightSpecs) {
                     const knight = buildKnight(THREE, spec.fighter, spec.color, spec.accent);
                     knights.set(spec.fighter.id, knight);
@@ -191,7 +194,7 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                     placeKnight(knights.get(currentState.fighter2.id), currentState.fighter2, transitionPrevious?.fighter2.position, progress);
                     placeBoundary(boundary, currentState, transitionPrevious, progress);
                     updateBonuses(THREE, bonusGroup, bonusGeometry, bonusMaterials, currentState);
-                    updateAttacks(THREE, attackGroup, attackGeometry, attackMaterial, current.attackedSquares);
+                    updateAttacks(THREE, attackGroup, attackGeometry, attackMaterials, fallbackAttackMaterial, current.attackedSquares);
                     const currentHighlight = current.highlight && current.highlight.until > now ? current.highlight : null;
                     for (const [id, knight] of knights) {
                         knight.scale.setScalar(currentHighlight?.fighterId === id && ['hit', 'attack'].includes(currentHighlight.kind) ? 1.16 : 1);
@@ -229,7 +232,8 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                     tileGeometry.dispose();
                     bonusGeometry.dispose();
                     attackGeometry.dispose();
-                    attackMaterial.dispose();
+                    attackMaterials.forEach((material) => material.dispose());
+                    fallbackAttackMaterial.dispose();
                     bonusMaterials.forEach((material) => material.dispose());
                     scene.traverse((object) => {
                         if (object instanceof THREE.Mesh) {
@@ -452,14 +456,21 @@ function updateAttacks(
     THREE: typeof import('three'),
     group: import('three').Group,
     geometry: import('three').BufferGeometry,
-    material: import('three').Material,
-    positions: readonly Position[],
+    materials: ReadonlyMap<string, import('three').Material>,
+    fallbackMaterial: import('three').Material,
+    positions: readonly AttackedSquare[],
 ) {
     for (const marker of [...group.children]) group.remove(marker);
     for (const position of positions) {
-        const marker = new THREE.Mesh(geometry, material);
+        const material = materials.get(position.attackerId ?? '');
+        const marker = new THREE.Mesh(geometry, material ?? fallbackMaterial);
         const [x, , z] = boardToWorld(position);
-        marker.position.set(x, 0.02, z);
+        const other = positions.find((attack) => attack.x === position.x && attack.y === position.y
+            && attack.attackerId !== position.attackerId && materials.has(attack.attackerId ?? ''));
+        const split = material && other?.attackerId != null;
+        const offset = split ? (position.attackerId! < other.attackerId! ? -0.205 : 0.205) : 0;
+        marker.position.set(x + offset, 0.02, z);
+        marker.scale.x = split ? 0.5 : 1;
         marker.rotation.x = -Math.PI / 2;
         group.add(marker);
     }

@@ -174,7 +174,9 @@ function MatchViewer({ matchId, embedded }: { matchId: string | undefined; embed
         ? frame
         : historyFrame?.turnNumber === state?.turnNumber ? historyFrame : undefined);
     const attackedSquares = boardFrame?.events.flatMap((event) =>
-        event.eventType === 'SquareAttacked' && event.position ? [event.position] : [],
+        event.eventType === 'SquareAttacked' && event.position
+            ? [{ ...event.position, attackerId: event.subjectId }]
+            : [],
     );
 
     if (isLoading && !state) {

@@ -15,6 +15,8 @@ export type MatchSummary = {
     challenger2AvatarUrl?: string | null;
 };
 
+export type AttackedSquare = Position & { attackerId?: string | null };
+
 export type Position = {
     x: number;
     y: number;
