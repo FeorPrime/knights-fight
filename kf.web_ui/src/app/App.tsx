@@ -10,7 +10,8 @@ export default function App() {
     return (
         <Providers>
             <BrowserRouter>
-                <div className="min-h-screen bg-slate-50">
+                <div className="min-h-screen bg-slate-50 text-slate-900">
+                    <AppHeader />
                     <Routes>
                         <Route path="/challenger/:challengerId" element={<ChallengerPage />} />
                         <Route path="/match/:matchId" element={<MatchPage />} />
@@ -18,7 +19,6 @@ export default function App() {
                             path="*"
                             element={
                                 <>
-                                    <AppHeader />
                                     <MainPage />
                                     <NewcomersWidget />
                                 </>

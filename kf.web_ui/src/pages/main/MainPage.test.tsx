@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppHeader } from '@/app/AppHeader';
 import { useViewStore } from '@/app/model/viewStore';
@@ -24,7 +25,7 @@ describe('API documentation view', () => {
         const root = createRoot(container);
 
         await act(async () => {
-            root.render(<><AppHeader /><MainPage /></>);
+            root.render(<MemoryRouter><AppHeader /><MainPage /></MemoryRouter>);
         });
         const tab = Array.from(container.querySelectorAll('button')).find((button) =>
             button.textContent?.includes('API Documentation'),
