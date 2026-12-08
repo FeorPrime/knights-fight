@@ -9,11 +9,15 @@ namespace KnightFight.Game.Tests;
 
 public class BonusAndShrinkingTests
 {
-    [Fact]
-    public void Bonus_Heart_IncreasesHp()
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Bonus_Heart_IncreasesCurrentAndMaximumHp(int startingHp)
     {
         var rand = new DeterministicRandomProvider { BonusTypeToReturn = BonusType.Heart };
         var game = new GameSession("f1", "f2", randomProvider: rand);
+
+        game.Fighter1.HitPoints = startingHp;
 
         // Position F1 on Bonus 1 at (5, 14)
         game.Fighter1.Position = new Position(4, 14);
@@ -23,7 +27,9 @@ public class BonusAndShrinkingTests
         game.CalculateTurn();
 
         Assert.Equal(new Position(5, 14), game.Fighter1.Position);
-        Assert.Equal(4, game.Fighter1.HitPoints); // 3 + 1 = 4
+        Assert.Equal(startingHp + 1, game.Fighter1.HitPoints);
+        Assert.Equal(4, game.Fighter1.MaxHitPoints);
+        Assert.Contains(BonusType.Heart, game.Fighter1.ActiveBonuses);
         Assert.True(game.Bonuses[0].IsCollected);
     }
 

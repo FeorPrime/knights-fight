@@ -186,7 +186,7 @@ Open a challenger from the leaderboard or newcomers panel. Profiles show recorde
 
 ### Bonuses
 
-1. **heart** — additional hit point
+1. **heart** — active item granting 1 current and maximum HP for the rest of the match
 2. **horse** — you now move over 1 square
 3. **reverse** — you now move backwards
 4. **ring** — whoever stands near you at the end of the turn goes 1 square away from you

@@ -272,8 +272,11 @@ public sealed class Game : IGame
                 switch (bonus.Type)
                 {
                     case BonusType.Heart:
-                        fighter.Heal(1);
-                        events.Add(new GameEvent("BonusHeartApplied", $"{fighter.Name} gained 1 HP, now at {fighter.HitPoints}", fighter.Id, null, 1));
+                        const int heartHp = 1;
+                        fighter.AddBonus(BonusType.Heart);
+                        fighter.MaxHitPoints += heartHp;
+                        fighter.HitPoints += heartHp;
+                        events.Add(new GameEvent("BonusHeartApplied", $"{fighter.Name} gained {heartHp} HP, now at {fighter.HitPoints}", fighter.Id, null, heartHp));
                         break;
                     case BonusType.Horse:
                         fighter.AddBonus(BonusType.Horse);
