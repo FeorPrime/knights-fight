@@ -18,7 +18,11 @@ declare global {
 }
 
 const stats: EquipmentStats = {
-    weapons: [{ itemName: 'Sword', appearances: 3, wins: 1, draws: 1, winRatePercent: 33.33 }],
+    weapons: [
+        { itemName: 'Axe', appearances: 1, wins: 1, draws: 0, winRatePercent: 100 },
+        { itemName: 'Sword', appearances: 3, wins: 1, draws: 1, winRatePercent: 33.33,
+            trend: [{ date: '2026-12-07', appearances: 3, winRatePercent: 33.33 }] },
+    ],
     offhandItems: [{ itemName: 'Shield', appearances: 2, wins: 1, draws: 0, winRatePercent: 50 }],
     bonuses: [{ itemName: 'Haste', appearances: 1, wins: 1, draws: 0, winRatePercent: 100 }],
 };
@@ -83,8 +87,21 @@ describe('EquipmentStatsWidget', () => {
         expect(container.textContent).toContain('33.33%');
         expect(container.textContent).toContain('Appearances');
         expect(container.textContent).toContain('Draws');
-        expect(container.textContent).toContain('Shield');
-        expect(container.textContent).toContain('Haste');
+        const firstItem = () => container.querySelector('tbody th')?.textContent;
+        expect(firstItem()).toContain('Sword');
+        expect(container.querySelector('details')?.open).toBe(false);
+
+        const click = (label: string) => act(() => {
+            Array.from(container.querySelectorAll('button')).find(button =>
+                button.textContent?.includes(label))?.click();
+        });
+        click('Win rate');
+        expect(firstItem()).toContain('Axe');
+        click('Off-hand Items');
+        expect(firstItem()).toContain('Shield');
+        click('Collected Bonuses');
+        expect(firstItem()).toContain('Haste');
+        expect(getEquipmentStats).toHaveBeenCalledTimes(1);
     });
 
     it('shows an empty state when all categories have no observations', async () => {

@@ -1,15 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { equipmentStatsApi } from '@/entities/equipment-stats';
+import { cn } from '@/shared/lib/cn';
 import type { Period } from '@/shared/lib/statsPeriod';
 import { StatsPeriod } from '@/shared/ui/StatsPeriod';
 
 import { EquipmentTable } from './EquipmentTable';
 
 const QUERY_KEY = ['equipment-stats'] as const;
+const CATEGORIES = [
+    { key: 'weapons', label: 'Main Weapons' },
+    { key: 'offhandItems', label: 'Off-hand Items' },
+    { key: 'bonuses', label: 'Collected Bonuses' },
+] as const;
 
 export function EquipmentStatsWidget() {
     const [period, setPeriod] = useState<Period>('all');
+    const [category, setCategory] = useState<(typeof CATEGORIES)[number]>(CATEGORIES[0]);
     const { data, isLoading, isError, isFetching, refetch } = useQuery({
         queryKey: [...QUERY_KEY, period],
         queryFn: () => equipmentStatsApi.getEquipmentStats(period),
@@ -19,11 +26,13 @@ export function EquipmentStatsWidget() {
 
     return (
         <section className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <header className="px-6 py-4 border-b border-slate-100">
-                <h2 className="text-lg font-semibold text-slate-900">Equipment Win Rates</h2>
-                <StatsPeriod value={period} onChange={setPeriod} />
-                <p className="text-sm text-slate-500">
-                    Observed rates across completed matches; draws count as appearances. Older pickups may not be recorded.
+            <header className="border-b border-slate-100 px-4 py-4 sm:px-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-lg font-semibold text-slate-900">Equipment Win Rates</h2>
+                    <StatsPeriod value={period} onChange={setPeriod} />
+                </div>
+                <p className="mt-2 text-sm text-slate-500">
+                    Draws count as appearances in completed matches. Older pickups may not be recorded.
                 </p>
             </header>
 
@@ -51,11 +60,20 @@ export function EquipmentStatsWidget() {
             )}
 
             {data && hasStats && (
-                <div className="grid gap-6 p-6 xl:grid-cols-3">
-                    <EquipmentTable title="Main Weapons" items={data.weapons} />
-                    <EquipmentTable title="Off-hand Items" items={data.offhandItems} />
-                    <EquipmentTable title="Collected Bonuses" items={data.bonuses} />
-                </div>
+                <>
+                    <div role="group" aria-label="Equipment category"
+                        className="flex flex-wrap gap-1 border-b border-slate-100 px-3 py-2 sm:px-5">
+                        {CATEGORIES.map(option => (
+                            <button type="button" key={option.key} aria-pressed={category === option}
+                                onClick={() => setCategory(option)}
+                                className={cn('cursor-pointer rounded-md px-2 py-2 text-sm font-medium sm:px-3',
+                                    category === option ? 'bg-slate-100 text-indigo-700' : 'text-slate-600 hover:bg-slate-50')}>
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+                    <EquipmentTable title={category.label} items={data[category.key]} />
+                </>
             )}
         </section>
     );
