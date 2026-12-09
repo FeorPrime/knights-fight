@@ -16,6 +16,8 @@ public sealed partial class LobbyMatchService
     {
         var users = await seedsProvider.GetLobbyUsers();
         var names = users.Select(user => user.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in _ffaQueue.Keys.Where(name => !names.Contains(name)).ToArray()) _ffaQueue.Remove(name);
+        foreach (var name in _ffaAssignments.Keys.Where(name => !names.Contains(name)).ToArray()) _ffaAssignments.Remove(name);
         foreach (var id in _openDuels.Where(entry => !names.Contains(entry.Value.Challenger)).Select(entry => entry.Key).ToArray())
             _openDuels.Remove(id);
         foreach (var name in _acceptedDuels.Keys.Where(name => !names.Contains(name)).ToArray())
@@ -29,7 +31,7 @@ public sealed partial class LobbyMatchService
         try
         {
             await ReadSessionsAsync();
-            if (ready && (FindRunningMatch(name) is not null || HasOpenDuel(name)))
+            if (ready && (FindRunningMatch(name) is not null || HasOpenDuel(name) || _ffaQueue.ContainsKey(name)))
                 return StatusCodes.Status409Conflict;
             return (await seedsProvider.SetReady(name, ready)).IsError
                 ? StatusCodes.Status404NotFound : StatusCodes.Status200OK;
@@ -55,7 +57,7 @@ public sealed partial class LobbyMatchService
         {
             var user = (await ReadSessionsAsync()).FirstOrDefault(user => SamePlayer(user.Name, name));
             if (user is null || (await seedsProvider.Touch(user.Name)).IsError) return (404, null);
-            if (user.IsReady || FindRunningMatch(user.Name) is not null) return (409, null);
+            if (user.IsReady || _ffaQueue.ContainsKey(user.Name) || FindRunningMatch(user.Name) is not null) return (409, null);
             var duel = _openDuels.Values.FirstOrDefault(duel => SamePlayer(duel.Challenger, user.Name));
             if (duel is not null) return (200, duel);
             duel = new OpenDuelResponse(Guid.NewGuid(), user.Name, _timeProvider.GetUtcNow().UtcDateTime);
@@ -91,12 +93,13 @@ public sealed partial class LobbyMatchService
             if (user is null || (await seedsProvider.Touch(user.Name)).IsError) return (404, null);
             var host = users.First(user => SamePlayer(user.Name, duel.Challenger));
             var now = _timeProvider.GetUtcNow().UtcDateTime;
-            if (user.IsReady || host.IsReady || HasOpenDuel(user.Name) || !CanStart(user.Name) || !CanStart(host.Name))
+            if (user.IsReady || host.IsReady || _ffaQueue.ContainsKey(user.Name) || _ffaQueue.ContainsKey(host.Name) ||
+                HasOpenDuel(user.Name) || !CanStart(user.Name) || !CanStart(host.Name))
                 return (409, null);
             if ((await seedsProvider.Get(host.Name)).IsError) return (404, null);
 
             var game = await gameManager.CreatePersistedGameAsync(host.Name, user.Name, host.Name, user.Name,
-                game => history?.StartMatchAsync(MatchMapper.ToDto(game.CreateSnapshot()), game.StartedAt, isUnranked: true)
+                game => history?.StartMatchAsync(MatchMapper.ToDto(game.CreateSnapshot()), game.StartedAt, isUnranked: true, rateDuel: true)
                     ?? Task.CompletedTask);
             var started = new StartedMatch(game.Id, host.Name, user.Name, nameof(GameStatus.InProgress), game.StartedAt);
             _acceptedDuels[host.Name] = (id, started);

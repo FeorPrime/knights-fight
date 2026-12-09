@@ -1,5 +1,6 @@
 using KnightFight.Api.Models.Entities;
 using KnightFight.Api.Models.Responses;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -11,14 +12,18 @@ public sealed class RatingOptions
     public double KFactor { get; set; } = 32;
     public int PlacementMatches { get; set; } = 20;
     public int PlacementOpponents { get; set; } = 3;
+    public RatingOptions? Duels { get; set; }
+    public RatingOptions? FreeForAll { get; set; }
+    public int RatedDuelsPerPairPerDay { get; set; } = 3;
 }
 
 public sealed class RatingService(
     IDbContextFactory<KfContext> factory, IOptions<RatingOptions> options, TimeProvider time)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private RatingSnapshot? _cached;
-    private DateTimeOffset _expires;
+    private readonly Dictionary<string, (RatingSnapshot Snapshot, DateTimeOffset Expires)> _cache = [];
+
+    public static bool IsLadder(string? ladder) => ladder is null or "ranked" or "duels" or "4ffa";
 
     public async Task<IReadOnlyDictionary<string, double>> ReadByNameAsync(string[] names)
     {
@@ -34,13 +39,20 @@ public sealed class RatingService(
             : snapshot.Options.InitialRating);
     }
 
-    public async Task<RatingSnapshot> ReadAsync(CancellationToken cancellationToken = default)
+    public async Task<RatingSnapshot> ReadAsync(CancellationToken cancellationToken = default, string? ladder = null)
     {
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            if (_cached is not null && time.GetUtcNow() < _expires) return _cached;
+            var key = ladder ?? "ranked";
+            if (_cache.TryGetValue(key, out var cached) && time.GetUtcNow() < cached.Expires) return cached.Snapshot;
             await using var db = await factory.CreateDbContextAsync(cancellationToken);
+            if (key != "ranked")
+            {
+                var snapshot = await ReadAdditionalAsync(db, key, cancellationToken);
+                _cache[key] = (snapshot, time.GetUtcNow().AddSeconds(5));
+                return snapshot;
+            }
             var matches = await (
                 from result in db.MatchResults.AsNoTracking()
                 join match in db.Matches.AsNoTracking() on result.MatchId equals match.Id
@@ -66,9 +78,9 @@ public sealed class RatingService(
                 first.Record(match, second.Id, change, actual);
                 second.Record(match, first.Id, -change, 1 - actual);
             }
-            _cached = new RatingSnapshot(players, options.Value);
-            _expires = time.GetUtcNow().AddSeconds(5);
-            return _cached;
+            var ranked = new RatingSnapshot(players, options.Value);
+            _cache[key] = (ranked, time.GetUtcNow().AddSeconds(5));
+            return ranked;
 
             PlayerRating GetPlayer(long id)
             {
@@ -83,6 +95,70 @@ public sealed class RatingService(
         }
     }
 
+    private async Task<RatingSnapshot> ReadAdditionalAsync(KfContext db, string ladder, CancellationToken cancellationToken)
+    {
+        var policy = (ladder == "duels" ? options.Value.Duels : options.Value.FreeForAll) ?? new RatingOptions();
+        var matches = await (from match in db.Matches.AsNoTracking()
+            join result in db.MatchResults.AsNoTracking() on match.Id equals result.MatchId
+            where match.AdditionalLadder == ladder && match.Lifecycle == MatchLifecycle.Finished
+            orderby match.StartedAt, match.Id
+            select new { match.Id, match.StartedAt, result.Outcome, result.TerminalTurnNumber }).ToListAsync(cancellationToken);
+        var participants = await (from match in db.Matches.AsNoTracking()
+            join fighter in db.MatchParticipants.AsNoTracking() on match.Id equals fighter.MatchId
+            where match.AdditionalLadder == ladder && match.Lifecycle == MatchLifecycle.Finished
+            select fighter).ToListAsync(cancellationToken);
+        var rosters = participants.ToLookup(fighter => fighter.MatchId);
+        var terminalPayloads = ladder == "4ffa" ? await (from match in db.Matches.AsNoTracking()
+            join result in db.MatchResults.AsNoTracking() on match.Id equals result.MatchId
+            join turn in db.MatchTurns.AsNoTracking() on new { MatchId = match.Id, TurnNumber = result.TerminalTurnNumber }
+                equals new { turn.MatchId, turn.TurnNumber }
+            where match.AdditionalLadder == ladder && match.Lifecycle == MatchLifecycle.Finished && turn.PayloadVersion == 2
+            select new { turn.MatchId, turn.PayloadJson }).ToDictionaryAsync(turn => turn.MatchId, turn => turn.PayloadJson, cancellationToken)
+            : new Dictionary<Guid, string>();
+        var players = new Dictionary<long, PlayerRating>();
+        var pairCounts = new Dictionary<(long, long, DateOnly), int>();
+        foreach (var match in matches)
+        {
+            var roster = rosters[match.Id].OrderBy(fighter => fighter.Slot).ToArray();
+            if (roster.Length != (ladder == "duels" ? 2 : 4) || roster.Any(fighter => fighter.ChallengerId is null)) continue;
+            var ids = roster.Select(fighter => fighter.ChallengerId!.Value).ToArray();
+            if (ids.Distinct().Count() != ids.Length) continue;
+            int[] places;
+            if (ladder == "duels")
+            {
+                var pair = (Math.Min(ids[0], ids[1]), Math.Max(ids[0], ids[1]), DateOnly.FromDateTime(match.StartedAt));
+                var count = pairCounts.GetValueOrDefault(pair);
+                if (count >= policy.RatedDuelsPerPairPerDay) continue;
+                pairCounts[pair] = count + 1;
+                places = roster.Select(fighter => match.Outcome == 0 || match.Outcome == fighter.Slot ? 1 : 2).ToArray();
+            }
+            else
+            {
+                var payload = terminalPayloads.GetValueOrDefault(match.Id);
+                var placements = payload is null ? null : JsonSerializer.Deserialize(payload, AppJsonContext.Default.MatchEventFrameDto)?.State.Placements;
+                if (placements?.Count != roster.Length) continue;
+                places = roster.Select(fighter => placements.FirstOrDefault(placement => placement.FighterId == fighter.FighterId)?.Place ?? 0).ToArray();
+                if (places.Any(place => place is < 1 or > 4)) continue;
+            }
+
+            var ratings = ids.Select(id => players.TryGetValue(id, out var player) ? player : players[id] = new PlayerRating(id, policy.InitialRating)).ToArray();
+            var before = ratings.Select(player => player.Value).ToArray();
+            for (var slot = 0; slot < ratings.Length; slot++)
+            {
+                var opponents = Enumerable.Range(0, ratings.Length).Where(other => other != slot).ToArray();
+                var delta = opponents.Average(other =>
+                {
+                    var expected = 1 / (1 + Math.Pow(10, (before[other] - before[slot]) / 400));
+                    var actual = places[slot] < places[other] ? 1 : places[slot] == places[other] ? 0.5 : 0;
+                    return policy.KFactor * (actual - expected);
+                });
+                var result = places[slot] != 1 ? "Loss" : places.Count(place => place == 1) > 1 ? "Draw" : "Win";
+                ratings[slot].Record(match.Id, match.StartedAt, opponents.Select(other => ids[other]), delta, result);
+            }
+        }
+        return new RatingSnapshot(players, policy);
+    }
+
     public sealed record RatedMatch(Guid Id, DateTime StartedAt, long First, long Second, int Outcome);
 
     public sealed class PlayerRating(long id, double initialRating)
@@ -94,14 +170,16 @@ public sealed class RatingService(
         public List<RatingResultDto> Results { get; } = [];
         public SortedDictionary<DateOnly, double> Days { get; } = [];
 
-        public void Record(RatedMatch match, long opponent, double change, double actual)
+        public void Record(RatedMatch match, long opponent, double change, double actual) =>
+            Record(match.Id, match.StartedAt, [opponent], change, actual == 1 ? "Win" : actual == 0.5 ? "Draw" : "Loss");
+
+        public void Record(Guid id, DateTime startedAt, IEnumerable<long> opponents, double change, string result)
         {
             Value += change;
             Games++;
-            Opponents.Add(opponent);
-            Results.Add(new RatingResultDto(match.Id, match.StartedAt,
-                actual == 1 ? "Win" : actual == 0.5 ? "Draw" : "Loss"));
-            Days[DateOnly.FromDateTime(match.StartedAt)] = Value;
+            Opponents.UnionWith(opponents);
+            Results.Add(new RatingResultDto(id, startedAt, result));
+            Days[DateOnly.FromDateTime(startedAt)] = Value;
         }
     }
 

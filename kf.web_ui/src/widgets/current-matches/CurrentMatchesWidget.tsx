@@ -19,7 +19,8 @@ export function CurrentMatchesWidget() {
     const completed = (matches ?? []).filter((match) => match.status === 'Finished');
     const search = fighter.trim().toLowerCase();
     const filtered = completed.filter((match) =>
-        (match.challenger1.toLowerCase().includes(search) || match.challenger2.toLowerCase().includes(search)) &&
+        (match.fighters?.map(fighter => fighter.name) ?? [match.challenger1, match.challenger2])
+            .some(name => name.toLowerCase().includes(search)) &&
         (!result || (result === 'draw' ? match.winner === 'Draw' :
             match.winner === 'Fighter1' || match.winner === 'Fighter2')));
     const pages = Math.max(1, Math.ceil(filtered.length / 10));
@@ -125,17 +126,21 @@ function MatchList({ matches, empty }: { matches: MatchSummary[]; empty: ReactNo
                             to={`/match/${m.id}`}
                             className="p-4 border border-slate-100 rounded-lg flex flex-wrap gap-3 justify-between items-center hover:border-slate-300 transition-colors"
                         >
-                            <div className="flex min-w-0 basis-full items-center sm:basis-auto sm:flex-1 gap-3">
+                            {m.fighters ? <div className="flex flex-wrap gap-3">
+                                {m.fighters.map((fighter, slot) => <MatchFighter key={fighter.id} name={fighter.name}
+                                    avatarUrl={fighter.avatarUrl} result={m.winner === `Fighter${slot + 1}` ? 'winner' : undefined} />)}
+                            </div> : <div className="flex min-w-0 basis-full items-center sm:basis-auto sm:flex-1 gap-3">
                                 <MatchFighter name={m.challenger1} avatarUrl={m.challenger1AvatarUrl}
                                     result={m.winner === 'Fighter1' ? 'winner' : m.winner === 'Fighter2' ? 'loser' : undefined} />
                                 <span className="text-slate-400">vs</span>
                                 <MatchFighter name={m.challenger2} avatarUrl={m.challenger2AvatarUrl}
                                     result={m.winner === 'Fighter2' ? 'winner' : m.winner === 'Fighter1' ? 'loser' : undefined} />
-                            </div>
+                            </div>}
                             <span className="flex items-center gap-3 text-sm">
-                                {m.isUnranked && <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">Unranked</span>}
+                                {m.isUnranked && <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{m.fighters ? '4FFA' : 'Duel'}</span>}
                                 <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">
-                                    {m.status === 'InProgress' ? 'Live' : m.winner === 'Draw' ? 'Draw' :
+                                    {m.status === 'InProgress' ? 'Live' : m.winner === 'Draw' ? 'Draw' : m.fighters ?
+                                        `${m.fighters[Number(m.winner?.replace('Fighter', '')) - 1]?.name ?? 'Match'} won` :
                                         m.winner === 'Fighter1' ? m.challenger1 + ' won' :
                                             m.winner === 'Fighter2' ? m.challenger2 + ' won' : 'Finished'}
                                 </span>

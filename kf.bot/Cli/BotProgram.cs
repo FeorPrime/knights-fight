@@ -46,7 +46,7 @@ public static class BotProgram
                 using var weights = config.Strategy == Strategy.DecisionTree
                     ? new TreeWeightStore(config.ResolveWeightsPath(arguments.ConfigPath))
                     : null;
-                await new BotRunner().RunAsync(client, config, weights, stop.Token);
+                await new BotRunner().RunAsync(client, config, weights, stop.Token, freeForAll: arguments.FreeForAll);
             }
 
             return 0;

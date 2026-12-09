@@ -40,6 +40,7 @@ namespace kf {
         /// The same long poll for a caller that only has a bearer token - the
         /// client's `ready <name> <jwt>` command.
         Result<LobbyJoin> joinWithToken(std::string_view jwt, bool isReady = true);
+        Result<LobbyJoin> joinQueue(std::string_view jwt, bool isReady, bool freeForAll);
 
         /// The challengers waiting in the lobby.
         Result<LobbyStatus> status();

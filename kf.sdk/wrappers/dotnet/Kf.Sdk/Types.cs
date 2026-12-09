@@ -239,6 +239,9 @@ public sealed class Bonus
 /// <summary>The whole state of a match at one point in time.</summary>
 public sealed class MatchState
 {
+    public IReadOnlyList<Fighter>? Fighters { get; init; }
+    public string? WinnerId { get; init; }
+    public IReadOnlyList<FighterPlacement>? Placements { get; init; }
     public string MatchId { get; init; } = string.Empty;
 
     public string Status { get; init; } = string.Empty;
@@ -301,6 +304,8 @@ public sealed class MatchState
         };
     }
 }
+
+public sealed record FighterPlacement(string FighterId, int Place, int? EliminatedOnTurn);
 
 /// <summary>One thing that happened during a turn.</summary>
 public sealed class Event

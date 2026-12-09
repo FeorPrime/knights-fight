@@ -95,6 +95,27 @@ func (c *Client) LobbyJoin() (LobbyJoin, error) {
 	return lobbyJoinFromC(&native), nil
 }
 
+// JoinFreeForAll queues the logged-in challenger for 4FFA and long polls for a
+// match when ready is true. Pass false to leave the 4FFA queue.
+func (c *Client) JoinFreeForAll(ready bool) (LobbyJoin, error) {
+	handle, err := c.require()
+	if err != nil {
+		return LobbyJoin{}, err
+	}
+	var nativeReady C.int
+	if ready {
+		nativeReady = 1
+	}
+	var native C.kf_sdk_lobby_join
+	var nativeErr C.kf_sdk_error
+	status := C.kf_sdk_client_4ffa_join(handle, nativeReady, &native, &nativeErr)
+	runtime.KeepAlive(c)
+	if status != 0 {
+		return LobbyJoin{}, sdkError(&nativeErr)
+	}
+	return lobbyJoinFromC(&native), nil
+}
+
 type OpenDuel struct {
 	ID         string
 	Challenger string
@@ -174,6 +195,26 @@ func (c *Client) LobbyStatus() (LobbyStatus, error) {
 		return LobbyStatus{}, sdkError(&nativeErr)
 	}
 	return lobbyStatusFromC(&native), nil
+}
+
+// MatchRosterJSON reads roster-aware match state as raw JSON. The returned
+// string is owned by Go; callers do not need to free it.
+func (c *Client) MatchRosterJSON(matchID string) (string, error) {
+	handle, err := c.require()
+	if err != nil {
+		return "", err
+	}
+	id := C.CString(matchID)
+	defer C.free(unsafe.Pointer(id))
+	var native *C.char
+	var nativeErr C.kf_sdk_error
+	status := C.kf_sdk_client_match_roster_json(handle, id, &native, &nativeErr)
+	runtime.KeepAlive(c)
+	if status != 0 {
+		return "", sdkError(&nativeErr)
+	}
+	defer C.kf_sdk_match_roster_json_free(native)
+	return C.GoString(native), nil
 }
 
 // MatchState reads the state of a match.

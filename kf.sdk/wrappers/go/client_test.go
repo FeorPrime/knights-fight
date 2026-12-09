@@ -3,6 +3,9 @@ package kfsdk
 import (
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -50,6 +53,63 @@ func TestOpenClose(t *testing.T) {
 	}
 	client.Close()
 	client.Close() // closing twice is safe
+}
+
+func TestJoinFreeForAllRequiresLogin(t *testing.T) {
+	client, err := Open(DefaultConfig())
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer client.Close()
+
+	for _, ready := range []bool{true, false} {
+		joined, err := client.JoinFreeForAll(ready)
+		var sdkErr *SdkError
+		if !errors.As(err, &sdkErr) || sdkErr.Code != StatusUnauthorised || joined != (LobbyJoin{}) {
+			t.Fatalf("ready=%t: want empty result and Unauthorised, got %+v, %v", ready, joined, err)
+		}
+	}
+}
+
+func TestMatchRosterJSON(t *testing.T) {
+	const body = `{"matchId":"four","fighters":[{"id":"one"},{"id":"two"},{"id":"three"},{"id":"four"}]}`
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet || request.URL.Query().Get("roster") != "1" {
+			http.Error(response, "expected a roster GET", http.StatusBadRequest)
+			return
+		}
+		if request.URL.Path != "/api/match/four/state" {
+			http.NotFound(response, request)
+			return
+		}
+		response.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(response, body)
+	}))
+	defer server.Close()
+
+	config := DefaultConfig()
+	config.BaseURL = server.URL + "/api"
+	client, err := Open(config)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer client.Close()
+
+	got, err := client.MatchRosterJSON("four")
+	if err != nil || got != body {
+		t.Fatalf("want unmodified roster JSON, got %q, %v", got, err)
+	}
+
+	got, err = client.MatchRosterJSON("missing")
+	var sdkErr *SdkError
+	if !errors.As(err, &sdkErr) || sdkErr.Code != StatusNotFound || sdkErr.HTTPStatus != 404 || got != "" {
+		t.Fatalf("want empty result and NotFound (404), got %q, %v", got, err)
+	}
+
+	client.Close()
+	if _, err := client.MatchRosterJSON("four"); !errors.As(err, &sdkErr) || sdkErr.Code != StatusProtocol {
+		t.Fatalf("closed client: want Protocol, got %v", err)
+	}
 }
 
 func TestTransportFailure(t *testing.T) {

@@ -40,6 +40,7 @@ public static partial class ApiMap
 
     public static class Match
     {
+        public const string ROSTER_QUERY = "roster";
         public const string GET_ALL = $"{API_ROOT}/match";
         public const string COLLECTION_STREAM = $"{API_ROOT}/match/stream";
         public const string GET_BY_ID = $"{API_ROOT}/match/{{id}}";

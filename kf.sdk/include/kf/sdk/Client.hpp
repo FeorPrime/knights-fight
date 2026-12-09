@@ -47,6 +47,7 @@ namespace kf {
 
         /// Marks the challenger ready (or unready) and waits for an opponent.
         Result<LobbyJoin> joinLobby(bool isReady = true);
+        Result<LobbyJoin> joinFreeForAll(bool isReady = true);
 
         /// The same request for a caller that only has a bearer token.
         Result<LobbyJoin> joinLobbyWithToken(std::string_view jwt, bool isReady = true);
@@ -60,6 +61,7 @@ namespace kf {
 
         /// The current state of a match.
         Result<MatchState> matchState(const std::string& matchId);
+        Result<std::string> matchRosterJson(const std::string& matchId);
 
         /// Opens the event stream of a match.
         Result<std::unique_ptr<MatchStream>> openStream(

@@ -15,8 +15,8 @@ internal static class MatchItemUseRecorder
             where bonus.IsCollected && bonus.Position == pickup.Position
             select (pickup, bonus)).ToLookup(entry => entry.pickup.SubjectId);
         var facts = new List<MatchItemUse>();
-        Add(1, state.Fighter1);
-        Add(2, state.Fighter2);
+        var fighters = state.Fighters ?? [state.Fighter1, state.Fighter2];
+        for (var index = 0; index < fighters.Count; index++) Add(index + 1, fighters[index]);
         return facts;
 
         void Add(int fighterSlot, FighterStateDto fighter)

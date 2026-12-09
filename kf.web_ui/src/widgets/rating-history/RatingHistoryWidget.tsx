@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { challengerApi, type DailyRating } from '@/entities/challenger';
 
-export function RatingHistoryWidget({ challengerId }: { challengerId: string }) {
+export function RatingHistoryWidget({ challengerId, initialLadder = 'ranked' }: { challengerId: string; initialLadder?: string }) {
     const [days, setDays] = useState(30);
+    const [ladder, setLadder] = useState(initialLadder);
     const { data, isLoading, isError, refetch } = useQuery({
-        queryKey: ['rating-history', challengerId, days],
-        queryFn: ({ signal }) => challengerApi.rating(challengerId, days, signal),
+        queryKey: ['rating-history', challengerId, days, ladder],
+        queryFn: ({ signal }) => ladder === 'ranked' ? challengerApi.rating(challengerId, days, signal) : challengerApi.rating(challengerId, days, signal, ladder),
         refetchInterval: 30_000,
     });
     return (
@@ -16,6 +17,9 @@ export function RatingHistoryWidget({ challengerId }: { challengerId: string }) 
                     <h2 className="text-lg font-semibold">Daily Elo rating</h2>
                     <p className="text-sm text-slate-500">UTC days by match start date. Today is still in progress.</p>
                 </div>
+                <select aria-label="History ladder" value={ladder} onChange={event => setLadder(event.target.value)}>
+                    <option value="ranked">Ranked</option><option value="duels">Duels</option><option value="4ffa">4FFA</option>
+                </select>
                 <select aria-label="Rating history period" className="rounded border border-slate-300 px-3 py-2 text-sm"
                     value={days} onChange={event => setDays(Number(event.target.value))}>
                     <option value={7}>7 days</option><option value={30}>30 days</option>

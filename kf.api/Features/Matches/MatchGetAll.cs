@@ -1,15 +1,17 @@
 using KnightFight.Api.Infrastructure;
-using KnightFight.Api.Infrastructure.EndpointsMethods;
 using KnightFight.Api.Infrastructure.Services;
+using KnightFight.Api.Infrastructure.ApiMethods;
 
 namespace KnightFight.Api.Features.Matches;
 
-public class MatchGetAll(MatchHistoryStore history) : GetEndpoint(ApiMap.Match.GET_ALL)
+public class MatchGetAll(MatchHistoryStore history) : ApiMethod(ApiMap.Match.GET_ALL)
 {
     
     [Tags("Match")]
     [EndpointSummary("Get Matches data")]
     [EndpointDescription("Provides all matches")]
-    public override async Task<IResult> Handler() =>
-        Results.Ok(await history.GetMatchesAsync());
+    public override void MapEndpoint(WebApplication app) => app.MapGet(UriPattern, (Delegate)Handler);
+
+    private async Task<IResult> Handler(HttpContext context) =>
+        Results.Ok(await history.GetMatchesAsync(includeRoster: context.Request.Query[ApiMap.Match.ROSTER_QUERY] == "1"));
 }

@@ -5,6 +5,7 @@
 export const BOARD_SIZE = 20;
 
 export type MatchSummary = {
+    fighters?: { id: string; name: string; avatarUrl?: string | null }[] | null;
     isUnranked?: boolean;
     id: string;
     challenger1: string;
@@ -48,6 +49,9 @@ export type BonusState = {
 };
 
 export type MatchState = {
+    fighters?: FighterState[];
+    winnerId?: string;
+    placements?: { fighterId: string; place: number; eliminatedOnTurn: number | null }[];
     matchId: string;
     status: string;
     winner: string;
@@ -68,6 +72,11 @@ export type MatchEvent = {
     position?: Position | null;
     value?: number | null;
 };
+
+export const matchFighters = (state: MatchState) => state.fighters ?? [state.fighter1, state.fighter2];
+
+export const matchWinner = (state: MatchState) => matchFighters(state).find(fighter => fighter.id === state.winnerId)
+    ?? matchFighters(state)[Number(state.winner.replace('Fighter', '')) - 1];
 
 export type MatchEventFrame = {
     matchId: string;

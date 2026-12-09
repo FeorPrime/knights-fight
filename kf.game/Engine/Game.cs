@@ -16,8 +16,9 @@ public sealed class Game : IGame
     private readonly IRandomProvider _random;
     private readonly TimeProvider _time;
     private readonly List<BonusEntity> _bonuses = [];
-    private DateTime? _fighter1RematchAt;
-    private DateTime? _fighter2RematchAt;
+    private readonly Dictionary<string, DateTime> _rematchAt = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<Fighter, int> _eliminatedOnTurn = [];
+    private string? _winnerId;
 
     public Guid Id { get; }
 
@@ -31,9 +32,7 @@ public sealed class Game : IGame
     {
         lock (_syncRoot)
         {
-            var fighter = GetFighter(challengerId);
-            return fighter == Fighter1 ? _fighter1RematchAt :
-                fighter == Fighter2 ? _fighter2RematchAt : null;
+            return _rematchAt.TryGetValue(challengerId, out var eligibleAt) ? eligibleAt : null;
         }
     }
 
@@ -42,8 +41,9 @@ public sealed class Game : IGame
     public GameWinner Winner { get; private set; }
     public BoardBounds Bounds { get; private set; }
 
-    public Fighter Fighter1 { get; }
-    public Fighter Fighter2 { get; }
+    public Fighter Fighter1 => Fighters[0];
+    public Fighter Fighter2 => Fighters[1];
+    public IReadOnlyList<Fighter> Fighters { get; }
     public IReadOnlyList<BonusEntity> Bonuses
     {
         get
@@ -65,7 +65,22 @@ public sealed class Game : IGame
         Guid? gameId = null,
         TimeProvider? timeProvider = null,
         IReadOnlyList<BonusEntity>? restoredBonuses = null)
+        : this([new(fighter1Id, fighter1Name), new(fighter2Id, fighter2Name)],
+            config, randomProvider, gameId, timeProvider, restoredBonuses)
     {
+    }
+
+    public Game(
+        IReadOnlyList<FighterEntry> roster,
+        GameConfig? config = null,
+        IRandomProvider? randomProvider = null,
+        Guid? gameId = null,
+        TimeProvider? timeProvider = null,
+        IReadOnlyList<BonusEntity>? restoredBonuses = null)
+    {
+        if (roster.Count is not (2 or 4) || roster.Any(entry => string.IsNullOrWhiteSpace(entry.Id)) ||
+            roster.Select(entry => entry.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != roster.Count)
+            throw new ArgumentException("A match requires two or four distinct fighter IDs.", nameof(roster));
         _config = config ?? GameConfig.Default;
         _random = randomProvider ?? new DefaultRandomProvider();
         _time = timeProvider ?? TimeProvider.System;
@@ -82,25 +97,25 @@ public sealed class Game : IGame
         var f2Main = DrawDifferent(f1Main);
         var f2Off = DrawDifferent(f1Off);
 
-        Fighter1 = new Fighter(
-            fighter1Id,
-            fighter1Name ?? fighter1Id,
-            _config.Fighter1StartPosition,
-            _config.Fighter1StartDirection,
-            f1Main,
-            f1Off,
-            _config.InitialFighterHp
-        );
+        if (roster.Count == 4 && (Bounds.Width < 4 || Bounds.Height < 4))
+            throw new ArgumentException("Four fighters require an initial board at least 4×4.", nameof(config));
 
-        Fighter2 = new Fighter(
-            fighter2Id,
-            fighter2Name ?? fighter2Id,
-            _config.Fighter2StartPosition,
-            _config.Fighter2StartDirection,
-            f2Main,
-            f2Off,
-            _config.InitialFighterHp
-        );
+        Fighters = Array.AsReadOnly(roster.Select((entry, index) =>
+        {
+            var (position, direction) = roster.Count == 2
+                ? index == 0 ? (_config.Fighter1StartPosition, _config.Fighter1StartDirection)
+                    : (_config.Fighter2StartPosition, _config.Fighter2StartDirection)
+                : index switch
+                {
+                    0 => (new Position(Bounds.MinX + 1, Bounds.MinY + 1), Direction.East),
+                    1 => (new Position(Bounds.MaxX - 1, Bounds.MinY + 1), Direction.South),
+                    2 => (new Position(Bounds.MaxX - 1, Bounds.MaxY - 1), Direction.West),
+                    _ => (new Position(Bounds.MinX + 1, Bounds.MaxY - 1), Direction.North)
+                };
+            return new Fighter(entry.Id, entry.Name ?? entry.Id, position, direction,
+                index == 0 ? f1Main : index == 1 ? f2Main : _random.NextMainWeapon(),
+                index == 0 ? f1Off : index == 1 ? f2Off : _random.NextOffhandItem(), _config.InitialFighterHp);
+        }).ToArray());
 
         if (restoredBonuses is not null)
         {
@@ -120,16 +135,10 @@ public sealed class Game : IGame
         return candidates[_random.NextInt(0, candidates.Length)];
     }
 
-    public bool HasChallenger(string challengerId) =>
-        string.Equals(Fighter1.Id, challengerId, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(Fighter2.Id, challengerId, StringComparison.OrdinalIgnoreCase);
+    public bool HasChallenger(string challengerId) => GetFighter(challengerId) is not null;
 
-    public Fighter? GetFighter(string challengerId)
-    {
-        if (string.Equals(Fighter1.Id, challengerId, StringComparison.OrdinalIgnoreCase)) return Fighter1;
-        if (string.Equals(Fighter2.Id, challengerId, StringComparison.OrdinalIgnoreCase)) return Fighter2;
-        return null;
-    }
+    public Fighter? GetFighter(string challengerId) => Fighters.FirstOrDefault(fighter =>
+        string.Equals(fighter.Id, challengerId, StringComparison.OrdinalIgnoreCase));
 
     public bool EnqueueAction(string challengerId, GameAction action)
     {
@@ -137,7 +146,7 @@ public sealed class Game : IGame
         {
             if (Status == GameStatus.Finished) return false;
             var fighter = GetFighter(challengerId);
-            return fighter != null && fighter.EnqueueAction(action);
+            return fighter is { IsAlive: true } && fighter.EnqueueAction(action);
         }
     }
 
@@ -166,8 +175,7 @@ public sealed class Game : IGame
             {
                 return new TurnResult(
                     TurnNumber,
-                    GameAction.Wait,
-                    GameAction.Wait,
+                    Fighters.Select(_ => GameAction.Wait).ToArray(),
                     Bounds,
                     Bounds,
                     false,
@@ -180,39 +188,25 @@ public sealed class Game : IGame
             var events = new List<GameEvent>();
             var boundsBefore = Bounds;
 
-            // Step 1: Reset stances
-            Fighter1.ResetTurnStance();
-            Fighter2.ResetTurnStance();
+            var actions = Fighters.Select(fighter =>
+            {
+                fighter.ResetTurnStance();
+                var action = fighter.IsAlive ? fighter.DequeueAction() : GameAction.Wait;
+                if (fighter.IsAlive)
+                    events.Add(new GameEvent("ActionPopped", $"{fighter.Name} performed {action}", fighter.Id));
+                return action;
+            }).ToArray();
+            foreach (var (fighter, action) in Fighters.Zip(actions))
+                ApplyRotationsAndStances(fighter, action, events);
 
-            // Step 2: Pop queued actions
-            var action1 = Fighter1.IsAlive ? Fighter1.DequeueAction() : GameAction.Wait;
-            var action2 = Fighter2.IsAlive ? Fighter2.DequeueAction() : GameAction.Wait;
-
-            events.Add(new GameEvent("ActionPopped", $"{Fighter1.Name} performed {action1}", Fighter1.Id));
-            events.Add(new GameEvent("ActionPopped", $"{Fighter2.Name} performed {action2}", Fighter2.Id));
-
-            // Step 3: Rotations & Shield Stances
-            ApplyRotationsAndStances(Fighter1, action1, events);
-            ApplyRotationsAndStances(Fighter2, action2, events);
-
-            // Step 4: Movement
-            ResolveMovement(action1, action2, events);
-
-            // Step 5: Bonus Pickups
-            CheckBonusPickups(events);
-
-            // Step 6: Offhand Utility (Hammer / Grappling Hook)
-            ApplyOffhandUtilities(Fighter1, Fighter2, action1, events);
-            ApplyOffhandUtilities(Fighter2, Fighter1, action2, events);
-
-            // Step 7: Main Weapon Attacks (simultaneous resolution)
-            bool f1CanAttack = Fighter1.IsAlive && action1 == GameAction.HitMain;
-            bool f2CanAttack = Fighter2.IsAlive && action2 == GameAction.HitMain;
-            ResolveMainWeaponAttacks(f1CanAttack, f2CanAttack, events);
-
-            // Step 8: Ring Bonus Effect
-            ApplyRingBonus(Fighter1, Fighter2, events);
-            ApplyRingBonus(Fighter2, Fighter1, events);
+            ResolveMovement(actions, events);
+            foreach (var fighter in Fighters)
+                CheckFighterBonusPickup(fighter, events);
+            foreach (var (fighter, action) in Fighters.Zip(actions))
+                ApplyOffhandUtilities(fighter, action, events);
+            ResolveMainWeaponAttacks(actions, events);
+            foreach (var fighter in Fighters)
+                ApplyRingBonus(fighter, events);
 
             // Step 9: Map Shrinking
             bool didShrink = false;
@@ -232,8 +226,7 @@ public sealed class Game : IGame
             var snapshot = CreateSnapshot();
             return new TurnResult(
                 TurnNumber,
-                action1,
-                action2,
+                actions,
                 boundsBefore,
                 Bounds,
                 didShrink,
@@ -264,43 +257,36 @@ public sealed class Game : IGame
         }
     }
 
-    private void ResolveMovement(GameAction firstAction, GameAction secondAction, List<GameEvent> events)
+    private void ResolveMovement(IReadOnlyList<GameAction> actions, List<GameEvent> events)
     {
-        var first = MovementIntent(Fighter1, Fighter2, firstAction);
-        var second = MovementIntent(Fighter2, Fighter1, secondAction);
-        if (first is { } firstMove && second is { } secondMove &&
-            firstMove.Destination == secondMove.Destination) return;
-
-        if (first is { } allowedFirst) Apply(Fighter1, allowedFirst);
-        if (second is { } allowedSecond) Apply(Fighter2, allowedSecond);
-
-        void Apply(Fighter fighter, (Position Destination, int Steps) move)
+        var occupied = Fighters.Where(fighter => fighter.IsAlive).Select(fighter => fighter.Position).ToHashSet();
+        var intents = new List<(Fighter Fighter, Position Destination, int Steps)>();
+        foreach (var (fighter, action) in Fighters.Zip(actions))
         {
-            fighter.Position = move.Destination;
-            events.Add(new GameEvent("Moved", $"{fighter.Name} moved to {fighter.Position}", fighter.Id, fighter.Position, move.Steps));
+            if (!fighter.IsAlive || action != GameAction.Move) continue;
+            int steps = fighter.HasBonus(BonusType.Horse) ? 2 : 1;
+            var direction = fighter.HasBonus(BonusType.Reverse) ? fighter.Direction.Opposite() : fighter.Direction;
+            if (Enumerable.Range(1, steps).Any(step => occupied.Contains(fighter.Position.Move(direction, step))))
+                continue;
+            intents.Add((fighter, fighter.Position.Move(direction, steps), steps));
+        }
+
+        var contested = intents.GroupBy(intent => intent.Destination).Where(group => group.Count() > 1)
+            .Select(group => group.Key).ToHashSet();
+        foreach (var (fighter, destination, steps) in intents)
+        {
+            if (contested.Contains(destination)) continue;
+            fighter.Position = destination;
+            events.Add(new GameEvent("Moved", $"{fighter.Name} moved to {destination}", fighter.Id, destination, steps));
         }
     }
 
-    private static (Position Destination, int Steps)? MovementIntent(Fighter fighter, Fighter opponent, GameAction action)
-    {
-        if (!fighter.IsAlive || action != GameAction.Move) return null;
-        int steps = fighter.HasBonus(BonusType.Horse) ? 2 : 1;
-        var dir = fighter.HasBonus(BonusType.Reverse) ? fighter.Direction.Opposite() : fighter.Direction;
+    private IEnumerable<Fighter> Opponents(Fighter fighter) => Fighters.Where(other => other != fighter);
 
-        for (var step = 1; step <= steps; step++)
-            if (opponent.IsAlive && fighter.Position.Move(dir, step) == opponent.Position)
-                return null;
+    private bool CanDisplaceTo(Fighter fighter, Position destination) => Fighters.Count == 2 ||
+        !Opponents(fighter).Any(other => other.IsAlive && other.Position == destination);
 
-        return (fighter.Position.Move(dir, steps), steps);
-    }
-
-    private void CheckBonusPickups(List<GameEvent> events)
-    {
-        CheckFighterBonusPickup(Fighter1, Fighter2, events);
-        CheckFighterBonusPickup(Fighter2, Fighter1, events);
-    }
-
-    private void CheckFighterBonusPickup(Fighter fighter, Fighter opponent, List<GameEvent> events)
+    private void CheckFighterBonusPickup(Fighter fighter, List<GameEvent> events)
     {
         if (!fighter.IsAlive) return;
 
@@ -333,24 +319,37 @@ public sealed class Game : IGame
                         events.Add(new GameEvent("BonusRingApplied", $"{fighter.Name} gained Ring bonus (repels adjacent entities)", fighter.Id));
                         break;
                     case BonusType.Tp:
-                        (fighter.Position, opponent.Position) = (opponent.Position, fighter.Position);
-                        events.Add(new GameEvent("BonusTpApplied", $"{fighter.Name} swapped positions with {opponent.Name}", fighter.Id));
+                        if (BonusOpponent(fighter) is { } swap)
+                        {
+                            (fighter.Position, swap.Position) = (swap.Position, fighter.Position);
+                            events.Add(new GameEvent("BonusTpApplied", $"{fighter.Name} swapped positions with {swap.Name}", fighter.Id));
+                        }
                         break;
                     case BonusType.Bolt:
-                        opponent.TakeDamage(1);
-                        events.Add(new GameEvent("BonusBoltApplied", $"{opponent.Name} struck by bolt for 1 damage, HP={opponent.HitPoints}", opponent.Id, null, 1));
+                        if (BonusOpponent(fighter) is { } target)
+                        {
+                            target.TakeDamage(1);
+                            events.Add(new GameEvent("BonusBoltApplied", $"{target.Name} struck by bolt for 1 damage, HP={target.HitPoints}", target.Id, null, 1));
+                        }
                         break;
                     case BonusType.Storm:
-                        fighter.TakeDamage(1);
-                        opponent.TakeDamage(1);
-                        events.Add(new GameEvent("BonusStormApplied", $"Storm hit both fighters for 1 damage. {fighter.Name} HP={fighter.HitPoints}, {opponent.Name} HP={opponent.HitPoints}", null, null, 1));
+                        var affected = Fighters.Where(other => Fighters.Count == 2 || other.IsAlive).ToArray();
+                        foreach (var other in affected) other.TakeDamage(1);
+                        var description = Fighters.Count == 2
+                            ? $"Storm hit both fighters for 1 damage. {fighter.Name} HP={fighter.HitPoints}, {Opponents(fighter).First().Name} HP={Opponents(fighter).First().HitPoints}"
+                            : "Storm hit all living fighters for 1 damage.";
+                        events.Add(new GameEvent("BonusStormApplied", description, null, null, 1));
                         break;
                 }
             }
         }
     }
 
-    private void ApplyOffhandUtilities(Fighter user, Fighter opponent, GameAction action, List<GameEvent> events)
+    private Fighter? BonusOpponent(Fighter fighter) => Opponents(fighter)
+        .Where(other => Fighters.Count == 2 || other.IsAlive)
+        .OrderBy(other => fighter.Position.ChebyshevDistance(other.Position)).FirstOrDefault();
+
+    private void ApplyOffhandUtilities(Fighter user, GameAction action, List<GameEvent> events)
     {
         if (!user.IsAlive || action != GameAction.HitOffhand) return;
 
@@ -359,7 +358,8 @@ public sealed class Game : IGame
             case OffhandItem.Hammer:
             {
                 var targetPos = user.Position.Move(user.Direction, 1);
-                if (opponent.IsAlive && opponent.Position == targetPos)
+                if (Opponents(user).FirstOrDefault(other => other.IsAlive && other.Position == targetPos) is { } opponent &&
+                    CanDisplaceTo(opponent, opponent.Position.Move(user.Direction, 2)))
                 {
                     opponent.Position = opponent.Position.Move(user.Direction, 2);
                     events.Add(new GameEvent("HammerPushedFighter", $"{user.Name} pushed {opponent.Name} 2 squares to {opponent.Position}", user.Id, opponent.Position, 2));
@@ -379,9 +379,9 @@ public sealed class Game : IGame
                 for (int d = 1; d <= 3; d++)
                 {
                     var targetPos = user.Position.Move(user.Direction, d);
-                    if (opponent.IsAlive && opponent.Position == targetPos)
+                    if (Opponents(user).FirstOrDefault(other => other.IsAlive && other.Position == targetPos) is { } opponent)
                     {
-                        if (d > 1)
+                        if (d > 1 && CanDisplaceTo(opponent, user.Position.Move(user.Direction, d - 1)))
                         {
                             opponent.Position = user.Position.Move(user.Direction, d - 1);
                         }
@@ -412,79 +412,37 @@ public sealed class Game : IGame
         }
     }
 
-    private void ResolveMainWeaponAttacks(bool f1CanAttack, bool f2CanAttack, List<GameEvent> events)
+    private void ResolveMainWeaponAttacks(IReadOnlyList<GameAction> actions, List<GameEvent> events)
     {
-        int f1DamageTaken = 0;
-        int f2DamageTaken = 0;
-        var bonusesDamage = new Dictionary<BonusEntity, int>();
-
-        if (f1CanAttack)
+        var fighterDamage = new Dictionary<Fighter, int>();
+        var bonusDamage = new Dictionary<BonusEntity, int>();
+        foreach (var (attacker, action) in Fighters.Zip(actions))
         {
-            var targetPositions = Fighter1.MainWeapon.GetTargetPositions(Fighter1.Position, Fighter1.Direction);
-            events.Add(new GameEvent("MainWeaponAttacked", $"{Fighter1.Name} attacked with {Fighter1.MainWeapon}", Fighter1.Id));
-
-            foreach (var pos in targetPositions)
+            if (!attacker.IsAlive || action != GameAction.HitMain) continue;
+            events.Add(new GameEvent("MainWeaponAttacked", $"{attacker.Name} attacked with {attacker.MainWeapon}", attacker.Id));
+            foreach (var position in attacker.MainWeapon.GetTargetPositions(attacker.Position, attacker.Direction))
             {
-                events.Add(new GameEvent("SquareAttacked", "Square targeted by a main weapon", Fighter1.Id, pos));
-
-                if (Fighter2.IsAlive && Fighter2.Position == pos)
+                events.Add(new GameEvent("SquareAttacked", "Square targeted by a main weapon", attacker.Id, position));
+                foreach (var defender in Opponents(attacker).Where(other => other.IsAlive && other.Position == position))
                 {
-                    if (IsBlockedByShield(Fighter1.Position, Fighter2))
-                    {
-                        events.Add(new GameEvent("AttackBlocked", $"{Fighter2.Name} blocked attack from {Fighter1.Name} with shield", Fighter2.Id));
-                    }
+                    if (IsBlockedByShield(attacker.Position, defender))
+                        events.Add(new GameEvent("AttackBlocked", $"{defender.Name} blocked attack from {attacker.Name} with shield", defender.Id));
                     else
                     {
-                        f2DamageTaken += 1;
-                        events.Add(new GameEvent("FighterDamaged", $"{Fighter2.Name} took 1 damage from {Fighter1.Name}", Fighter2.Id, pos, 1));
+                        fighterDamage[defender] = fighterDamage.GetValueOrDefault(defender) + 1;
+                        events.Add(new GameEvent("FighterDamaged", $"{defender.Name} took 1 damage from {attacker.Name}", defender.Id, position, 1));
                     }
                 }
-
-                foreach (var bonus in _bonuses.Where(b => b.IsPresentOnField && b.Position == pos))
+                foreach (var bonus in _bonuses.Where(bonus => bonus.IsPresentOnField && bonus.Position == position))
                 {
-                    bonusesDamage[bonus] = bonusesDamage.GetValueOrDefault(bonus, 0) + 1;
-                    events.Add(new GameEvent("BonusDamaged", $"Bonus {bonus.Type} at {pos} was hit and took 1 damage", null, pos, 1));
+                    bonusDamage[bonus] = bonusDamage.GetValueOrDefault(bonus) + 1;
+                    events.Add(new GameEvent("BonusDamaged", $"Bonus {bonus.Type} at {position} was hit and took 1 damage", null, position, 1));
                 }
             }
         }
 
-        if (f2CanAttack)
-        {
-            var targetPositions = Fighter2.MainWeapon.GetTargetPositions(Fighter2.Position, Fighter2.Direction);
-            events.Add(new GameEvent("MainWeaponAttacked", $"{Fighter2.Name} attacked with {Fighter2.MainWeapon}", Fighter2.Id));
-
-            foreach (var pos in targetPositions)
-            {
-                events.Add(new GameEvent("SquareAttacked", "Square targeted by a main weapon", Fighter2.Id, pos));
-
-                if (Fighter1.IsAlive && Fighter1.Position == pos)
-                {
-                    if (IsBlockedByShield(Fighter2.Position, Fighter1))
-                    {
-                        events.Add(new GameEvent("AttackBlocked", $"{Fighter1.Name} blocked attack from {Fighter2.Name} with shield", Fighter1.Id));
-                    }
-                    else
-                    {
-                        f1DamageTaken += 1;
-                        events.Add(new GameEvent("FighterDamaged", $"{Fighter1.Name} took 1 damage from {Fighter2.Name}", Fighter1.Id, pos, 1));
-                    }
-                }
-
-                foreach (var bonus in _bonuses.Where(b => b.IsPresentOnField && b.Position == pos))
-                {
-                    bonusesDamage[bonus] = bonusesDamage.GetValueOrDefault(bonus, 0) + 1;
-                    events.Add(new GameEvent("BonusDamaged", $"Bonus {bonus.Type} at {pos} was hit and took 1 damage", null, pos, 1));
-                }
-            }
-        }
-
-        if (f1DamageTaken > 0) Fighter1.TakeDamage(f1DamageTaken);
-        if (f2DamageTaken > 0) Fighter2.TakeDamage(f2DamageTaken);
-
-        foreach (var (bonus, dmg) in bonusesDamage)
-        {
-            bonus.TakeDamage(dmg);
-        }
+        foreach (var (fighter, damage) in fighterDamage) fighter.TakeDamage(damage);
+        foreach (var (bonus, damage) in bonusDamage) bonus.TakeDamage(damage);
     }
 
     private static bool IsBlockedByShield(Position attackerPos, Fighter defender)
@@ -499,17 +457,19 @@ public sealed class Game : IGame
         return (dx * fDx + dy * fDy) > 0;
     }
 
-    private void ApplyRingBonus(Fighter user, Fighter opponent, List<GameEvent> events)
+    private void ApplyRingBonus(Fighter user, List<GameEvent> events)
     {
         if (!user.IsAlive || !user.HasBonus(BonusType.Ring)) return;
 
-        if (opponent.IsAlive && user.Position.ChebyshevDistance(opponent.Position) == 1)
+        foreach (var opponent in Opponents(user).Where(other => other.IsAlive && user.Position.ChebyshevDistance(other.Position) == 1))
         {
             int dx = Math.Sign(opponent.Position.X - user.Position.X);
             int dy = Math.Sign(opponent.Position.Y - user.Position.Y);
             if (dx == 0 && dy == 0) dx = 1;
 
-            opponent.Position = opponent.Position.Offset(dx, dy);
+            var destination = opponent.Position.Offset(dx, dy);
+            if (!CanDisplaceTo(opponent, destination)) continue;
+            opponent.Position = destination;
             events.Add(new GameEvent("RingPushedFighter", $"{user.Name}'s ring pushed {opponent.Name} to {opponent.Position}", user.Id, opponent.Position));
         }
 
@@ -526,16 +486,10 @@ public sealed class Game : IGame
 
     private void ApplyOutOfBoundsDamage(List<GameEvent> events)
     {
-        if (Fighter1.IsAlive && !Bounds.Contains(Fighter1.Position))
+        foreach (var fighter in Fighters.Where(fighter => fighter.IsAlive && !Bounds.Contains(fighter.Position)))
         {
-            Fighter1.TakeDamage(_config.OutOfBoundsDamagePerTurn);
-            events.Add(new GameEvent("OutOfBoundsDamage", $"{Fighter1.Name} is outside map at {Fighter1.Position} and took {_config.OutOfBoundsDamagePerTurn} damage, HP={Fighter1.HitPoints}", Fighter1.Id, Fighter1.Position, _config.OutOfBoundsDamagePerTurn));
-        }
-
-        if (Fighter2.IsAlive && !Bounds.Contains(Fighter2.Position))
-        {
-            Fighter2.TakeDamage(_config.OutOfBoundsDamagePerTurn);
-            events.Add(new GameEvent("OutOfBoundsDamage", $"{Fighter2.Name} is outside map at {Fighter2.Position} and took {_config.OutOfBoundsDamagePerTurn} damage, HP={Fighter2.HitPoints}", Fighter2.Id, Fighter2.Position, _config.OutOfBoundsDamagePerTurn));
+            fighter.TakeDamage(_config.OutOfBoundsDamagePerTurn);
+            events.Add(new GameEvent("OutOfBoundsDamage", $"{fighter.Name} is outside map at {fighter.Position} and took {_config.OutOfBoundsDamagePerTurn} damage, HP={fighter.HitPoints}", fighter.Id, fighter.Position, _config.OutOfBoundsDamagePerTurn));
         }
 
         foreach (var bonus in _bonuses.Where(b => b.IsPresentOnField))
@@ -550,75 +504,47 @@ public sealed class Game : IGame
 
     private void UpdateGameStatus(List<GameEvent> events)
     {
-        bool f1Alive = Fighter1.IsAlive;
-        bool f2Alive = Fighter2.IsAlive;
+        foreach (var fighter in Fighters.Where(fighter => !fighter.IsAlive))
+            if (_eliminatedOnTurn.TryAdd(fighter, TurnNumber)) fighter.ClearBufferedActions();
 
-        if (!f1Alive && !f2Alive)
-        {
-            Status = GameStatus.Finished;
-            Winner = GameWinner.Draw;
-            events.Add(new GameEvent("GameEnded", "Both fighters died. The match is a draw.", null, null, null));
-        }
-        else if (!f1Alive)
-        {
-            Status = GameStatus.Finished;
-            Winner = GameWinner.Fighter2;
-            events.Add(new GameEvent("GameEnded", $"{Fighter2.Name} won the match!", Fighter2.Id, null, null));
-        }
-        else if (!f2Alive)
-        {
-            Status = GameStatus.Finished;
-            Winner = GameWinner.Fighter1;
-            events.Add(new GameEvent("GameEnded", $"{Fighter1.Name} won the match!", Fighter1.Id, null, null));
-        }
-        else
-        {
-            Status = GameStatus.InProgress;
-            Winner = GameWinner.None;
-        }
+        var survivors = Fighters.Where(fighter => fighter.IsAlive).ToArray();
+        if (survivors.Length > 1) return;
 
-        if (Status == GameStatus.Finished)
+        Status = GameStatus.Finished;
+        var winner = survivors.SingleOrDefault();
+        _winnerId = winner?.Id;
+        Winner = winner is null ? GameWinner.Draw : Fighters.ToList().IndexOf(winner) switch
         {
-            var finishedAt = _time.GetUtcNow().UtcDateTime;
-            FinishedAt = finishedAt;
-            _fighter1RematchAt = finishedAt.AddSeconds(Random.Shared.Next(10, 21));
-            _fighter2RematchAt = finishedAt.AddSeconds(Random.Shared.Next(10, 21));
-        }
+            0 => GameWinner.Fighter1,
+            1 => GameWinner.Fighter2,
+            2 => GameWinner.Fighter3,
+            _ => GameWinner.Fighter4
+        };
+        var drawMessage = Fighters.Count == 2 ? "Both fighters died. The match is a draw." : "No fighters survived. The match is a draw.";
+        events.Add(new GameEvent("GameEnded", winner is null ? drawMessage : $"{winner.Name} won the match!", _winnerId));
+
+        var finishedAt = _time.GetUtcNow().UtcDateTime;
+        FinishedAt = finishedAt;
+        foreach (var fighter in Fighters)
+            _rematchAt.Add(fighter.Id, finishedAt.AddSeconds(Random.Shared.Next(10, 21)));
     }
 
     public GameSnapshot CreateSnapshot()
     {
         lock (_syncRoot)
         {
-            var f1Snapshot = new FighterSnapshot(
-                Fighter1.Id,
-                Fighter1.Name,
-                Fighter1.Position,
-                Fighter1.Direction,
-                Fighter1.HitPoints,
-                Fighter1.MaxHitPoints,
-                Fighter1.MainWeapon,
-                Fighter1.OffhandItem,
-                Fighter1.ActiveBonuses,
-                Fighter1.IsShieldActive,
-                Fighter1.IsAlive,
-                Fighter1.BufferedMovesCount
-            );
-
-            var f2Snapshot = new FighterSnapshot(
-                Fighter2.Id,
-                Fighter2.Name,
-                Fighter2.Position,
-                Fighter2.Direction,
-                Fighter2.HitPoints,
-                Fighter2.MaxHitPoints,
-                Fighter2.MainWeapon,
-                Fighter2.OffhandItem,
-                Fighter2.ActiveBonuses,
-                Fighter2.IsShieldActive,
-                Fighter2.IsAlive,
-                Fighter2.BufferedMovesCount
-            );
+            var fighterSnapshots = Fighters.Select(fighter => new FighterSnapshot(
+                fighter.Id, fighter.Name, fighter.Position, fighter.Direction, fighter.HitPoints,
+                fighter.MaxHitPoints, fighter.MainWeapon, fighter.OffhandItem, fighter.ActiveBonuses,
+                fighter.IsShieldActive, fighter.IsAlive, fighter.BufferedMovesCount)).ToArray();
+            var placements = Fighters.Where(fighter => Status == GameStatus.Finished || _eliminatedOnTurn.ContainsKey(fighter))
+                .Select(fighter =>
+                {
+                    int? eliminatedOn = _eliminatedOnTurn.TryGetValue(fighter, out var turn) ? turn : null;
+                    int place = eliminatedOn is null ? 1 : 1 + Fighters.Count(other =>
+                        !_eliminatedOnTurn.TryGetValue(other, out var otherTurn) || otherTurn > eliminatedOn.Value);
+                    return new FighterPlacement(fighter.Id, place, eliminatedOn);
+                }).ToArray();
 
             var bonusSnapshots = _bonuses.Select(b => new BonusSnapshot(
                 b.Id,
@@ -635,9 +561,10 @@ public sealed class Game : IGame
                 Status,
                 Winner,
                 Bounds,
-                f1Snapshot,
-                f2Snapshot,
-                bonusSnapshots
+                fighterSnapshots,
+                bonusSnapshots,
+                placements,
+                _winnerId
             );
         }
     }

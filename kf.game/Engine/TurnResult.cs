@@ -38,16 +38,24 @@ public sealed record BonusSnapshot(
 /// <summary>
 /// Immutable snapshot of the entire game state at a given point in time.
 /// </summary>
+public sealed record FighterEntry(string Id, string? Name = null);
+
+public sealed record FighterPlacement(string FighterId, int Place, int? EliminatedOnTurn);
+
 public sealed record GameSnapshot(
     Guid GameId,
     int TurnNumber,
     GameStatus Status,
     GameWinner Winner,
     BoardBounds Bounds,
-    FighterSnapshot Fighter1,
-    FighterSnapshot Fighter2,
-    IReadOnlyList<BonusSnapshot> Bonuses
-);
+    IReadOnlyList<FighterSnapshot> Fighters,
+    IReadOnlyList<BonusSnapshot> Bonuses,
+    IReadOnlyList<FighterPlacement> Placements,
+    string? WinnerId)
+{
+    public FighterSnapshot Fighter1 => Fighters[0];
+    public FighterSnapshot Fighter2 => Fighters[1];
+}
 
 /// <summary>
 /// Event describing an action or occurrence during turn calculation.
@@ -65,11 +73,13 @@ public sealed record GameEvent(
 /// </summary>
 public sealed record TurnResult(
     int TurnNumber,
-    GameAction Fighter1Action,
-    GameAction Fighter2Action,
+    IReadOnlyList<GameAction> Actions,
     BoardBounds BoundsBefore,
     BoardBounds BoundsAfter,
     bool DidBoardShrink,
     IReadOnlyList<GameEvent> Events,
-    GameSnapshot StateAfterTurn
-);
+    GameSnapshot StateAfterTurn)
+{
+    public GameAction Fighter1Action => Actions[0];
+    public GameAction Fighter2Action => Actions[1];
+}

@@ -16,6 +16,23 @@ public sealed class RatingContractTests
     private static readonly DateTime Today = new(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public async Task AdditionalLaddersDoNotUseRankedHistory()
+    {
+        await using var factory = new RatingFactory();
+        using var client = factory.CreateClient();
+        await Seed(factory);
+        foreach (var ladder in new[] { "duels", "4ffa" })
+        {
+            var history = await client.GetFromJsonAsync<RatingHistoryResponse>($"/api/challenger/1/rating?ladder={ladder}");
+            Assert.Equal(1000, history!.Rating);
+            Assert.Equal(0, history.RatedGames);
+            var leaderboard = await client.GetFromJsonAsync<List<RankedChallengerResponse>>($"/api/leaderboard?ladder={ladder}");
+            Assert.All(leaderboard!, row => Assert.Null(row.Rank));
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/leaderboard?ladder=invalid")).StatusCode);
+    }
+
+    [Fact]
     public async Task MatchmakingUsesRecordedEloAndStartingRatingForNewcomers()
     {
         await using var factory = new RatingFactory();
@@ -139,11 +156,32 @@ public sealed class RatingContractTests
         AddMatch(db, Today.AddDays(-2), 1, 1, 2);
     });
 
+    [Fact]
+    public async Task NewDuelsHaveIndependentRatingsAndADailyPairCap()
+    {
+        await using var factory = new RatingFactory();
+        using var client = factory.CreateClient();
+        await Seed(factory);
+        await factory.SeedDatabaseAsync(db =>
+        {
+            for (var index = 0; index < 4; index++)
+                AddMatch(db, Today.AddDays(-2).AddHours(index), 1, 2, 1, ladder: "duels");
+        });
+        var rows = await client.GetFromJsonAsync<List<RankedChallengerResponse>>("/api/leaderboard?ladder=duels");
+        Assert.Equal(1, rows!.Single(row => row.Id == 1).Rank);
+        Assert.Equal(3, rows!.Single(row => row.Id == 1).RatedGames);
+        Assert.Equal(3, rows!.Single(row => row.Id == 2).RatedGames);
+        var ranked = await client.GetFromJsonAsync<RatingHistoryResponse>("/api/challenger/1/rating");
+        Assert.Equal(1, ranked!.RatedGames);
+        Assert.Equal(1016, ranked.Rating);
+    }
+
     private static void AddMatch(KfContext db, DateTime date, long first, long? second, int outcome,
-        MatchLifecycle lifecycle = MatchLifecycle.Finished)
+        MatchLifecycle lifecycle = MatchLifecycle.Finished, string? ladder = null)
     {
         var matchId = Guid.NewGuid();
-        db.Matches.Add(new PersistedMatch { Id = matchId, StartedAt = date, Lifecycle = lifecycle });
+        db.Matches.Add(new PersistedMatch { Id = matchId, StartedAt = date, Lifecycle = lifecycle,
+            IsUnranked = ladder is not null, AdditionalLadder = ladder });
         db.MatchParticipants.AddRange(
             new MatchParticipant { MatchId = matchId, Slot = 1, ChallengerId = first, FighterId = "first", DisplayName = "First" },
             new MatchParticipant { MatchId = matchId, Slot = 2, ChallengerId = second, FighterId = "second", DisplayName = "Second" });

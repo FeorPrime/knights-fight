@@ -31,11 +31,14 @@ public sealed class GameManager : IGameManager
         return game;
     }
 
-    public async Task<IGame> CreatePersistedGameAsync(
+    public Task<IGame> CreatePersistedGameAsync(
         string challenger1Id, string challenger2Id, string challenger1Name, string challenger2Name,
-        Func<IGame, Task> persist)
+        Func<IGame, Task> persist) =>
+        CreatePersistedGameAsync([new(challenger1Id, challenger1Name), new(challenger2Id, challenger2Name)], persist);
+
+    public async Task<IGame> CreatePersistedGameAsync(IReadOnlyList<FighterEntry> roster, Func<IGame, Task> persist)
     {
-        var game = BuildGame(challenger1Id, challenger2Id, challenger1Name, challenger2Name, null, null);
+        var game = new Engine.Game(roster, timeProvider: _timeProvider);
         await persist(game);
         Register(game);
         return game;
@@ -62,8 +65,7 @@ public sealed class GameManager : IGameManager
 
     private void Register(IGame game)
     {
-        IndexChallenger(game.Fighter1.Id, game.Id);
-        IndexChallenger(game.Fighter2.Id, game.Id);
+        foreach (var fighter in game.Fighters) IndexChallenger(fighter.Id, game.Id);
         _games[game.Id] = game;
     }
 
@@ -138,8 +140,7 @@ public sealed class GameManager : IGameManager
     {
         if (_games.TryRemove(gameId, out var game))
         {
-            UnindexChallenger(game.Fighter1.Id, gameId);
-            UnindexChallenger(game.Fighter2.Id, gameId);
+            foreach (var fighter in game.Fighters) UnindexChallenger(fighter.Id, gameId);
             return true;
         }
         return false;

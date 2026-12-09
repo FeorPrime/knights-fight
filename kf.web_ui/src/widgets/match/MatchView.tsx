@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { matchApi, type MatchEventFrame, type MatchState } from '@/entities/match';
+import { matchApi, matchFighters, matchWinner, type MatchEventFrame, type MatchState } from '@/entities/match';
 import { API_ORIGIN } from '@/shared/api/client';
 import { createSSE } from '@/shared/lib/sse';
 import { Board } from './Board';
@@ -199,7 +199,7 @@ function MatchViewer({ matchId, embedded }: { matchId: string | undefined; embed
             <header className="mb-4 flex flex-col items-start gap-2 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <div>
                     <h1 className="text-xl font-semibold text-slate-900 wrap-anywhere">
-                        {state.fighter1.name} vs {state.fighter2.name}
+                        {matchFighters(state).map(fighter => fighter.name).join(' vs ')}
                     </h1>
                     <p className="text-sm text-slate-500">
                         Turn {state.turnNumber} · {state.status === 'InProgress' ? 'Live' : state.status}
@@ -211,9 +211,8 @@ function MatchViewer({ matchId, embedded }: { matchId: string | undefined; embed
             </header>
 
             {finished && latestState && <p className="mb-3 font-semibold text-slate-800">
-                {latestState.winner === 'Fighter1' ? latestState.fighter1.name + ' won' :
-                    latestState.winner === 'Fighter2' ? latestState.fighter2.name + ' won' :
-                        latestState.winner === 'Draw' ? 'Draw' : 'Match finished'}
+                {matchWinner(latestState)?.name ? `${matchWinner(latestState).name} won` :
+                    latestState.winner === 'Draw' ? 'Draw' : 'Match finished'}
             </p>}
             <div className={fullscreen ? 'fixed inset-x-4 top-3 z-[51] mx-auto max-w-3xl' : 'mb-4'}>
                 <MatchHud state={state} />
@@ -307,7 +306,15 @@ function MatchResultSplash({ state, embedded }: { state: MatchState; embedded: b
         >
             <section className="m-auto w-full rounded-2xl border border-amber-300/50 bg-slate-900 p-3 text-white shadow-2xl wrap-anywhere sm:p-6">
                 <p className="text-sm font-semibold uppercase tracking-[0.3em] text-amber-300">Match complete</p>
-                {state.winner === 'Draw' ? (
+                {state.fighters ? (
+                    <>
+                        <h2 className="mt-2 text-2xl font-black">{matchWinner(state)?.name ? `${matchWinner(state).name} wins!` : 'Draw!'}</h2>
+                        <ol className="mt-4 grid grid-cols-2 gap-2">
+                            {[...(state.placements ?? [])].sort((first, second) => first.place - second.place).map(placement =>
+                                <li key={placement.fighterId}>#{placement.place} {matchFighters(state).find(fighter => fighter.id === placement.fighterId)?.name}</li>)}
+                        </ol>
+                    </>
+                ) : state.winner === 'Draw' ? (
                     <>
                         <h2 className="mt-2 text-2xl font-black sm:mt-4 sm:text-4xl">Draw!</h2>
                         <p className="mt-3 text-lg text-slate-200">{state.fighter1.name} and {state.fighter2.name} fought to a draw.</p>

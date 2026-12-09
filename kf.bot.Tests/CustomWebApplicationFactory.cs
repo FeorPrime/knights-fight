@@ -18,6 +18,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<KfContext>
         builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["UdpSettings:Port"] = "0",
+            ["TurnSettings:IntervalMs"] = "250",
+            ["Lobby:FreeForAllEnabled"] = "true",
             ["Lobby:WaitSeconds"] = "1",
             ["Lobby:PollIntervalMs"] = "25"
         }));

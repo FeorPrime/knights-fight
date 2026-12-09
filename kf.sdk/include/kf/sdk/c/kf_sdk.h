@@ -29,6 +29,9 @@ KF_SDK_API int kf_sdk_client_create_challenger(kf_sdk_client* client, const char
 KF_SDK_API int kf_sdk_client_login(kf_sdk_client* client, const char* name, const char* secret,
                                    kf_sdk_session* out, kf_sdk_error* error);
 KF_SDK_API int kf_sdk_client_lobby_join(kf_sdk_client* client, kf_sdk_lobby_join* out, kf_sdk_error* error);
+KF_SDK_API int kf_sdk_client_4ffa_join(kf_sdk_client* client, int ready, kf_sdk_lobby_join* out, kf_sdk_error* error);
+KF_SDK_API int kf_sdk_client_match_roster_json(kf_sdk_client* client, const char* match_id, char** out, kf_sdk_error* error);
+KF_SDK_API void kf_sdk_match_roster_json_free(char* json);
 typedef struct kf_sdk_open_duel {
     char id[40];
     char challenger[1024];

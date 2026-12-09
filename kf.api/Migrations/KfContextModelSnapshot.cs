@@ -94,7 +94,7 @@ namespace KnightFight.Api.Migrations
                         {
                             t.HasCheckConstraint("CK_MatchItemUses_Category", "\"Category\" IN ('Weapon', 'Offhand', 'Bonus')");
 
-                            t.HasCheckConstraint("CK_MatchItemUses_Slot", "\"FighterSlot\" IN (1, 2)");
+                            t.HasCheckConstraint("CK_MatchItemUses_Slot", "\"FighterSlot\" IN (1, 2, 3, 4)");
                         });
                 });
 
@@ -123,7 +123,7 @@ namespace KnightFight.Api.Migrations
 
                     b.ToTable("MatchParticipants", null, t =>
                         {
-                            t.HasCheckConstraint("CK_MatchParticipants_Slot", " \"Slot\" IN (1, 2) ");
+                            t.HasCheckConstraint("CK_MatchParticipants_Slot", " \"Slot\" IN (1, 2, 3, 4) ");
                         });
                 });
 
@@ -152,7 +152,7 @@ namespace KnightFight.Api.Migrations
                         {
                             t.HasCheckConstraint("CK_MatchResults_Credit", "(\"Fighter1CreditedId\" IS NULL AND \"Fighter2CreditedId\" IS NULL)\r\nOR (\"Fighter1CreditedId\" IS NOT NULL AND \"Fighter2CreditedId\" IS NOT NULL\r\n    AND \"Fighter1CreditedId\" <> \"Fighter2CreditedId\")");
 
-                            t.HasCheckConstraint("CK_MatchResults_Outcome", " \"Outcome\" IN (0, 1, 2) ");
+                            t.HasCheckConstraint("CK_MatchResults_Outcome", " \"Outcome\" IN (0, 1, 2, 3, 4) ");
                         });
                 });
 
@@ -185,6 +185,9 @@ namespace KnightFight.Api.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("AdditionalLadder")
+                        .HasColumnType("text");
 
                     b.Property<string>("InitialSnapshotJson")
                         .HasColumnType("jsonb");

@@ -24,6 +24,25 @@ public class LobbyMatchServiceTests
     }
 
     [Fact]
+    public async Task FourPlayerQueueStartsExactlyOnceAndExcludesRanked()
+    {
+        var names = new[] { "Alice", "Bob", "Carol", "Dan" };
+        foreach (var name in names)
+            await _seeds.ForceAdd(name, $"SEED-{name}");
+        for (var index = 0; index < 3; index++)
+        {
+            Assert.Equal(202, (await _service.QueueFreeForAllAsync(names[index], true, true)).Status);
+            _time.Advance(TimeSpan.FromSeconds(1));
+        }
+        Assert.Equal(409, await _service.SetRankedReadyAsync("Alice", true));
+        Assert.Empty(_games.GetAllGames());
+        var starts = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => _service.QueueFreeForAllAsync("Dan", true, true)));
+        var match = Assert.Single(_games.GetAllGames());
+        Assert.All(starts, start => Assert.Equal(match.Id, start.Match?.Id));
+        Assert.Equal(names, match.Fighters.Select(fighter => fighter.Id));
+    }
+
+    [Fact]
     public async Task TryStartMatches_OneReadyPlayer_StartsNothing()
     {
         await Ready("Alice");

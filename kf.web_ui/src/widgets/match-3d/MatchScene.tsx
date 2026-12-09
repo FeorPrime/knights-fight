@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AttackedSquare, MatchEvent, MatchState, Position } from '@/entities/match';
-import { BOARD_SIZE } from '@/entities/match';
+import { BOARD_SIZE, matchFighters } from '@/entities/match';
 import { boardToWorld, facingRotation, isBonusVisible } from './coordinates';
 
 const THREE_MODULE = import('three');
@@ -120,10 +120,10 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
 
                 const knights = new Map<string, import('three').Group>();
                 const current = latest.current;
-                const knightSpecs = [
-                    { fighter: current.state.fighter1, color: 0xe45161, accent: 0xffc7a7 },
-                    { fighter: current.state.fighter2, color: 0x4a9fe3, accent: 0xc0efff },
-                ];
+                const knightSpecs = matchFighters(current.state).map((fighter, slot) => ({ fighter,
+                    color: [0xe45161, 0x4a9fe3, 0x31a86f, 0xd9953e][slot],
+                    accent: [0xffc7a7, 0xc0efff, 0xb8f5d2, 0xffe1a5][slot],
+                }));
                 const attackMaterials = new Map(knightSpecs.map(({ fighter, color }) =>
                     [fighter.id, createAttackMaterial(color)] as const));
                 const fallbackAttackMaterial = createAttackMaterial(0xf04444);
@@ -190,15 +190,17 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                     }
                     const progress = current.reducedMotion ? 1 : Math.min((now - transition.current.startedAt) / 420, 1);
                     const transitionPrevious = transition.current.previousState;
-                    placeKnight(knights.get(currentState.fighter1.id), currentState.fighter1, transitionPrevious?.fighter1.position, progress);
-                    placeKnight(knights.get(currentState.fighter2.id), currentState.fighter2, transitionPrevious?.fighter2.position, progress);
+                    const currentFighters = matchFighters(currentState);
+                    const previousFighters = transitionPrevious ? matchFighters(transitionPrevious) : [];
+                    for (const fighter of currentFighters)
+                        placeKnight(knights.get(fighter.id), fighter, previousFighters.find(other => other.id === fighter.id)?.position, progress);
                     placeBoundary(boundary, currentState, transitionPrevious, progress);
                     updateBonuses(THREE, bonusGroup, bonusGeometry, bonusMaterials, currentState);
                     updateAttacks(THREE, attackGroup, attackGeometry, attackMaterials, fallbackAttackMaterial, current.attackedSquares);
                     const currentHighlight = current.highlight && current.highlight.until > now ? current.highlight : null;
                     for (const [id, knight] of knights) {
                         knight.scale.setScalar(currentHighlight?.fighterId === id && ['hit', 'attack'].includes(currentHighlight.kind) ? 1.16 : 1);
-                        knight.rotation.y = facingRotation(id === currentState.fighter1.id ? currentState.fighter1.direction : currentState.fighter2.direction);
+                        knight.rotation.y = facingRotation(currentFighters.find(fighter => fighter.id === id)?.direction ?? 'North');
                         knight.rotation.z = currentHighlight?.fighterId === id && currentHighlight.kind === 'death' ? Math.PI / 2 : 0;
                         setKnightMaterialColor(THREE, knight, currentHighlight?.fighterId === id && ['hit', 'shield'].includes(currentHighlight.kind));
                     }
@@ -283,7 +285,7 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
         <div ref={containerRef} className={`relative overflow-hidden rounded-lg border border-slate-700 bg-slate-950 ${fullscreen ? 'aspect-square h-[min(90vh,90vw)] w-[min(90vh,90vw)]' : 'aspect-square w-full'}`} data-testid="match-3d-scene">
             <canvas
                 ref={canvasRef}
-                aria-label={`3D battlefield, turn ${state.turnNumber}. ${state.fighter1.name} versus ${state.fighter2.name}.`}
+                aria-label={`3D battlefield, turn ${state.turnNumber}. ${matchFighters(state).map(fighter => fighter.name).join(' versus ')}.`}
                 role="img"
                 data-testid="match-3d-canvas"
                 className="block h-full w-full touch-none cursor-grab active:cursor-grabbing"
@@ -295,7 +297,7 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                 </button>
             </div>
             {failed && <p className="absolute inset-0 grid place-items-center bg-slate-950 text-sm text-white">3D renderer unavailable. Showing the 2D battlefield.</p>}
-            <span className="sr-only">{state.fighter1.name} at {state.fighter1.position.x}, {state.fighter1.position.y}. {state.fighter2.name} at {state.fighter2.position.x}, {state.fighter2.position.y}.</span>
+            <span className="sr-only">{matchFighters(state).map(fighter => `${fighter.name} at ${fighter.position.x}, ${fighter.position.y}.`).join(' ')}</span>
         </div>
     );
 }

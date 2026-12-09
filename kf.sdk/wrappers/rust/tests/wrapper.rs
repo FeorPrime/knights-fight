@@ -1,12 +1,15 @@
-//! The wrapper's test surface. None of it needs a server: the only network
-//! call points at a closed port.
+//! The wrapper's test surface. It needs no external server.
 
 use kf_sdk::ffi;
 use kf_sdk::{
     abi_version, frame_to_json, match_state_to_json, BonusType, Client, Command, Config, Direction,
     Fighter, Frame, MainWeapon, MatchState, OffhandItem, Position, SdkError, Status,
 };
+use std::io::{BufRead, BufReader, Write};
 use std::mem::{offset_of, size_of};
+use std::net::TcpListener;
+use std::thread;
+use std::time::Duration;
 
 fn fighter(name: &str) -> Fighter {
     Fighter {
@@ -65,6 +68,70 @@ fn a_transport_failure_is_a_transport_failure() {
     assert_eq!(error.code, Status::Transport, "{}", error.message);
     assert!(error.http_status == 0 || error.http_status >= 400);
     assert!(!error.message.is_empty());
+}
+
+#[test]
+fn the_4ffa_queue_requires_a_session() {
+    let client = Client::open(Config::default()).expect("the client opens");
+    for ready in [true, false] {
+        let error = client
+            .join_free_for_all(ready)
+            .expect_err("the queue requires login");
+        assert_eq!(error.code, Status::Unauthorised);
+    }
+}
+
+#[test]
+fn roster_json_keeps_all_four_fighters() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind a local server");
+    let address = listener.local_addr().expect("get the local address");
+    let body = r#"{"fighters":[{"name":"Épée"},{"name":"Shield"},{"name":"Spear"},{"name":"Axe"}]}"#;
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept the SDK request");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("set request timeout");
+        let mut reader = BufReader::new(&mut stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).expect("read the request line");
+        assert!(line.starts_with("GET /api/match/match-4/state?roster=1 "));
+        loop {
+            line.clear();
+            let count = reader.read_line(&mut line).expect("read request headers");
+            assert_ne!(count, 0, "request ended before the blank line");
+            if line == "\r\n" {
+                break;
+            }
+        }
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body,
+        )
+        .expect("send the roster response");
+    });
+
+    let client = Client::open(Config {
+        base_url: format!("http://{address}/api"),
+        ..Config::default()
+    })
+    .expect("the client opens");
+    let json = client
+        .match_roster_json("match-4")
+        .expect("the roster is returned");
+    server.join().expect("the request succeeds");
+    assert_eq!(json, body);
+}
+
+#[test]
+fn roster_json_rejects_a_nul_in_the_match_id() {
+    let client = Client::open(Config::default()).expect("the client opens");
+    let error = client
+        .match_roster_json("match\0id")
+        .expect_err("a NUL cannot be passed to the C ABI");
+    assert_eq!(error.code, Status::Protocol);
+    assert!(error.message.contains("NUL"));
 }
 
 #[test]

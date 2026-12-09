@@ -26,7 +26,7 @@ public sealed class ChallengerStatsGet(IDbContextFactory<KfContext> factory, Tim
         if (challenger is null)
             return Results.NotFound();
 
-        var periodMatches = period.Filter(db.Matches.AsNoTracking());
+        var periodMatches = period.Filter(db.Matches.AsNoTracking()).Where(match => match.AdditionalLadder != "4ffa");
         var appearances = from player in db.MatchParticipants.AsNoTracking()
                           join match in periodMatches on player.MatchId equals match.Id
                           where player.ChallengerId == id

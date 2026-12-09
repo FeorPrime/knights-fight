@@ -1,3 +1,7 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace Kf.Sdk;
 
 /// <summary>
@@ -6,6 +10,29 @@ namespace Kf.Sdk;
 /// </summary>
 public sealed class Client : IDisposable
 {
+    private static readonly JsonSerializerOptions RosterJson = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public LobbyJoin JoinFreeForAll(bool ready = true)
+    {
+        if (NativeMethods.kf_sdk_client_4ffa_join(Handle, ready ? 1 : 0, out var join, out var error) != 0)
+            throw error.ToException();
+        return Kf.Sdk.LobbyJoin.FromNative(join);
+    }
+
+    public MatchState MatchRoster(string id)
+    {
+        if (NativeMethods.kf_sdk_client_match_roster_json(Handle, id, out var pointer, out var error) != 0)
+            throw error.ToException();
+        try
+        {
+            return JsonSerializer.Deserialize<MatchState>(Marshal.PtrToStringUTF8(pointer)!, RosterJson)
+                ?? throw new JsonException("Match state is missing.");
+        }
+        finally { NativeMethods.kf_sdk_match_roster_json_free(pointer); }
+    }
     private IntPtr _handle;
     private bool _disposed;
 

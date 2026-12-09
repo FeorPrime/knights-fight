@@ -31,6 +31,7 @@ public interface IGame
 
     Fighter Fighter1 { get; }
     Fighter Fighter2 { get; }
+    IReadOnlyList<Fighter> Fighters { get; }
     IReadOnlyList<BonusEntity> Bonuses { get; }
 
     bool HasChallenger(string challengerId);

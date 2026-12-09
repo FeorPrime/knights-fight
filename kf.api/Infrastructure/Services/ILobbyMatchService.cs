@@ -8,13 +8,14 @@ public sealed record StartedMatch(
     string Challenger1,
     string Challenger2,
     string Status,
-    DateTime StartedAt)
+    DateTime StartedAt,
+    IReadOnlyList<string>? Fighters = null)
 {
     /// <summary>
     /// The opponent of the given player, or null when they are not part of this match.
     /// </summary>
     public string? OpponentFor(string playerName) =>
-        string.Equals(Challenger1, playerName, StringComparison.OrdinalIgnoreCase) ? Challenger2
+        Fighters is not null ? null : string.Equals(Challenger1, playerName, StringComparison.OrdinalIgnoreCase) ? Challenger2
         : string.Equals(Challenger2, playerName, StringComparison.OrdinalIgnoreCase) ? Challenger1
         : null;
 }

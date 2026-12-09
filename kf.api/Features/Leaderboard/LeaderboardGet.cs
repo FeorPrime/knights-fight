@@ -26,10 +26,12 @@ public class LeaderboardGet(IDbContextFactory<KfContext> factory, RatingService 
             return Results.BadRequest(new { message = "sort must be rating or points." });
         if (!StatsPeriod.TryResolve(request.Period, out var period, time)) return Results.BadRequest();
         var byPoints = request.Sort == "points" || period.Start is not null;
+        if (!RatingService.IsLadder(request.Ladder) || (byPoints && request.Ladder is not (null or "ranked")))
+            return Results.BadRequest(new { message = "Use ranked, duels, or 4ffa; points and period filters apply to ranked only." });
         await using var ctx = await factory.CreateDbContextAsync();
         var challengers = await ctx.Challengers.AsNoTracking()
             .Select(c => new { c.Id, c.ChallengerName, c.Wins, c.Loses, c.Draws }).ToListAsync();
-        var snapshot = await ratings.ReadAsync();
+        var snapshot = await ratings.ReadAsync(ladder: request.Ladder);
         var periodRecords = period.Start is null ? null : await (
             from match in period.Filter(ctx.Matches.AsNoTracking().Where(match => !match.IsUnranked))
             join result in ctx.MatchResults.AsNoTracking() on match.Id equals result.MatchId
@@ -54,6 +56,12 @@ public class LeaderboardGet(IDbContextFactory<KfContext> factory, RatingService 
             var wins = periodRecords is null ? challenger.Wins : periodRecord?.Wins ?? 0;
             var losses = periodRecords is null ? challenger.Loses : periodRecord?.Losses ?? 0;
             var draws = periodRecords is null ? challenger.Draws : periodRecord?.Draws ?? 0;
+            if (request.Ladder is "duels" or "4ffa")
+            {
+                wins = player.Results.Count(result => result.Result == "Win");
+                draws = player.Results.Count(result => result.Result == "Draw");
+                losses = player.Games - wins - draws;
+            }
             var games = wins + losses + draws;
             return new RankedChallengerResponse(challenger.Id, challenger.ChallengerName, null,
                 wins, losses, wins * 3 + draws,

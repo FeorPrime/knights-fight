@@ -4,6 +4,9 @@ namespace KnightFight.Api.Models.Requests;
 
 public record GetLeaderboardRequest
 {
+    [FromQuery(Name = "ladder")]
+    public string? Ladder { get; init; }
+
     [FromQuery(Name = "limit")]
     public int? Limit { get; init; }
 

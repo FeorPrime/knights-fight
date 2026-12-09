@@ -23,7 +23,7 @@ public sealed partial class LobbyMatchService(
         await _gate.WaitAsync();
         try
         {
-            var lobby = await seedsProvider.GetLobbyUsers();
+            var lobby = await ReadSessionsAsync();
             var now = _timeProvider.GetUtcNow().UtcDateTime;
 
             // A challenger who is already fighting is not eligible for a new match, and their
@@ -31,7 +31,7 @@ public sealed partial class LobbyMatchService(
             var ready = new List<MatchCandidate>(lobby.Count);
             foreach (var user in lobby)
             {
-                if (!user.IsReady || HasOpenDuel(user.Name))
+                if (!user.IsReady || HasOpenDuel(user.Name) || _ffaQueue.ContainsKey(user.Name))
                 {
                     continue;
                 }
@@ -111,6 +111,8 @@ public sealed partial class LobbyMatchService(
         {
             return null;
         }
+
+        if (game.Fighters.Count == 4) return FreeForAllMatch(game);
 
         var opponent = string.Equals(game.Fighter1.Id, challengerName, StringComparison.OrdinalIgnoreCase)
             ? game.Fighter2.Name

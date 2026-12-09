@@ -437,7 +437,7 @@ int kf_sdk_client_duel_wait(kf_sdk_client* client, const char* id, kf_sdk_lobby_
     return enterDuel(client, id, out, error, true);
 }
 
-int kf_sdk_client_lobby_join(kf_sdk_client* client, kf_sdk_lobby_join* out, kf_sdk_error* error) {
+static int joinQueue(kf_sdk_client* client, kf_sdk_lobby_join* out, kf_sdk_error* error, bool freeForAll, bool ready) {
     clearError(error);
     if (client == nullptr) {
         reportError(error, nullArgument());
@@ -445,7 +445,7 @@ int kf_sdk_client_lobby_join(kf_sdk_client* client, kf_sdk_lobby_join* out, kf_s
     }
 
     try {
-        const auto joined = client->facade->joinLobby();
+        const auto joined = freeForAll ? client->facade->joinFreeForAll(ready) : client->facade->joinLobby();
         if (!joined) {
             reportError(error, joined.error());
             return statusOf(joined.error().code);
@@ -465,6 +465,44 @@ int kf_sdk_client_lobby_join(kf_sdk_client* client, kf_sdk_lobby_join* out, kf_s
         reportError(error, kf::makeError(kf::ErrorCode::Transport, e.what()));
         return KF_SDK_ERR_TRANSPORT;
     }
+}
+
+int kf_sdk_client_lobby_join(kf_sdk_client* client, kf_sdk_lobby_join* out, kf_sdk_error* error) {
+    return joinQueue(client, out, error, false, true);
+}
+
+int kf_sdk_client_4ffa_join(kf_sdk_client* client, int ready, kf_sdk_lobby_join* out, kf_sdk_error* error) {
+    return joinQueue(client, out, error, true, ready != 0);
+}
+
+int kf_sdk_client_match_roster_json(kf_sdk_client* client, const char* match_id, char** out, kf_sdk_error* error) {
+    clearError(error);
+    if (out != nullptr) *out = nullptr;
+    if (client == nullptr || match_id == nullptr || out == nullptr) {
+        reportError(error, nullArgument());
+        return KF_SDK_ERR_PROTOCOL;
+    }
+    try {
+        auto json = client->facade->matchRosterJson(match_id);
+        if (!json) {
+            reportError(error, json.error());
+            return statusOf(json.error().code);
+        }
+        auto buffer = std::make_unique<char[]>(json->size() + 1);
+        std::memcpy(buffer.get(), json->c_str(), json->size() + 1);
+        *out = buffer.release();
+        return KF_SDK_OK;
+    } catch (const std::bad_alloc&) {
+        reportError(error, kf::makeError(kf::ErrorCode::OutOfMemory, "The SDK ran out of memory."));
+        return KF_SDK_ERR_OUT_OF_MEMORY;
+    } catch (const std::exception& exception) {
+        reportError(error, kf::makeError(kf::ErrorCode::Transport, exception.what()));
+        return KF_SDK_ERR_TRANSPORT;
+    }
+}
+
+void kf_sdk_match_roster_json_free(char* json) {
+    delete[] json;
 }
 
 int kf_sdk_client_lobby_status(kf_sdk_client* client, kf_sdk_lobby_status* out,

@@ -10,14 +10,13 @@ public class MatchHistoryGet(MatchHistoryStore history) : ApiMethod(ApiMap.Match
 
     [Tags("Match")]
     [EndpointSummary("Get the turn history of a match")]
-    private async Task<IResult> GetHistory(string id)
+    private async Task<IResult> GetHistory(string id, HttpContext context)
     {
         if (!Guid.TryParse(id, out var matchId))
             return Results.NotFound(new { message = $"Match {id} not found." });
 
-        var frames = await history.GetHistoryAsync(matchId);
-        if (frames.Count == 0 && await history.GetMatchAsync(matchId) is null)
+        if (await history.GetMatchAsync(matchId, context.Request.Query[ApiMap.Match.ROSTER_QUERY] == "1") is null)
             return Results.NotFound(new { message = $"Match {id} not found." });
-        return Results.Ok(frames);
+        return Results.Ok(await history.GetHistoryAsync(matchId));
     }
 }

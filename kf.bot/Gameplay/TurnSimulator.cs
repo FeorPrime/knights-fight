@@ -12,23 +12,49 @@ namespace KnightFight.Bot;
 // Each rollout uses the production engine, including pickup, utility, ring and shrink ordering.
 internal static class TurnSimulator
 {
+    private static readonly Command?[] FreeForAllActions =
+        [null, Command.Move, Command.TurnLeft, Command.TurnRight, Command.HitMain, Command.HitOff];
+
+    public static Command? ChooseFreeForAll(MatchState state, string name)
+    {
+        if (state.Fighters is not { Count: 4 } roster) return null;
+        var self = roster.FirstOrDefault(fighter => string.Equals(fighter.Id, name, StringComparison.OrdinalIgnoreCase));
+        if (self is not { IsAlive: true }) return null;
+        var opponents = roster.Where(fighter => fighter.IsAlive && fighter.Id != self.Id).ToArray();
+        if (opponents.Length == 0) return null;
+
+        return FreeForAllActions.Select(action => (Action: action, Score: FreeForAllActions.Min(response =>
+        {
+            var bounds = new KnightFight.Game.Common.BoardBounds(state.BoundsMin.X, state.BoundsMax.X, state.BoundsMin.Y, state.BoundsMax.Y);
+            var game = new KnightFight.Game.Engine.Game(roster.Select(fighter => new FighterEntry(fighter.Id, fighter.Name)).ToArray(),
+                config: new GameConfig { TurnsPerShrink = int.MaxValue }, restoredBonuses: RestoreBonuses(state));
+            for (var slot = 0; slot < roster.Count; slot++) CopyFighter(roster[slot], game.Fighters[slot]);
+            game.EnqueueAction(self.Id, Action(action));
+            foreach (var opponent in opponents) game.EnqueueAction(opponent.Id, Action(response));
+            var snapshot = game.CalculateTurn().StateAfterTurn;
+            var mine = snapshot.Fighters.Single(fighter => fighter.Id == self.Id);
+            if (!mine.IsAlive) return -1000.0;
+            var nextBounds = (state.TurnNumber + 1) % 5 == 0 ? bounds.Shrink(1) : bounds;
+            var outsidePenalty = nextBounds.Contains(mine.Position) ? 0 : mine.HitPoints == 1 ? 1000 : 60;
+            var inflicted = opponents.Sum(opponent => opponent.HitPoints - snapshot.Fighters.Single(fighter => fighter.Id == opponent.Id).HitPoints);
+            var centerDistance = Math.Abs(mine.Position.X - (bounds.MinX + bounds.MaxX) / 2.0) +
+                Math.Abs(mine.Position.Y - (bounds.MinY + bounds.MaxY) / 2.0);
+            var threatDistance = snapshot.Fighters.Where(fighter => fighter.Id != self.Id && fighter.IsAlive)
+                .Select(fighter => mine.Position.ChebyshevDistance(fighter.Position)).DefaultIfEmpty(0).Min();
+            return mine.HitPoints * 20 + inflicted * 15 - outsidePenalty - centerDistance - threatDistance * 0.1;
+        }))).OrderByDescending(choice => choice.Score).First().Action;
+    }
+
     public static (MatchState State, bool FieldDamage) Resolve(
         MatchState state, bool first, Command? command, Command? opponent)
     {
-        var bonuses = state.Bonuses.Select(bonus => new KnightFight.Game.Bonuses.BonusEntity(
-            (EngineBonus)bonus.Type, new(bonus.Position.X, bonus.Position.Y), bonus.HitPoints,
-            Guid.TryParse(bonus.Id, out var id) ? id : null)
-        {
-            HitPoints = bonus.HitPoints,
-            IsCollected = bonus.IsCollected
-        }).ToArray();
         var config = new GameConfig
         {
             InitialBounds = new(state.BoundsMin.X, state.BoundsMax.X, state.BoundsMin.Y, state.BoundsMax.Y),
             TurnsPerShrink = (state.TurnNumber + 1) % 5 == 0 ? 1 : int.MaxValue
         };
         var game = new KnightFight.Game.Engine.Game("first", "second", state.Fighter1.Name,
-            state.Fighter2.Name, config, restoredBonuses: bonuses);
+            state.Fighter2.Name, config, restoredBonuses: RestoreBonuses(state));
         CopyFighter(state.Fighter1, game.Fighter1);
         CopyFighter(state.Fighter2, game.Fighter2);
         game.EnqueueAction(first ? "first" : "second", Action(command));
@@ -53,6 +79,15 @@ internal static class TurnSimulator
         }, result.Events.Any(e => e.EventType == "OutOfBoundsDamage" &&
             e.SubjectId == (first ? "first" : "second")));
     }
+
+    private static KnightFight.Game.Bonuses.BonusEntity[] RestoreBonuses(MatchState state) =>
+        state.Bonuses.Select(bonus => new KnightFight.Game.Bonuses.BonusEntity(
+            (EngineBonus)bonus.Type, new(bonus.Position.X, bonus.Position.Y), bonus.HitPoints,
+            Guid.TryParse(bonus.Id, out var id) ? id : null)
+        {
+            HitPoints = bonus.HitPoints,
+            IsCollected = bonus.IsCollected
+        }).ToArray();
 
     private static EngineAction Action(Command? command) =>
         command is { } value ? (EngineAction)((int)value + 1) : EngineAction.Wait;

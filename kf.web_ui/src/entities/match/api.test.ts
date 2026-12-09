@@ -58,11 +58,11 @@ describe('matchApi', () => {
 
         expect(state.matchId).toBe('abc-123');
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(requestedUrl(fetchMock)).toBe('http://localhost/api/match/abc-123/state');
+        expect(requestedUrl(fetchMock)).toBe('http://localhost/api/match/abc-123/state?roster=1');
     });
 
     it('builds the URL of the event stream', () => {
-        expect(matchApi.streamUrl('abc-123')).toBe('/api/match/abc-123/stream');
+        expect(matchApi.streamUrl('abc-123')).toBe('/api/match/abc-123/stream?roster=1');
     });
 
     it('reads match history from the history endpoint', async () => {
@@ -70,6 +70,6 @@ describe('matchApi', () => {
         const fetchMock = stubFetch(frames);
 
         expect(await matchApi.getHistory('abc-123')).toEqual(frames);
-        expect(requestedUrl(fetchMock)).toBe('http://localhost/api/match/abc-123/history');
+        expect(requestedUrl(fetchMock)).toBe('http://localhost/api/match/abc-123/history?roster=1');
     });
 });
