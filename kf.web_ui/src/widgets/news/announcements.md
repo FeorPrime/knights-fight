@@ -1,3 +1,7 @@
+2026-12-10 | Ranked bot deployment
+The bot installer generates local credentials and automatically registers new ranked challengers on startup.
+Operators can run Goose, Donkey, and Evolution in Ranked from a dedicated Compose stack and receive updates directly from Harbor's latest bot image. Dragon is reserved for unranked duels and stays offline by default.
+
 2026-12-10 | Release manifests in Harbor
 Version tags publish the resolved game image digests to Harbor for production deployment.
 

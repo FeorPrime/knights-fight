@@ -1,0 +1,47 @@
+name: knightfight-bots
+
+x-bot: &bot
+  image: ${BOT_IMAGE:-registry.knights-fight.ru/knights-fight/bot:latest}
+  pull_policy: always
+  entrypoint: ["dotnet", "/app/kf.bot.dll"]
+  command: ["run", "/config/bot.json", "--adopt"]
+  restart: unless-stopped
+
+x-config: &config
+  type: bind
+  target: /config/bot.json
+  read_only: true
+  bind:
+    create_host_path: false
+
+services:
+  goose:
+    <<: *bot
+    volumes:
+      - <<: *config
+        source: ../../bots/goose.json
+
+  donkey:
+    <<: *bot
+    volumes:
+      - <<: *config
+        source: ../../bots/donkey.json
+
+  evolution:
+    <<: *bot
+    volumes:
+      - <<: *config
+        source: ../../bots/evolution.json
+      - evolution-weights:/weights
+
+  dragon:
+    <<: *bot
+    profiles: [dragon]
+    command: ["duel", "open", "/config/bot.json"]
+    restart: "no"
+    volumes:
+      - <<: *config
+        source: ../../bots/dragon.json
+
+volumes:
+  evolution-weights:

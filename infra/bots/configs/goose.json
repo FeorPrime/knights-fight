@@ -1,0 +1,8 @@
+{
+  "name": "Goose",
+  "secret": "",
+  "apiUrl": "https://knights-fight.ru/api",
+  "udpHost": null,
+  "udpPort": 5050,
+  "strategy": "adaptive"
+}

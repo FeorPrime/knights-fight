@@ -109,6 +109,15 @@ jobs:
           push: true
           tags: ${{ steps.existing.outputs.bot_ref }}
 
+      - name: Publish bot latest tag
+        shell: bash
+        env:
+          BOT_DIGEST: ${{ steps.bot.outputs.digest || steps.existing.outputs.bot_digest }}
+        run: |
+          set -euo pipefail
+          [[ "$BOT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools create --prefer-index=false --tag "$IMAGE_ROOT/bot:latest" "$IMAGE_ROOT/bot@$BOT_DIGEST"
+
       - name: Record release image digests
         env:
           API_DIGEST: ${{ steps.api.outputs.digest || steps.existing.outputs.api_digest }}

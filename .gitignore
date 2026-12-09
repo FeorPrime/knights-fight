@@ -20,6 +20,7 @@ bin/
 certs/
 *.swp
 bots/
+!/infra/bots/
 *.weights.sqlite3*
 __pycache__/
 .pytest_cache/

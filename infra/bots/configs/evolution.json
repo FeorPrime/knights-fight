@@ -1,0 +1,9 @@
+{
+  "name": "Evolution",
+  "secret": "",
+  "apiUrl": "https://knights-fight.ru/api",
+  "udpHost": null,
+  "udpPort": 5050,
+  "strategy": "decisionTree",
+  "weightsPath": "/weights/evolution.sqlite3"
+}
