@@ -1,7 +1,6 @@
 # Build the SDK from source
 
-The ZIP contains precompiled libraries for the platform named in `INSTALL.txt`
-and a standalone CMake project in `source/`. Run these commands from the
+The ZIP contains a standalone CMake project in `source/`. Run these commands from the
 extracted ZIP directory. You need CMake 3.28 or later, Git, a C++23 compiler
 and standard library with `std::expected`, OpenSSL, and libcurl. CMake fetches
 the pinned cpr and nlohmann/json releases from their public repositories on

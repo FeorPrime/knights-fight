@@ -1,7 +1,9 @@
+import { useTranslation } from '@/shared/lib/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/shared/lib/cn';
 
 export function ApiStatus() {
+    const { t } = useTranslation();
     const { status } = useQuery({
         queryKey: ['api-health'],
         queryFn: async ({ signal }) => {
@@ -18,8 +20,8 @@ export function ApiStatus() {
         retry: false,
     });
 
-    const label = status === 'success' ? 'API online'
-        : status === 'error' ? 'API under maintenance' : 'Checking API…';
+    const label = status === 'success' ? t('API online', 'API доступен')
+        : status === 'error' ? t('API under maintenance', 'API на обслуживании') : t('Checking API…', 'Проверка API…');
 
     return (
         <span

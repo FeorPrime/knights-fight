@@ -27,12 +27,11 @@ KnightFight SDK for $platform
 
 Use CMake 3.28 or later and a compatible C++23 compiler and standard library.
 Install the platform's OpenSSL and libcurl development packages.
-Pass this extracted directory to your project with -DCMAKE_PREFIX_PATH.
-Call find_package(kf.sdk CONFIG REQUIRED) and link kf::sdk (C++) or
-kf::sdk_c (C ABI). The shared library is in lib/ on Unix.
-See docs/getting-started.md for examples.
-To compile for your own platform, use the CMake project in source/.
+Build and install the SDK from the CMake project in source/.
 See docs/build-from-source.md for macOS, Windows, and Linux commands.
+See docs/build-from-source.ru.md for the Russian build guide.
+Then point -DCMAKE_PREFIX_PATH to the install prefix and link kf::sdk (C++)
+or kf::sdk_c (C ABI). See docs/getting-started.md for examples.
 INSTALL
 
 (cd "$scratch" && cmake -E tar cf downloads/kf-sdk.zip --format=zip "kf-sdk-$platform")

@@ -1,3 +1,6 @@
+2026-12-09 | Guided bot setup in English and Russian
+Use Build a bot to choose an operating system and programming language, build the SDK, and start your first bot. Switch the site language to read any of the 13 SDK guides in Russian.
+
 2026-12-09 | Fresh database setup
 New KnightFight installations create the current PostgreSQL schema in one migration.
 

@@ -1,3 +1,4 @@
+import { useTranslation } from '@/shared/lib/i18n';
 import { useState } from 'react';
 
 const STORAGE_KEY = 'knight-fight-theme';
@@ -9,6 +10,7 @@ function readTheme(): Theme {
 }
 
 export function ThemeSelect() {
+    const { t } = useTranslation();
     const [theme, setTheme] = useState(readTheme);
 
     function changeTheme(next: Theme) {
@@ -27,14 +29,14 @@ export function ThemeSelect() {
 
     return (
         <select
-            aria-label="Theme"
+            aria-label={t('Theme', 'Тема')}
             value={theme}
             onChange={(event) => changeTheme(event.currentTarget.value as Theme)}
             className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-700"
         >
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
+            <option value="system">{t('System', 'Системная')}</option>
+            <option value="light">{t('Light', 'Светлая')}</option>
+            <option value="dark">{t('Dark', 'Тёмная')}</option>
         </select>
     );
 }

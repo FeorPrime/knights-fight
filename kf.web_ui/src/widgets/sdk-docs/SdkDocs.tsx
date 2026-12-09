@@ -1,32 +1,40 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useTranslation } from '@/shared/lib/i18n';
+import type { Language } from '@/shared/lib/i18n';
+import { BotGuide } from './BotGuide';
 import { useQuery } from '@tanstack/react-query';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 const sdkDocuments = [
-    ['README.md', 'Documentation index'],
-    ['getting-started.md', 'Getting started'],
-    ['build-from-source.md', 'Build from source'],
-    ['client.md', 'Client facade'],
-    ['configuration.md', 'Configuration'],
-    ['protocol.md', 'Protocol and models'],
-    ['http.md', 'HTTP and event streams'],
-    ['udp.md', 'UDP'],
-    ['crypto.md', 'Cryptography'],
-    ['errors.md', 'Errors'],
-    ['c-abi.md', 'C ABI'],
-    ['wrappers.md', 'Language wrappers'],
-    ['status.md', 'SDK status'],
+    ['README.md', 'Documentation index', 'Оглавление'],
+    ['getting-started.md', 'Getting started', 'Начало работы'],
+    ['build-from-source.md', 'Build from source', 'Сборка из исходников'],
+    ['client.md', 'Client facade', 'Клиент SDK'],
+    ['configuration.md', 'Configuration', 'Конфигурация'],
+    ['protocol.md', 'Protocol and models', 'Протокол и модели'],
+    ['http.md', 'HTTP and event streams', 'HTTP и потоки событий'],
+    ['udp.md', 'UDP', 'UDP'],
+    ['crypto.md', 'Cryptography', 'Криптография'],
+    ['errors.md', 'Errors', 'Ошибки'],
+    ['c-abi.md', 'C ABI', 'C ABI'],
+    ['wrappers.md', 'Language wrappers', 'Языковые обёртки'],
+    ['status.md', 'SDK status', 'Состояние SDK'],
 ] as const;
 
 type DocumentFile = typeof sdkDocuments[number][0];
 const linkClass = 'text-sm font-medium text-blue-700 hover:underline';
 
+function documentUrl(file: DocumentFile, language: Language) {
+    return '/sdk/docs/' + (language === 'ru' ? file.replace(/\.md$/, '.ru.md') : file);
+}
+
 function DocumentReader({ file, open }: { file: DocumentFile; open: (file: DocumentFile) => void }) {
+    const { language, t } = useTranslation();
     const { data, isPending, isError, refetch } = useQuery({
-        queryKey: ['sdk-document', file],
+        queryKey: ['sdk-document', language, file],
         queryFn: async ({ signal }) => {
-            const response = await fetch(`/sdk/docs/${file}`, { signal });
+            const response = await fetch(documentUrl(file, language), { signal });
             if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
                 throw new Error('Could not load the SDK guide.');
             }
@@ -36,11 +44,11 @@ function DocumentReader({ file, open }: { file: DocumentFile; open: (file: Docum
         retry: false,
     });
 
-    if (isPending) return <p role="status">Loading guide…</p>;
+    if (isPending) return <p role="status">{t('Loading guide…', 'Загрузка руководства…')}</p>;
     if (isError) return (
         <p role="alert">
-            Could not load the guide.{' '}
-            <button type="button" className={linkClass} onClick={() => void refetch()}>Try again</button>
+            {t('Could not load the guide.', 'Не удалось загрузить руководство.')}{' '}
+            <button type="button" className={linkClass} onClick={() => void refetch()}>{t('Try again', 'Повторить')}</button>
         </p>
     );
 
@@ -51,14 +59,18 @@ function DocumentReader({ file, open }: { file: DocumentFile; open: (file: Docum
                 skipHtml
                 components={{
                     a: ({ href, children }) => {
-                        const target = sdkDocuments.find(([name]) => name === href);
+                        const [path, fragment] = (href ?? '').split('#', 2);
+                        if (path === 'kf-sdk-usage-guide.pptx' || path === 'kf-sdk-usage-guide.ru.pptx') {
+                            return <a href={'/sdk/docs/' + path} download>{children}</a>;
+                        }
+                        const target = sdkDocuments.find(([name]) => name === path?.replace(/\.ru\.md$/, '.md'));
                         return target
-                            ? <a href={`/sdk/docs/${target[0]}`} onClick={(event) => {
-                                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                            ? <a href={documentUrl(target[0], language) + (fragment ? '#' + fragment : '')} onClick={(event) => {
+                                if (fragment || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                                 event.preventDefault();
                                 open(target[0]);
                             }}>{children}</a>
-                            : <a href={href}>{children}</a>;
+                            : <a href={href?.startsWith('../../') ? 'https://github.com/FeorPrime/knights-fight/blob/master/' + href.slice(6) : href}>{children}</a>;
                     },
                     table: ({ children }) => <div className="my-4 overflow-x-auto"><table>{children}</table></div>,
                 }}
@@ -70,32 +82,40 @@ function DocumentReader({ file, open }: { file: DocumentFile; open: (file: Docum
 }
 
 export function SdkDocs() {
+    const { language, t } = useTranslation();
     const [selected, setSelected] = useState<DocumentFile>();
+    const reader = useRef<HTMLDivElement>(null);
+
+    function open(file: DocumentFile) {
+        setSelected(file);
+        reader.current?.focus();
+    }
     return (
-        <section aria-labelledby="sdk-docs-heading" className="mt-5">
-            <h4 id="sdk-docs-heading" className="font-semibold text-slate-900">Markdown documentation</h4>
-            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-                {sdkDocuments.map(([file, title]) => (
-                    <li key={file} className="flex flex-wrap items-baseline gap-x-3">
-                        <button
-                            type="button"
-                            className={linkClass}
-                            aria-pressed={selected === file}
-                            onClick={() => setSelected(file)}
-                        >
-                            {title}
-                        </button>
-                        <a className="text-xs text-slate-500 hover:underline" href={`/sdk/docs/${file}`} download aria-label={`Download ${title} Markdown`}>
-                            .md
-                        </a>
-                    </li>
-                ))}
-            </ul>
-            {selected && (
-                <div className="mt-5 border-t border-slate-200 pt-4">
-                    <DocumentReader file={selected} open={setSelected} />
+        <>
+            <BotGuide open={open} />
+            <section aria-labelledby="sdk-docs-heading" className="mt-5">
+                <h2 id="sdk-docs-heading" className="font-semibold text-slate-900">{t('Markdown documentation', 'Документация Markdown')}</h2>
+                <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {sdkDocuments.map(([file, english, russian]) => (
+                        <li key={file} className="flex flex-wrap items-baseline gap-x-3">
+                            <button
+                                type="button"
+                                className={linkClass}
+                                aria-pressed={selected === file}
+                                onClick={() => open(file)}
+                            >
+                                {t(english, russian)}
+                            </button>
+                            <a className="text-xs text-slate-500 hover:underline" href={documentUrl(file, language)} download aria-label={t('Download ' + english + ' (Markdown)', 'Скачать: ' + russian + ' (Markdown)')}>
+                                .md
+                            </a>
+                        </li>
+                    ))}
+                </ul>
+                <div ref={reader} tabIndex={-1} className={selected ? 'mt-5 border-t border-slate-200 pt-4' : undefined}>
+                    {selected && <DocumentReader file={selected} open={open} />}
                 </div>
-            )}
-        </section>
+            </section>
+        </>
     );
 }
