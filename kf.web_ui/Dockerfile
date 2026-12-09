@@ -3,7 +3,7 @@
 FROM quay.io/rockylinux/rockylinux:9-minimal AS sdk
 RUN --mount=type=secret,id=build_ca \
     set -eux; \
-    microdnf install -y ca-certificates cmake gcc-c++ git make curl libcurl-devel openssl openssl-devel; \
+    microdnf install -y ca-certificates cmake; \
     if [ -s /run/secrets/build_ca ]; then \
         mkdir -p /usr/local/share/ca-certificates; \
         cp /run/secrets/build_ca /usr/local/share/ca-certificates/build-ca.crt; \
@@ -11,15 +11,29 @@ RUN --mount=type=secret,id=build_ca \
     fi \
     && update-ca-trust \
     && microdnf clean all
-WORKDIR /app/kf.web_ui
-COPY kf.sdk/CMakeLists.txt /app/kf.sdk/
-COPY kf.sdk/cmake /app/kf.sdk/cmake
-COPY kf.sdk/include /app/kf.sdk/include
-COPY kf.sdk/src /app/kf.sdk/src
-COPY kf.sdk/tests /app/kf.sdk/tests
-COPY kf.sdk/docs /app/kf.sdk/docs
-COPY kf.web_ui/scripts/package-sdk.sh scripts/
-RUN sh scripts/package-sdk.sh -DKF_SDK_BUILD_TESTS=OFF
+WORKDIR /package
+COPY kf.sdk/CMakeLists.txt source/
+COPY kf.sdk/cmake source/cmake
+COPY kf.sdk/include source/include
+COPY kf.sdk/src source/src
+COPY kf.sdk/tests source/tests
+COPY kf.sdk/docs/*.md kf.sdk/docs/kf-sdk-usage-guide*.pptx downloads/docs/
+RUN set -eu; \
+    platform="$(uname -s)-$(uname -m)"; \
+    archive_dir="kf-sdk-$platform"; \
+    mkdir "$archive_dir"; \
+    mv source "$archive_dir/source"; \
+    cp -R downloads/docs "$archive_dir/docs"; \
+    printf '%s\n' "KnightFight SDK for $platform" '' \
+        'Use CMake 3.28 or later and a compatible C++23 compiler and standard library.' \
+        "Install the platform's OpenSSL and libcurl development packages." \
+        'Build and install the SDK from the CMake project in source/.' \
+        'See docs/build-from-source.md for macOS, Windows, and Linux commands.' \
+        'See docs/build-from-source.ru.md for the Russian build guide.' \
+        'Then point -DCMAKE_PREFIX_PATH to the install prefix and link kf::sdk (C++)' \
+        'or kf::sdk_c (C ABI). See docs/getting-started.md for examples.' \
+        > "$archive_dir/INSTALL.txt"; \
+    cmake -E tar cf downloads/kf-sdk.zip --format=zip "$archive_dir"
 
 FROM quay.io/rockylinux/rockylinux:9-minimal AS build
 RUN microdnf install -y bash ca-certificates curl unzip \
@@ -30,7 +44,7 @@ WORKDIR /app/kf.web_ui
 COPY kf.web_ui/package.json kf.web_ui/bun.lock ./
 RUN bun install --frozen-lockfile
 COPY kf.web_ui/ ./
-COPY --from=sdk /app/kf.web_ui/public/sdk ./public/sdk
+COPY --from=sdk /package/downloads ./public/sdk
 RUN bun run tsc -b && bun run vite build
 
 FROM quay.io/rockylinux/rockylinux:9-minimal AS runtime

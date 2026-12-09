@@ -1,3 +1,6 @@
+2026-12-09 | SDK downloads in container builds
+The web container can package the SDK source and guides from Windows checkouts.
+
 2026-12-09 | Four-player matchmaking and new rating ladders
 Watch live 4FFA matches or replay them later, and compare the separate Duels and 4FFA ratings. Bots can join with `--queue 4ffa`; these matches do not affect Ranked ratings.
 
