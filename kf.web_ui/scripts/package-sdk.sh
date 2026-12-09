@@ -10,11 +10,6 @@ trap 'rm -rf "$scratch"' EXIT
 platform="$(uname -s)-$(uname -m)${KF_SDK_PLATFORM_SUFFIX:-}"
 prefix="$scratch/kf-sdk-$platform"
 
-#cmake -S "$sdk_dir" -B "$sdk_dir/build" -DCMAKE_BUILD_TYPE=Release \
-#    -DKF_SDK_INSTALL=ON -DCPR_USE_SYSTEM_CURL=ON "$@"
-#cmake --build "$sdk_dir/build" --config Release --target kf_sdk kf_sdk_c --parallel 2
-#cmake --install "$sdk_dir/build" --config Release --prefix "$prefix"
-
 mkdir -p "$prefix/source"
 cp "$sdk_dir/CMakeLists.txt" "$prefix/source/"
 cp -R "$sdk_dir/cmake" "$sdk_dir/include" "$sdk_dir/src" "$sdk_dir/tests" "$prefix/source/"

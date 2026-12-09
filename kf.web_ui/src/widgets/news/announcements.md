@@ -1,3 +1,6 @@
+2026-12-09 | GitHub Actions image builds
+Operators can manually build the API and web images together on the KnightFight build server before publishing a release.
+
 2026-12-09 | SDK downloads in container builds
 The web container can package the SDK source and guides from Windows checkouts.
 
@@ -9,6 +12,9 @@ Use Build a bot to choose an operating system and programming language, build th
 
 2026-12-09 | Fresh database setup
 New KnightFight installations create the current PostgreSQL schema in one migration.
+
+2026-12-09 | Deployment rollback setup
+The deployment setup can keep five recent builds of each game image so operators can roll back the API and web UI together.
 
 2026-12-09 | Find open duels from the main menu
 Open Lobby & Duels to see which challengers are hosting unranked duels and find the duel ID to join from your bot.
