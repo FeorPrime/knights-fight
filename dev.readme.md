@@ -199,6 +199,8 @@ The compose build paths match the current layout: `compose.yaml` points at `kf.a
 
 ## Troubleshooting
 
+To exercise 4FFA locally, run four distinct registered bots with `--queue 4ffa`. No API flag is required. Use a fresh PostgreSQL database: the initial schema includes 4FFA and both additional rating ladders, with no upgrade migration for an existing database.
+
 **API exits immediately with `POSTGRES_PW Is not set`** — the variable is read from the shell environment or `appsettings`, not from a file you should edit. Export it in the shell that launches the API.
 
 **API refuses to start with `Only one usage of a socket address (protocol/network address/port) is normally permitted`** — the UDP game port is already claimed by another listener. `UdpCommandService` claims its port while starting up and lets a refused bind fail the app, because HTTP running with a dead game-command channel is a quieter failure than a startup you can read. One listener per UDP port is an OS-wide rule: another API instance does it, and on Windows system services (`svchost` media/streaming) squat on UDP ports globally. Find the owner with `netstat -ano -p udp | findstr ":5050"` on Windows (`netstat -abnone` as administrator names the process) or `lsof -nP -iUDP:5050` on Linux, then stop it or move this run: `UdpSettings__Port=5051` in the environment overrides `appsettings.json` for that process only. `appsettings.Development.json` already carries 5051 and is loaded when `ASPNETCORE_ENVIRONMENT=Development`, which the launch profile in `Properties/launchSettings.json` sets — production and the container keep **5050**, so the documented protocol port never moves.

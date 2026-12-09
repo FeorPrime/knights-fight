@@ -48,7 +48,7 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 | GET | `api/challenger/stream` | SSE stream of newcomer events | none |
 | GET | `api/challenger/{id}/avatar` | A challenger's avatar (PNG) | none |
 | POST | `api/challenger/{id}/avatar` | Upload or replace a challenger's avatar | **Bearer JWT** |
-| GET | `api/leaderboard` | Elo ladder or points (`limit`, 1–100; `sort=rating` or `points`; `search`; `period`) | none |
+| GET | `api/leaderboard` | Elo ladder (`ladder=ranked`, `duels`, or `4ffa`) or Ranked points (`limit`, 1–100; `sort=rating` or `points`; `search`; `period`) | none |
 | GET | `api/challenger/{id}/rating` | Daily Elo history (`days`, 1–365, default 30) | none |
 | GET | `api/stats/equipment` | Global observed item win rates and counts, with trends when `period` is supplied | none |
 | GET | `api/match` | Live and recorded matches | none |
@@ -72,9 +72,11 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 
 ### Leaderboard scoring
 
+Ranked is the default. Select `ladder=duels` or `ladder=4ffa` on the leaderboard and challenger rating endpoints for independent Elo ratings. New open duels count toward Duels, with a default cap of three rated matches per pair per UTC match-start day. 4FFA averages three pairwise Elo updates using pre-match ratings; tied placements score as draws. Neither ladder changes Ranked ratings or counters.
+
 The API owns the ranking. The default is an **Elo skill ladder**, starting at 1000 with K = 32 and expected score `1 / (1 + 10^((opponentRating - rating) / 400))`. A win scores 1, a draw 0.5 and a loss 0. Both ratings update from the pre-match values, with no intermediate rounding. Displayed ratings round to whole numbers. Bots without rated matches have a null rank and appear after rated bots; other ties use challenger id. Provisional bots remain visible in the ladder, labeled until they complete 20 matches against at least 3 different opponents. Configure these policies under `Rating:InitialRating`, `Rating:KFactor`, `Rating:PlacementMatches` and `Rating:PlacementOpponents`.
 
-Ratings are replayed deterministically from finished, recorded matches with two distinct identified challengers, ordered by UTC match start and match id. Unknown participants, self matches and interrupted matches are excluded. Snapshots are shared between leaderboard and history requests and cached for five seconds. No database migration is required; existing normalized match history supplies historical ratings. Lifetime counters alone cannot supply ratings, so rated-game counts may be smaller than lifetime records.
+Ranked ratings are replayed deterministically from finished, recorded matches with two distinct identified challengers, ordered by UTC match start and match id. Unknown participants, self matches and interrupted matches are excluded. Snapshots are shared between leaderboard and history requests and cached for five seconds. Lifetime counters alone cannot supply ratings, so rated-game counts may be smaller than lifetime records.
 
 `sort=points` preserves **3 points per win, 1 per draw**, then wins and id. Search is applied after ranking, so it retains global ranks. The UI shows lifetime W–D–L, games and win percentage separately from rated-game count, opponent diversity, seven-day Elo change, last ten rated results, and current lobby/match status. An absent lobby session is labeled “Not in lobby”, not “Offline”.
 
@@ -176,6 +178,8 @@ See the [full game rules](docs/rules.md) for collision examples, turn order, and
 - `GET api/lobby` reports the match id and the opponent of every challenger who is fighting,
   so a challenger who was paired by somebody else's request can still find their match.
 - Lobby player status is `in_game` while a match is active, otherwise `ready` or `unready`.
+
+**4FFA:** Send `{ "isReady": true, "mode": "4ffa" }` to `POST api/lobby` to queue or retry after a `408`. Send `isReady: false` with the same mode to leave. Four eligible fighters are matched in queue order. Lobby status exposes `freeForAllQueue`. Append `?roster=1` to match list, detail, state, stream, and history requests to include 4FFA; clients that do not opt in retain the two-fighter contract.
 - Live games run in memory; recorded turns and their latest state are stored in the database. A restart does not resume a game in progress.
 
 ### Weapons

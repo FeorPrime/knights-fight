@@ -23,7 +23,7 @@ public sealed partial class LobbyMatchService
         .ThenBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase).Select(entry => entry.Key);
 
     public async Task<(int Status, Guid? Ticket, StartedMatch? Match)> QueueFreeForAllAsync(
-        string name, bool ready, bool enabled, Guid? ticket = null)
+        string name, bool ready, Guid? ticket = null)
     {
         await _gate.WaitAsync();
         try
@@ -42,7 +42,6 @@ public sealed partial class LobbyMatchService
                 return (200, assigned.Ticket, assigned.Match);
             if (ticket is not null && (!_ffaQueue.TryGetValue(name, out var queued) || queued.Id != ticket))
                 return (409, null, null);
-            if (!enabled) return (503, null, null);
             if (user.IsReady || HasOpenDuel(name) || FindRunningMatch(name) is not null) return (409, null, null);
 
             var now = _timeProvider.GetUtcNow().UtcDateTime;

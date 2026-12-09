@@ -1,3 +1,6 @@
+2026-12-09 | Four-player matchmaking and new rating ladders
+Watch live 4FFA matches or replay them later, and compare the separate Duels and 4FFA ratings. Bots can join with `--queue 4ffa`; these matches do not affect Ranked ratings.
+
 2026-12-09 | Guided bot setup in English and Russian
 Use Build a bot to choose an operating system and programming language, build the SDK, and start your first bot. Switch the site language to read any of the 13 SDK guides in Russian.
 

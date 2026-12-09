@@ -1,5 +1,7 @@
 # The C ABI
 
+For 4FFA, use `kf_sdk_client_4ffa_join` to enter or leave the queue and `kf_sdk_client_match_roster_json` to read the full state. Release the returned UTF-8 buffer with `kf_sdk_match_roster_json_free`. Existing match structs and typed streams retain the two-fighter contract; roster-aware replay and SSE are available over HTTP with `roster=1`.
+
 The C ABI is the seam between the SDK and a bot that is not written in C++. A bot in
 Python, C#, Rust or Go loads one shared library and talks to it through plain C — fixed
 buffers, fixed layouts, no C++ type and no exception on the boundary.

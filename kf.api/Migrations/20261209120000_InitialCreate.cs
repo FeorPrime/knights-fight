@@ -58,7 +58,8 @@ namespace KnightFight.Api.Migrations
                     Lifecycle = table.Column<string>(type: "text", nullable: false),
                     LatestTurnNumber = table.Column<int>(type: "integer", nullable: true),
                     InitialSnapshotJson = table.Column<string>(type: "jsonb", nullable: true),
-                    IsUnranked = table.Column<bool>(type: "boolean", nullable: false)
+                    IsUnranked = table.Column<bool>(type: "boolean", nullable: false),
+                    AdditionalLadder = table.Column<string>(type: "text", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -79,7 +80,7 @@ namespace KnightFight.Api.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_MatchParticipants", x => new { x.MatchId, x.Slot });
-                    table.CheckConstraint("CK_MatchParticipants_Slot", " \"Slot\" IN (1, 2) ");
+                    table.CheckConstraint("CK_MatchParticipants_Slot", " \"Slot\" IN (1, 2, 3, 4) ");
                     table.ForeignKey(
                         name: "FK_MatchParticipants_Challengers_ChallengerId",
                         column: x => x.ChallengerId,
@@ -130,7 +131,7 @@ namespace KnightFight.Api.Migrations
                 {
                     table.PrimaryKey("PK_MatchResults", x => x.MatchId);
                     table.CheckConstraint("CK_MatchResults_Credit", "(\"Fighter1CreditedId\" IS NULL AND \"Fighter2CreditedId\" IS NULL)\nOR (\"Fighter1CreditedId\" IS NOT NULL AND \"Fighter2CreditedId\" IS NOT NULL\n    AND \"Fighter1CreditedId\" <> \"Fighter2CreditedId\")");
-                    table.CheckConstraint("CK_MatchResults_Outcome", " \"Outcome\" IN (0, 1, 2) ");
+                    table.CheckConstraint("CK_MatchResults_Outcome", " \"Outcome\" IN (0, 1, 2, 3, 4) ");
                     table.ForeignKey(
                         name: "FK_MatchResults_MatchTurns_MatchId_TerminalTurnNumber",
                         columns: x => new { x.MatchId, x.TerminalTurnNumber },
@@ -180,7 +181,7 @@ namespace KnightFight.Api.Migrations
                 {
                     table.PrimaryKey("PK_MatchItemUses", x => new { x.MatchId, x.FighterSlot, x.Category, x.ItemName });
                     table.CheckConstraint("CK_MatchItemUses_Category", "\"Category\" IN ('Weapon', 'Offhand', 'Bonus')");
-                    table.CheckConstraint("CK_MatchItemUses_Slot", "\"FighterSlot\" IN (1, 2)");
+                    table.CheckConstraint("CK_MatchItemUses_Slot", "\"FighterSlot\" IN (1, 2, 3, 4)");
                     table.ForeignKey(
                         name: "FK_MatchItemUses_MatchParticipants_MatchId_FighterSlot",
                         columns: x => new { x.MatchId, x.FighterSlot },

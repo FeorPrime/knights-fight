@@ -148,15 +148,13 @@ public class LobbyJoin(
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var result = await duelCoordinator.QueueFreeForAllAsync(name, ready,
-                configuration.GetValue<bool>("Lobby:FreeForAllEnabled"), ticket);
+            var result = await duelCoordinator.QueueFreeForAllAsync(name, ready, ticket);
             if (result.Status == 200)
                 return Results.Ok(new LobbyJoinResponse(true, result.Match is null ? "Left the 4FFA queue." : "4FFA match started.",
                     result.Match?.Id, Fighters: result.Match?.Fighters));
             if (result.Status != 202)
                 return Results.Json(new LobbyJoinResponse(false, result.Status switch
                 {
-                    503 => "The 4FFA queue is disabled.",
                     404 => "Lobby session not found.",
                     _ => "The queue entry was canceled or the challenger is busy."
                 }), statusCode: result.Status);

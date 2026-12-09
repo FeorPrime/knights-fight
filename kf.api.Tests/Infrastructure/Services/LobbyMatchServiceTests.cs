@@ -31,12 +31,12 @@ public class LobbyMatchServiceTests
             await _seeds.ForceAdd(name, $"SEED-{name}");
         for (var index = 0; index < 3; index++)
         {
-            Assert.Equal(202, (await _service.QueueFreeForAllAsync(names[index], true, true)).Status);
+            Assert.Equal(202, (await _service.QueueFreeForAllAsync(names[index], true)).Status);
             _time.Advance(TimeSpan.FromSeconds(1));
         }
         Assert.Equal(409, await _service.SetRankedReadyAsync("Alice", true));
         Assert.Empty(_games.GetAllGames());
-        var starts = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => _service.QueueFreeForAllAsync("Dan", true, true)));
+        var starts = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => _service.QueueFreeForAllAsync("Dan", true)));
         var match = Assert.Single(_games.GetAllGames());
         Assert.All(starts, start => Assert.Equal(match.Id, start.Match?.Id));
         Assert.Equal(names, match.Fighters.Select(fighter => fighter.Id));

@@ -11,7 +11,6 @@ export type LobbyPlayer = {
 
 export type LobbyStatus = {
     freeForAllQueue?: string[];
-    freeForAllEnabled?: boolean;
     waitingCount: number;
     queue: string[];
     players: LobbyPlayer[];

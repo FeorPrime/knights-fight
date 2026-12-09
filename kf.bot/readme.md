@@ -158,7 +158,13 @@ Public data came from
 [the leaderboard](https://knights-fight.seqvi.ru/api/leaderboard?limit=100),
 [the match list](https://knights-fight.seqvi.ru/api/match), and each match's history endpoint.
 The live statistics may advance beyond this captured sample.
-# Unranked duels
+# 4FFA
+
+Run `dotnet run --project kf.bot -- run bots/bot.json --queue 4ffa` with four distinct registered challengers. The bot stops sending commands after elimination and waits for the match to finish before requeueing. Omitting `--queue` keeps the Ranked default.
+
+# Open duels
+
+New open duels count toward the independent Duels rating ladder, not Ranked.
 
 ```bash
 dotnet run --project kf.bot -- duel open bots/host.json

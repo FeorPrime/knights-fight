@@ -10,8 +10,7 @@ namespace KnightFight.Api.Features.Lobby;
 public class LobbyStatus(
     IOtpSeedsProvider seedsProvider,
     IDbContextFactory<KfContext> factory,
-    LobbyMatchService matchService,
-    IConfiguration configuration) : GetEndpoint(ApiMap.Lobby.STATUS)
+    LobbyMatchService matchService) : GetEndpoint(ApiMap.Lobby.STATUS)
 {
     public override void MapEndpoint(WebApplication app)
     {
@@ -53,7 +52,7 @@ public class LobbyStatus(
 
         var queue = players.Select(p => p.Name).ToList();
         var response = new LobbyStatusResponse(players.Count, queue, players,
-            await matchService.ReadFreeForAllQueueAsync(), configuration.GetValue<bool>("Lobby:FreeForAllEnabled"));
+            await matchService.ReadFreeForAllQueueAsync());
         return Results.Ok(response);
     }
 }

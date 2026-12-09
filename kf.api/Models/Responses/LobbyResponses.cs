@@ -15,8 +15,7 @@ public record LobbyStatusResponse(
     int WaitingCount,
     IReadOnlyList<string> Queue,
     IReadOnlyList<LobbyPlayerDto> Players,
-    IReadOnlyList<string>? FreeForAllQueue = null,
-    bool FreeForAllEnabled = false
+    IReadOnlyList<string>? FreeForAllQueue = null
 );
 
 public record LobbyJoinRequest(

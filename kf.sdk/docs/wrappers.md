@@ -17,6 +17,8 @@ same `kf_sdk_*` symbols and carry the answer into the language's own types.
 
 ## The API all four wrappers expose
 
+For 4FFA, use `JoinFreeForAll` (.NET, Go) or `join_free_for_all` (Python, Rust) after login. Read the full roster with `MatchRoster` (.NET), `MatchRosterJSON` (Go), or `match_roster_json` (Python, Rust). The wrappers release native buffers automatically; use a native SDK build that includes the new exports.
+
 The same operation is called the same thing in every language, so a bot can move from one
 to the other without learning a second vocabulary.
 

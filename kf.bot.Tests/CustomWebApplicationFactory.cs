@@ -19,7 +19,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<KfContext>
         {
             ["UdpSettings:Port"] = "0",
             ["TurnSettings:IntervalMs"] = "250",
-            ["Lobby:FreeForAllEnabled"] = "true",
             ["Lobby:WaitSeconds"] = "1",
             ["Lobby:PollIntervalMs"] = "25"
         }));
