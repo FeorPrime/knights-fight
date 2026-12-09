@@ -1,4 +1,4 @@
-import { BOARD_SIZE, type AttackedSquare, type BonusState, type FighterState, type MatchState } from '@/entities/match';
+import { BOARD_SIZE, matchFighters, type AttackedSquare, type BonusState, type MatchState } from '@/entities/match';
 import { cn } from '@/shared/lib/cn';
 
 type BoardProps = {
@@ -16,10 +16,8 @@ export function Board({ state, attackedSquares = [] }: BoardProps) {
     const isInside = (x: number, y: number) =>
         x >= boundsMin.x && x <= boundsMax.x && y >= boundsMin.y && y <= boundsMax.y;
 
-    const fighters: { fighter: FighterState; label: string; tone: string }[] = [
-        { fighter: state.fighter1, label: 'A', tone: 'bg-rose-600' },
-        { fighter: state.fighter2, label: 'B', tone: 'bg-sky-600' },
-    ];
+    const tones = ['bg-rose-600', 'bg-sky-600', 'bg-emerald-600', 'bg-amber-600'];
+    const fighters = matchFighters(state).map((fighter, slot) => ({ fighter, label: 'ABCD'[slot], tone: tones[slot] }));
 
     // Every bonus is drawn. A collected or destroyed one stays visible but
     // dimmed - the history of the field is part of the picture.
@@ -38,11 +36,12 @@ export function Board({ state, attackedSquares = [] }: BoardProps) {
                     const inside = isInside(x, y);
                     const attacks = attackedSquares.filter((position) => position.x === x && position.y === y);
                     const attackers = fighters.filter(({ fighter }) => attacks.some((attack) => attack.attackerId === fighter.id));
-                    const attackTone = attackers.length === 2
+                    const attackTone = fighters.length === 2 && attackers.length === 2
                         ? 'bg-[linear-gradient(135deg,var(--color-rose-600)_50%,var(--color-sky-600)_50%)]'
                         : attackers[0]?.tone ?? (attacks.length ? 'bg-red-400' : undefined);
 
-                    const fighter = fighters.find((entry) => entry.fighter.position.x === x && entry.fighter.position.y === y);
+                    const occupants = fighters.filter(({ fighter }) => fighter.position.x === x && fighter.position.y === y);
+                    const fighter = occupants.find(({ fighter }) => fighter.isAlive) ?? occupants[0];
                     const bonus = state.bonuses.find((entry) => entry.position.x === x && entry.position.y === y);
                     const dimmed = bonus !== undefined && (bonus.isCollected || bonus.isDestroyed);
 

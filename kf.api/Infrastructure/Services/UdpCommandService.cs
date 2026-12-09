@@ -20,6 +20,8 @@ public class UdpCommandService : IUdpCommandService
     private Task? _listeningTask;
     private CancellationTokenSource? _cts;
 
+    public int BoundPort => (_udpClient?.Client.LocalEndPoint as IPEndPoint)?.Port ?? 0;
+
     // Statistics (game-dev: useful for monitoring)
     private long _packetsReceived = 0;
     private long _packetsProcessed = 0;

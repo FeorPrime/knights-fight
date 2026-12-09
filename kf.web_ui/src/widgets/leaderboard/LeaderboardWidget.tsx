@@ -21,6 +21,7 @@ export function LeaderboardWidget() {
 
 function LeaderboardWidgetInner() {
     const [sort, setSort] = useState<'rating' | 'points'>('rating');
+    const [ladder, setLadder] = useState('ranked');
     const [search, setSearch] = useState('');
     const [query, setQuery] = useState('');
     const [period, setPeriod] = useState<Period>('all');
@@ -31,8 +32,8 @@ function LeaderboardWidgetInner() {
     const ranking = period === 'all' ? sort : 'points';
     const [selected, setSelected] = useState<number | null>(null);
     const { data, isLoading, isError, refetch, isFetching, dataUpdatedAt } = useQuery({
-        queryKey: [...QUERY_KEY, ranking, query, period],
-        queryFn: () => period === 'all'
+        queryKey: [...QUERY_KEY, ranking, query, period, ladder],
+        queryFn: () => ladder !== 'ranked' ? rankedChallengerApi.getLeaderboard(100, 'rating', query, undefined, ladder) : period === 'all'
             ? rankedChallengerApi.getLeaderboard(100, ranking, query)
             : rankedChallengerApi.getLeaderboard(100, ranking, query, period),
         staleTime: 15_000,
@@ -62,14 +63,17 @@ function LeaderboardWidgetInner() {
                 </div>
             </header>
             <div className="flex flex-wrap gap-3 border-b border-slate-100 px-6 py-3">
-                <select aria-label="Leaderboard ranking" value={ranking} disabled={period !== 'all'} onChange={event => setSort(event.target.value as 'rating' | 'points')}
+                <select aria-label="Rating ladder" value={ladder} onChange={event => { setLadder(event.target.value); setSort('rating'); setPeriod('all'); }}>
+                    <option value="ranked">Ranked</option><option value="duels">Duels</option><option value="4ffa">4FFA</option>
+                </select>
+                <select aria-label="Leaderboard ranking" value={ranking} disabled={period !== 'all' || ladder !== 'ranked'} onChange={event => setSort(event.target.value as 'rating' | 'points')}
                     className="rounded border border-slate-300 px-3 py-2 text-sm">
                     <option value="rating">Skill rating</option><option value="points">{period === 'all' ? 'Lifetime points' : 'Period points'}</option>
                 </select>
                 <input aria-label="Search bots" type="search" value={search} onChange={event => setSearch(event.target.value)}
                     placeholder="Search bots…" className="min-w-0 rounded border border-slate-300 px-3 py-2 text-sm" />
                 {search && <button type="button" onClick={() => setSearch('')} className="text-sm underline">Clear search</button>}
-                <StatsPeriod value={period} onChange={setPeriod} />
+                {ladder === 'ranked' && <StatsPeriod value={period} onChange={setPeriod} />}
                 <p className="w-full text-xs text-slate-500">Elo uses recorded completed matches between identified opponents. Lifetime records can include older matches without rating history.</p>
             </div>
 
@@ -84,7 +88,7 @@ function LeaderboardWidgetInner() {
                     <a href={`/challenger/${selected}`} className="font-medium text-indigo-700">{data?.find(player => player.id === selected)?.name ?? 'Bot profile'}</a>
                     <button onClick={() => setSelected(null)} className="text-slate-500 underline">Close chart</button>
                 </div>
-                <RatingHistoryWidget key={selected} challengerId={String(selected)} />
+                <RatingHistoryWidget key={`${selected}:${ladder}`} challengerId={String(selected)} initialLadder={ladder} />
             </div>}
         </section>
     );

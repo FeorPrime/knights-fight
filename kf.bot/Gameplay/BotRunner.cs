@@ -5,7 +5,7 @@ namespace KnightFight.Bot;
 internal sealed class BotRunner
 {
     public async Task RunAsync(Client client, BotConfig config, TreeWeightStore? weights, CancellationToken ct,
-        string? duelMatchId = null)
+        string? duelMatchId = null, bool freeForAll = false)
     {
         bool loggedIn = duelMatchId is not null;
         uint sequence = 0;
@@ -24,7 +24,7 @@ internal sealed class BotRunner
 
                 if (matchId is null)
                 {
-                    matchId = FindMatch(client, config.Name);
+                    matchId = freeForAll ? client.JoinFreeForAll().MatchId : FindMatch(client, config.Name);
                     if (string.IsNullOrEmpty(matchId))
                     {
                         matchId = null;
@@ -37,10 +37,10 @@ internal sealed class BotRunner
                 }
 
                 ct.ThrowIfCancellationRequested();
-                var state = client.MatchState(matchId);
+                var state = freeForAll ? client.MatchRoster(matchId) : client.MatchState(matchId);
                 if (!BotStrategy.IsInProgress(state))
                 {
-                    strategy!.CompleteMatch(state, config.Name);
+                    if (!freeForAll) strategy!.CompleteMatch(state, config.Name);
                     Console.WriteLine($"Match {matchId} finished.");
                     if (duelMatchId is not null) return;
                     matchId = null;
@@ -49,12 +49,13 @@ internal sealed class BotRunner
 
                 if (state.TurnNumber > lastTurn)
                 {
-                    if (strategy!.Choose(state, config.Name) is { } command)
+                    var decision = freeForAll ? TurnSimulator.ChooseFreeForAll(state, config.Name) : strategy!.Choose(state, config.Name);
+                    if (decision is { } command)
                     {
                         client.SendCommand(command, sequence++);
                         Console.WriteLine($"Turn {state.TurnNumber}, chose {command}.");
                     }
-                    strategy.RecordDecision();
+                    if (!freeForAll) strategy!.RecordDecision();
                     lastTurn = state.TurnNumber;
                 }
                 await Task.Delay(150, ct);
@@ -62,6 +63,10 @@ internal sealed class BotRunner
             catch (SdkException ex) when (ex.HttpStatus == 408)
             {
                 continue;
+            }
+            catch (SdkException ex) when (freeForAll && ex.HttpStatus == 409)
+            {
+                await Task.Delay(1000, ct);
             }
             catch (SdkException ex) when (loggedIn && (ex.HttpStatus is 401 or 404))
             {

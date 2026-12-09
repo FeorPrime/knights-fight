@@ -41,5 +41,7 @@ public enum GameWinner
     None = 0,
     Fighter1 = 1,
     Fighter2 = 2,
-    Draw = 3
+    Draw = 3,
+    Fighter3 = 4,
+    Fighter4 = 5
 }

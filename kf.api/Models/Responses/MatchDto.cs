@@ -9,5 +9,8 @@ public record MatchDto(
     string Winner = "",
     string? Challenger1AvatarUrl = null,
     string? Challenger2AvatarUrl = null,
-    bool IsUnranked = false
+    bool IsUnranked = false,
+    IReadOnlyList<MatchFighterDto>? Fighters = null
 );
+
+public record MatchFighterDto(string Id, string Name, string? AvatarUrl);

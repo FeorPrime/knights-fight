@@ -64,11 +64,16 @@ namespace kf {
     }
 
     auto LobbyClient::joinWithToken(std::string_view jwt, bool isReady) -> Result<LobbyJoin> {
+        return joinQueue(jwt, isReady, false);
+    }
+
+    auto LobbyClient::joinQueue(std::string_view jwt, bool isReady, bool freeForAll) -> Result<LobbyJoin> {
         // The API deserializes the body with camelCase property names. The
         // challenger is the token, so the body carries only the ready flag.
-        const nlohmann::json body{
+        nlohmann::json body{
             {"isReady", isReady}
         };
+        if (freeForAll) body["mode"] = "4ffa";
 
         const auto response = _http->post(_config.lobbyUrl, body.dump(), "application/json", jwt);
         if (!response) {
@@ -90,7 +95,9 @@ namespace kf {
         }
 
         LobbyJoin joined;
-        joined.success = parsed.is_object() && parsed.value("success", false);
+        if (!parsed.is_object() || !parsed.contains("success") || !parsed["success"].is_boolean())
+            return std::unexpected(makeError(ErrorCode::Protocol, "Invalid lobby response."));
+        joined.success = parsed["success"].get<bool>();
         joined.message = message;
         joined.matchId = stringField(parsed, "matchId");
         joined.opponent = stringField(parsed, "opponent");

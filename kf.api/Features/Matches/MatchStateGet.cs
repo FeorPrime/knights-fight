@@ -17,7 +17,7 @@ public class MatchStateGet(MatchHistoryStore history) : ApiMethod(ApiMap.Match.S
     [Tags("Match")]
     [EndpointSummary("Get the state of a match")]
     [EndpointDescription("Provides the full board state of a match by its match ID")]
-    private async Task<IResult> GetState(string id)
+    private async Task<IResult> GetState(string id, HttpContext context)
     {
         if (!Guid.TryParse(id, out var matchId))
         {
@@ -25,6 +25,7 @@ public class MatchStateGet(MatchHistoryStore history) : ApiMethod(ApiMap.Match.S
         }
 
         var stored = await history.GetStateAsync(matchId);
-        return stored is null ? Results.NotFound(new { message = $"Match {id} not found." }) : Results.Ok(stored);
+        return stored is null || (stored.Fighters is not null && context.Request.Query[ApiMap.Match.ROSTER_QUERY] != "1")
+            ? Results.NotFound(new { message = $"Match {id} not found." }) : Results.Ok(stored);
     }
 }

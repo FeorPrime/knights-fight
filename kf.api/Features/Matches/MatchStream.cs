@@ -26,7 +26,8 @@ public class MatchStream(
     {
         var rawId = context.Request.RouteValues["id"]?.ToString();
 
-        if (!Guid.TryParse(rawId, out var matchId) || gameManager.GetGame(matchId) is null)
+        if (!Guid.TryParse(rawId, out var matchId) || gameManager.GetGame(matchId) is not { } game ||
+            (game.Fighters.Count == 4 && context.Request.Query[ApiMap.Match.ROSTER_QUERY] != "1"))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             await context.Response.WriteAsJsonAsync(new { message = $"Match {rawId} not found." }, cancellationToken);

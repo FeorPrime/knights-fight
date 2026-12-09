@@ -46,6 +46,11 @@ namespace kf {
         return _lobby->joinWithToken(jwt, isReady);
     }
 
+    auto Client::joinFreeForAll(bool isReady) -> Result<LobbyJoin> {
+        if (!_session) return std::unexpected(makeError(ErrorCode::Unauthorised, "Log in first."));
+        return _lobby->joinQueue(_session->jwt, isReady, true);
+    }
+
     auto Client::lobbyStatus() -> Result<LobbyStatus> {
         return _lobby->status();
     }
@@ -69,6 +74,10 @@ namespace kf {
 
     auto Client::matchState(const std::string& matchId) -> Result<MatchState> {
         return _match->getState(matchId);
+    }
+
+    auto Client::matchRosterJson(const std::string& matchId) -> Result<std::string> {
+        return _match->getStateJson(matchId, true);
     }
 
     auto Client::openStream(const std::string& matchId, MatchStream::EventStreamFactory factory)

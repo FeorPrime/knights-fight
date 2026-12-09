@@ -23,6 +23,7 @@ namespace kf {
 
         /// The current state of a match.
         Result<MatchState> getState(const std::string& matchId);
+        Result<std::string> getStateJson(const std::string& matchId, bool roster);
 
         /// Opens the event stream of a match. The caller owns the stream.
         Result<std::unique_ptr<MatchStream>> openStream(

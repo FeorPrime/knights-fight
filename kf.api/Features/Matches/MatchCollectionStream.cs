@@ -26,10 +26,11 @@ public class MatchCollectionStream(MatchHistoryStore history)
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var matches = (await history.GetMatchesAsync(activeOnly: true))
+            var matches = (await history.GetMatchesAsync(activeOnly: true, includeRoster: context.Request.Query[ApiMap.Match.ROSTER_QUERY] == "1"))
                 .OrderBy(match => match.Id, StringComparer.Ordinal).ToArray();
 
-            if (previous is null || !previous.SequenceEqual(matches))
+            if (previous is null || !previous.Select(match => match with { Fighters = null })
+                .SequenceEqual(matches.Select(match => match with { Fighters = null })))
             {
                 previous = matches;
                 yield return matches;

@@ -197,6 +197,16 @@ internal static class NativeMethods
         IntPtr client, out NativeLobbyJoin join, out NativeError error);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int kf_sdk_client_4ffa_join(IntPtr client, int ready, out NativeLobbyJoin join, out NativeError error);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int kf_sdk_client_match_roster_json(IntPtr client, [MarshalAs(UnmanagedType.LPUTF8Str)] string id,
+        out IntPtr json, out NativeError error);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void kf_sdk_match_roster_json_free(IntPtr json);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int kf_sdk_client_duel_list(IntPtr client, out IntPtr duels, out nuint count, out NativeError error);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void kf_sdk_duel_list_free(IntPtr duels);

@@ -14,14 +14,14 @@ public class MatchGetById(MatchHistoryStore history) : ApiMethod(ApiMap.Match.GE
     [Tags("Match")]
     [EndpointSummary("Get Match data")]
     [EndpointDescription("Provides match data by match ID")]
-    private async Task<IResult> GetMatch(string id)
+    private async Task<IResult> GetMatch(string id, HttpContext context)
     {
         if (!Guid.TryParse(id, out var gameId))
         {
             return Results.NotFound(new { message = $"Match {id} not found." });
         }
 
-        var stored = await history.GetMatchAsync(gameId);
+        var stored = await history.GetMatchAsync(gameId, context.Request.Query[ApiMap.Match.ROSTER_QUERY] == "1");
         return stored is null ? Results.NotFound(new { message = $"Match {id} not found." }) : Results.Ok(stored);
     }
 }

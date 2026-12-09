@@ -20,7 +20,11 @@ public static class MatchMapper
         ToDto(snapshot.Bounds.MaxX, snapshot.Bounds.MaxY),
         ToDto(snapshot.Fighter1),
         ToDto(snapshot.Fighter2),
-        snapshot.Bonuses.Select(ToDto).ToList());
+        snapshot.Bonuses.Select(ToDto).ToList(),
+        Fighters: snapshot.Fighters.Count == 4 ? snapshot.Fighters.Select(ToDto).ToArray() : null,
+        WinnerId: snapshot.Fighters.Count == 4 ? snapshot.WinnerId : null,
+        Placements: snapshot.Fighters.Count == 4 ? snapshot.Placements.Select(placement =>
+            new MatchPlacementDto(placement.FighterId, placement.Place, placement.EliminatedOnTurn)).ToArray() : null);
 
     public static FighterStateDto ToDto(FighterSnapshot fighter) => new(
         fighter.Id,

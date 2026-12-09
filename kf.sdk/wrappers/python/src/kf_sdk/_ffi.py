@@ -210,6 +210,12 @@ def _bind(lib: ctypes.CDLL) -> None:
 
     lib.kf_sdk_client_lobby_join.restype = c_int
     lib.kf_sdk_client_lobby_join.argtypes = (c_void_p, POINTER(KfSdkLobbyJoin), POINTER(KfSdkError))
+
+    join_4ffa = getattr(lib, 'kf_sdk_client_4ffa_join', None)
+    if join_4ffa is not None:
+        join_4ffa.restype = c_int
+        join_4ffa.argtypes = (c_void_p, c_int, POINTER(KfSdkLobbyJoin), POINTER(KfSdkError))
+
     lib.kf_sdk_client_duel_list.restype = c_int
     lib.kf_sdk_client_duel_list.argtypes = (c_void_p, POINTER(POINTER(KfSdkOpenDuel)), POINTER(ctypes.c_size_t), POINTER(KfSdkError))
     lib.kf_sdk_duel_list_free.restype = None
@@ -229,6 +235,14 @@ def _bind(lib: ctypes.CDLL) -> None:
     lib.kf_sdk_client_match_state.argtypes = (
         c_void_p, c_char_p, POINTER(KfSdkMatchState), POINTER(KfSdkError),
     )
+
+    roster_json = getattr(lib, 'kf_sdk_client_match_roster_json', None)
+    roster_free = getattr(lib, 'kf_sdk_match_roster_json_free', None)
+    if roster_json is not None and roster_free is not None:
+        roster_json.restype = c_int
+        roster_json.argtypes = (c_void_p, c_char_p, POINTER(POINTER(c_char)), POINTER(KfSdkError))
+        roster_free.restype = None
+        roster_free.argtypes = (POINTER(c_char),)
 
     lib.kf_sdk_client_open_stream.restype = c_int
     lib.kf_sdk_client_open_stream.argtypes = (c_void_p, c_char_p, POINTER(c_void_p), POINTER(KfSdkError))

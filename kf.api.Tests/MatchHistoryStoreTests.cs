@@ -1,8 +1,11 @@
 using KnightFight.Api.Infrastructure;
 using KnightFight.Api.Infrastructure.Services;
 using KnightFight.Api.Models.Entities;
+using KnightFight.Api.Models.Mappers;
 using KnightFight.Api.Models.Responses;
 using KnightFight.Game.Management;
+using KnightFight.Game.Engine;
+using KnightFight.Game.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,6 +14,32 @@ namespace KnightFight.Api.Tests;
 
 public class MatchHistoryStoreTests
 {
+    [Fact]
+    public async Task PersistsFourFighterFramesAndWinningSlotWithoutDuelCredit()
+    {
+        var options = new DbContextOptionsBuilder<KfContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var factory = new Factory(options);
+        var store = new MatchHistoryStore(factory);
+        var game = new Game.Engine.Game([new("Alice"), new("Bob"), new("Carol"), new("Dan")],
+            config: new GameConfig { TurnsPerShrink = 1, InitialFighterHp = 1 });
+        await store.StartMatchAsync(MatchMapper.ToDto(game.CreateSnapshot()), game.StartedAt);
+        Assert.Equal(4, (await store.GetStateAsync(game.Id))!.Fighters!.Count);
+        for (var slot = 0; slot < 3; slot++) game.Fighters[slot].Position = new Position(0, slot);
+        var turn = game.CalculateTurn();
+        var state = MatchMapper.ToDto(turn.StateAfterTurn);
+        var frame = new MatchEventFrameDto(state.MatchId, "turn", state.TurnNumber, turn.Events.Select(MatchMapper.ToDto).ToArray(), state);
+        await store.SaveTurnAsync(frame, game.StartedAt);
+        await store.SaveTurnAsync(frame, game.StartedAt);
+        var replay = Assert.Single(await store.GetHistoryAsync(game.Id));
+        Assert.Equal("Dan", replay.State.WinnerId);
+        Assert.Equal(new[] { 2, 2, 2, 1 }, replay.State.Placements!.Select(placement => placement.Place));
+        await using var db = factory.CreateDbContext();
+        Assert.Equal(4, await db.MatchParticipants.CountAsync());
+        var result = await db.MatchResults.SingleAsync();
+        Assert.Equal(4, result.Outcome);
+        Assert.Null(result.Fighter1CreditedId);
+    }
+
     [Fact]
     public async Task TurnClockRetriesFailedWritesAndKeepsTicking()
     {

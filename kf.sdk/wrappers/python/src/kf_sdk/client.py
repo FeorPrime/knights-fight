@@ -163,6 +163,17 @@ class Client:
         _check(status, error)
         return LobbyJoin.from_native(native)
 
+    def join_free_for_all(self, ready: bool = True) -> LobbyJoin:
+        """Join the 4FFA queue and wait for a match, or leave it with ``ready=False``."""
+        handle = self._client
+        join = getattr(library(), 'kf_sdk_client_4ffa_join', None)
+        if join is None:
+            raise SdkError(SdkErrorCode.PROTOCOL, 0, 'This kf.sdk library does not support the 4FFA queue.')
+        native = KfSdkLobbyJoin()
+        error = KfSdkError()
+        _check(join(handle, 1 if ready else 0, ctypes.byref(native), ctypes.byref(error)), error)
+        return LobbyJoin.from_native(native)
+
     def lobby_status(self) -> LobbyStatus:
         """Read the lobby."""
         native = KfSdkLobbyStatus()
@@ -182,6 +193,22 @@ class Client:
         )
         _check(status, error)
         return MatchState.from_native(native)
+
+    def match_roster_json(self, match_id: str) -> str:
+        """Read the roster-aware match state as UTF-8 JSON text."""
+        handle = self._client
+        lib = library()
+        fetch = getattr(lib, 'kf_sdk_client_match_roster_json', None)
+        free = getattr(lib, 'kf_sdk_match_roster_json_free', None)
+        if fetch is None or free is None:
+            raise SdkError(SdkErrorCode.PROTOCOL, 0, 'This kf.sdk library does not support match rosters.')
+        pointer = ctypes.POINTER(ctypes.c_char)()
+        error = KfSdkError()
+        _check(fetch(handle, match_id.encode('utf-8'), ctypes.byref(pointer), ctypes.byref(error)), error)
+        try:
+            return ctypes.string_at(pointer).decode('utf-8')
+        finally:
+            free(pointer)
 
     def open_stream(self, match_id: str) -> 'Stream':
         """Open the event stream of a match."""

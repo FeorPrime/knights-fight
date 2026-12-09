@@ -75,12 +75,14 @@ public class LobbyJoin(
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
+        if (request.Mode == "4ffa") return await JoinFreeForAllAsync(callerName, request.IsReady, http.RequestAborted);
+        if (request.Mode is not (null or "ranked")) return Results.BadRequest(new LobbyJoinResponse(false, "Unknown queue mode."));
         var status = await duelCoordinator.SetRankedReadyAsync(callerName, request.IsReady);
         if (status == StatusCodes.Status409Conflict)
         {
             var live = matchService.FindRunningMatch(callerName);
             return Results.Conflict(new LobbyJoinResponse(false, live is null
-                ? "You are already hosting an open duel." : $"You are already in match {live.Id}."));
+                ? "You are already in another queue or hosting a duel." : $"You are already in match {live.Id}."));
         }
         if (status == StatusCodes.Status404NotFound)
         {
@@ -113,7 +115,7 @@ public class LobbyJoin(
 
             // A match that somebody else's request started lands here.
             var running = matchService.FindRunningMatch(callerName);
-            if (running is not null)
+            if (running is { Fighters: null })
             {
                 var opponent = running.OpponentFor(callerName);
                 return Results.Ok(new LobbyJoinResponse(
@@ -137,5 +139,31 @@ public class LobbyJoin(
         return Results.Json(
             new LobbyJoinResponse(false, $"No opponent found within {_waitTimeout.TotalSeconds:0} seconds."),
             statusCode: StatusCodes.Status408RequestTimeout);
+    }
+
+    private async Task<IResult> JoinFreeForAllAsync(string name, bool ready, CancellationToken cancellationToken)
+    {
+        var clock = Stopwatch.StartNew();
+        Guid? ticket = null;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var result = await duelCoordinator.QueueFreeForAllAsync(name, ready,
+                configuration.GetValue<bool>("Lobby:FreeForAllEnabled"), ticket);
+            if (result.Status == 200)
+                return Results.Ok(new LobbyJoinResponse(true, result.Match is null ? "Left the 4FFA queue." : "4FFA match started.",
+                    result.Match?.Id, Fighters: result.Match?.Fighters));
+            if (result.Status != 202)
+                return Results.Json(new LobbyJoinResponse(false, result.Status switch
+                {
+                    503 => "The 4FFA queue is disabled.",
+                    404 => "Lobby session not found.",
+                    _ => "The queue entry was canceled or the challenger is busy."
+                }), statusCode: result.Status);
+            if (clock.Elapsed >= _waitTimeout)
+                return Results.Json(new LobbyJoinResponse(false, "Waiting for four eligible fighters."), statusCode: 408);
+            ticket = result.Ticket;
+            await Task.Delay(_pollInterval, cancellationToken);
+        }
     }
 }

@@ -54,7 +54,7 @@ public class KfContext(DbContextOptions<KfContext> options) : DbContext(options)
 
         var participant = modelBuilder.Entity<MatchParticipant>();
         participant.ToTable("MatchParticipants", table => table.HasCheckConstraint(
-            "CK_MatchParticipants_Slot", """ "Slot" IN (1, 2) """));
+            "CK_MatchParticipants_Slot", """ "Slot" IN (1, 2, 3, 4) """));
         participant.HasKey(p => new { p.MatchId, p.Slot });
         participant.HasOne<PersistedMatch>().WithMany().HasForeignKey(p => p.MatchId);
         participant.HasOne<ChallengerModel>().WithMany().HasForeignKey(p => p.ChallengerId)
@@ -74,7 +74,7 @@ public class KfContext(DbContextOptions<KfContext> options) : DbContext(options)
         var result = modelBuilder.Entity<MatchResult>();
         result.ToTable("MatchResults", table =>
         {
-            table.HasCheckConstraint("CK_MatchResults_Outcome", """ "Outcome" IN (0, 1, 2) """);
+            table.HasCheckConstraint("CK_MatchResults_Outcome", """ "Outcome" IN (0, 1, 2, 3, 4) """);
             table.HasCheckConstraint("CK_MatchResults_Credit", """
                 ("Fighter1CreditedId" IS NULL AND "Fighter2CreditedId" IS NULL)
                 OR ("Fighter1CreditedId" IS NOT NULL AND "Fighter2CreditedId" IS NOT NULL
@@ -89,7 +89,7 @@ public class KfContext(DbContextOptions<KfContext> options) : DbContext(options)
         var itemUse = modelBuilder.Entity<MatchItemUse>();
         itemUse.ToTable("MatchItemUses", table =>
         {
-            table.HasCheckConstraint("CK_MatchItemUses_Slot", "\"FighterSlot\" IN (1, 2)");
+            table.HasCheckConstraint("CK_MatchItemUses_Slot", "\"FighterSlot\" IN (1, 2, 3, 4)");
             table.HasCheckConstraint("CK_MatchItemUses_Category", "\"Category\" IN ('Weapon', 'Offhand', 'Bonus')");
         });
         itemUse.Property(use => use.Category).HasConversion<string>();

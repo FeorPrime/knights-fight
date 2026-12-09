@@ -11,10 +11,8 @@ const { getState, getHistory, createSSE } = vi.hoisted(() => ({
     createSSE: vi.fn(),
 }));
 
-vi.mock('@/entities/match', () => ({
-    // The page renders the real Board, and the Board needs the board size at runtime.
-    // Without it the mocked module hands back `undefined` and the grid renders empty.
-    BOARD_SIZE: 20,
+vi.mock('@/entities/match', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@/entities/match')>(),
     matchApi: { getState, getHistory, streamUrl: (id: string) => `/api/match/${id}/stream` },
 }));
 

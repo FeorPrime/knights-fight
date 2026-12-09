@@ -56,6 +56,9 @@ function LobbyWidgetInner() {
             </header>
 
             {/* Metrics cards */}
+            {data?.freeForAllEnabled && <div className="border-b border-slate-100 px-6 py-3 text-sm">
+                <strong>4FFA</strong> · {data.freeForAllQueue?.length ?? 0} waiting · 4 fighters per match
+            </div>}
             <div className="grid grid-cols-4 divide-x divide-slate-100 border-b border-slate-100 bg-slate-50/50">
                 <div className="p-4 text-center">
                     <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total in Lobby</p>

@@ -184,6 +184,15 @@ pub type FnDuelEnter = unsafe extern "C" fn(*mut KfSdkClient, *const c_char, *mu
 
 pub type FnLobbyJoin =
     unsafe extern "C" fn(*mut KfSdkClient, *mut KfSdkLobbyJoin, *mut KfSdkError) -> c_int;
+pub type Fn4ffaJoin =
+    unsafe extern "C" fn(*mut KfSdkClient, c_int, *mut KfSdkLobbyJoin, *mut KfSdkError) -> c_int;
+pub type FnMatchRosterJson = unsafe extern "C" fn(
+    *mut KfSdkClient,
+    *const c_char,
+    *mut *mut c_char,
+    *mut KfSdkError,
+) -> c_int;
+pub type FnMatchRosterJsonFree = unsafe extern "C" fn(*mut c_char);
 pub type FnLobbyStatus =
     unsafe extern "C" fn(*mut KfSdkClient, *mut KfSdkLobbyStatus, *mut KfSdkError) -> c_int;
 pub type FnMatchState = unsafe extern "C" fn(

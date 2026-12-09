@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace KnightFight.Api.Models.Responses;
 
 /// <summary>
@@ -47,7 +49,12 @@ public record MatchStateDto(
     FighterStateDto Fighter2,
     IReadOnlyList<BonusStateDto> Bonuses,
     string? Fighter1AvatarUrl = null,
-    string? Fighter2AvatarUrl = null);
+    string? Fighter2AvatarUrl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FighterStateDto>? Fighters = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WinnerId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MatchPlacementDto>? Placements = null);
+
+public record MatchPlacementDto(string FighterId, int Place, int? EliminatedOnTurn);
 
 /// <summary>
 /// One thing that happened during a turn.

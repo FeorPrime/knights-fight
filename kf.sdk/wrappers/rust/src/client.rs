@@ -31,6 +31,14 @@ impl Drop for DuelEntries {
     fn drop(&mut self) { unsafe { (self.1)(self.0) } }
 }
 
+struct RosterJson(*mut c_char, ffi::FnMatchRosterJsonFree);
+
+impl Drop for RosterJson {
+    fn drop(&mut self) {
+        unsafe { (self.1)(self.0) }
+    }
+}
+
 /// The revision of the ABI this wrapper was written against.
 pub fn abi_version() -> Result<i32, SdkError> {
     let library = ffi::library()?;
@@ -122,6 +130,18 @@ impl Client {
         Ok(LobbyJoin::from_native(&native))
     }
 
+    /// Joins the 4FFA queue and waits for a match when `ready` is true.
+    /// Pass `false` to leave the queue. Requires a logged-in session.
+    pub fn join_free_for_all(&self, ready: bool) -> Result<LobbyJoin, SdkError> {
+        let library = ffi::library()?;
+        let join = abi_sym!(library, "kf_sdk_client_4ffa_join", ffi::Fn4ffaJoin);
+        let mut native: ffi::KfSdkLobbyJoin = ffi::zeroed();
+        let mut error: ffi::KfSdkError = ffi::zeroed();
+        let status = unsafe { join(self.handle, i32::from(ready), &mut native, &mut error) };
+        ffi::check(status, &error)?;
+        Ok(LobbyJoin::from_native(&native))
+    }
+
     pub fn list_duels(&self) -> Result<Vec<OpenDuel>, SdkError> {
         let library = ffi::library()?;
         let list = abi_sym!(library, "kf_sdk_client_duel_list", ffi::FnDuelList);
@@ -180,6 +200,26 @@ impl Client {
         let status = unsafe { state_fn(self.handle, match_id.as_ptr(), &mut native, &mut error) };
         ffi::check(status, &error)?;
         Ok(MatchState::from_native(&native))
+    }
+
+    /// Returns match state JSON with the full roster. The returned string is
+    /// Rust-owned; the native buffer is released before returning.
+    pub fn match_roster_json(&self, match_id: &str) -> Result<String, SdkError> {
+        let match_id = c_string(match_id, "The match id")?;
+        let library = ffi::library()?;
+        let get = abi_sym!(library, "kf_sdk_client_match_roster_json", ffi::FnMatchRosterJson);
+        let free = abi_sym!(library, "kf_sdk_match_roster_json_free", ffi::FnMatchRosterJsonFree);
+        let mut json = RosterJson(null_mut(), free);
+        let mut error: ffi::KfSdkError = ffi::zeroed();
+        let status = unsafe { get(self.handle, match_id.as_ptr(), &mut json.0, &mut error) };
+        ffi::check(status, &error)?;
+        if json.0.is_null() {
+            return Err(SdkError::new(Status::Protocol, 0, "The roster JSON is missing."));
+        }
+        unsafe { CStr::from_ptr(json.0) }
+            .to_str()
+            .map(str::to_owned)
+            .map_err(|_| SdkError::new(Status::Protocol, 0, "The roster JSON is not valid UTF-8."))
     }
 
     /// Opens the event stream of a match.
