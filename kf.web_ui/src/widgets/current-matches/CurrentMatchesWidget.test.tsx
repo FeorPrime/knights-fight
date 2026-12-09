@@ -29,7 +29,7 @@ describe('match views', () => {
         client.clear();
     });
 
-    it('opens a random live match and puts replays first when the arena is quiet', async () => {
+    it.each([false, true])('opens a live match after selecting Watch random (wait first: %s)', async (waitFirst) => {
         let deliver: ((matches: unknown) => void) | undefined;
         const close = vi.fn();
         vi.stubGlobal('EventSource', class {
@@ -57,11 +57,21 @@ describe('match views', () => {
         await act(async () => deliver?.([]));
         expect(container.querySelector('h2')?.textContent).toBe('Recent results');
         expect(container.querySelector('a[href="/match/0"]')?.textContent).toContain('Watch replay');
-        await act(async () => deliver?.(liveMatches));
-        expect(container.querySelector('h2')?.textContent).toBe('Live matches');
-        expect(container.querySelector('a[href="/match/0"]')?.textContent).toContain('Watch match');
         const random = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Watch random');
-        await act(async () => random?.click());
+        expect(random).toBeDefined();
+        if (waitFirst) {
+            await act(async () => random?.click());
+            expect(container.textContent).toContain('Waiting for a live match');
+            await act(async () => random?.click());
+            expect(container.textContent).not.toContain('Waiting for a live match');
+            await act(async () => random?.click());
+            await act(async () => deliver?.(liveMatches));
+        } else {
+            await act(async () => deliver?.(liveMatches));
+            expect(container.querySelector('h2')?.textContent).toBe('Live matches');
+            expect(container.querySelector('a[href="/match/0"]')?.textContent).toContain('Watch match');
+            await act(async () => random?.click());
+        }
         expect(container.textContent).toContain('Selected match');
         expect(close).toHaveBeenCalled();
         await act(async () => root.unmount());

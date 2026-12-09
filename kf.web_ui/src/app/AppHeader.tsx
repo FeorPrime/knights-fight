@@ -5,7 +5,7 @@ import { Link, NavLink } from 'react-router-dom';
 const primary = [
     { to: '/', label: 'Watch' },
     { to: '/leaderboard', label: 'Leaderboard' },
-    { to: '/lobby', label: 'Lobby' },
+    { to: '/lobby', label: 'Lobby & Duels' },
 ];
 
 const secondary = [

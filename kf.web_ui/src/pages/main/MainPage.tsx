@@ -14,7 +14,7 @@ const documentLink = 'text-sm font-medium text-blue-700 hover:underline';
 const titles = {
     watch: 'Watch',
     leaderboard: 'Leaderboard',
-    lobby: 'Lobby',
+    lobby: 'Lobby & Duels',
     stats: 'Equipment stats',
     news: 'News',
     docs: 'Build a bot',

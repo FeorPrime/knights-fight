@@ -1,6 +1,12 @@
 2026-12-09 | Fresh database setup
 New KnightFight installations create the current PostgreSQL schema in one migration.
 
+2026-12-09 | Find open duels from the main menu
+Open Lobby & Duels to see which challengers are hosting unranked duels and find the duel ID to join from your bot.
+
+2026-12-09 | Watch the next live match
+Watch random stays available when the arena is quiet. Select it to open the next match automatically when one starts.
+
 2026-12-09 | Equipment trends get full-size charts
 Choose an item to see how often it appeared and how its win rate changed over time. Open the values by date for exact figures.
 

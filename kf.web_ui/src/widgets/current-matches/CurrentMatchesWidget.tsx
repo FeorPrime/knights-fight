@@ -72,6 +72,7 @@ export function WatchMatchesWidget() {
     const navigate = useNavigate();
     const [snapshot, setSnapshot] = useState<MatchSummary[]>();
     const [interrupted, setInterrupted] = useState(false);
+    const [waiting, setWaiting] = useState(false);
     const { data, isError, refetch } = useQuery({
         queryKey: ['matches'],
         queryFn: matchApi.getAll,
@@ -89,15 +90,22 @@ export function WatchMatchesWidget() {
         ?.filter((match) => match.status === 'InProgress');
     const quiet = matches?.length === 0;
 
+    useEffect(() => {
+        if (!waiting || !matches?.length) return;
+        const match = matches[Math.floor(Math.random() * matches.length)];
+        navigate('/match/' + match.id);
+    }, [waiting, matches, navigate]);
+
     const live = (
         <section key="live" className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold">Live matches</h2>
-                {!!matches?.length && <button type="button" className={filterClass} onClick={() => {
-                    const match = matches[Math.floor(Math.random() * matches.length)];
-                    navigate('/match/' + match.id);
-                }}>Watch random</button>}
+                <button type="button" className={filterClass} aria-pressed={waiting}
+                    onClick={() => setWaiting(!waiting)}>Watch random</button>
             </header>
+            {waiting && <p role="status" className="mt-2 text-sm text-slate-600">
+                Waiting for a live match. Select Watch random again to cancel.
+            </p>}
             {interrupted && <p role="status" className="mt-2 text-sm text-slate-600">Live updates interrupted. Reconnecting…</p>}
             {matches ? <MatchList matches={matches} empty="No live matches right now." /> :
                 isError ? <p role="alert">Couldn’t load live matches. <button className="underline" onClick={() => void refetch()}>Retry</button></p> :
