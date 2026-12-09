@@ -1,16 +1,54 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
 namespace KnightFight.Api.Migrations
 {
     /// <inheritdoc />
-    public partial class NormalizeMatchPersistence : Migration
+    public partial class InitialCreate : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.CreateTable(
+                name: "Challengers",
+                columns: table => new
+                {
+                    Id = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    ChallengerName = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    Secret = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
+                    Challenges = table.Column<int>(type: "integer", nullable: false),
+                    Wins = table.Column<int>(type: "integer", nullable: false),
+                    Loses = table.Column<int>(type: "integer", nullable: false),
+                    Draws = table.Column<int>(type: "integer", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    AvatarBlob = table.Column<byte[]>(type: "bytea", nullable: true),
+                    DefaultAvatarIndex = table.Column<int>(type: "integer", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Challengers", x => x.Id);
+                    table.CheckConstraint("CK_Challengers_Avatar_SingleSource", "(\"AvatarBlob\" IS NOT NULL AND \"DefaultAvatarIndex\" IS NULL) OR (\"AvatarBlob\" IS NULL AND \"DefaultAvatarIndex\" IS NOT NULL)");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "StoredMatchTurns",
+                columns: table => new
+                {
+                    MatchId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TurnNumber = table.Column<int>(type: "integer", nullable: false),
+                    StartedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    FrameJson = table.Column<string>(type: "text", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_StoredMatchTurns", x => new { x.MatchId, x.TurnNumber });
+                });
+
             migrationBuilder.CreateTable(
                 name: "Matches",
                 columns: table => new
@@ -19,7 +57,8 @@ namespace KnightFight.Api.Migrations
                     StartedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     Lifecycle = table.Column<string>(type: "text", nullable: false),
                     LatestTurnNumber = table.Column<int>(type: "integer", nullable: true),
-                    InitialSnapshotJson = table.Column<string>(type: "jsonb", nullable: true)
+                    InitialSnapshotJson = table.Column<string>(type: "jsonb", nullable: true),
+                    IsUnranked = table.Column<bool>(type: "boolean", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -127,11 +166,41 @@ namespace KnightFight.Api.Migrations
                 principalTable: "MatchTurns",
                 principalColumns: new[] { "MatchId", "TurnNumber" },
                 onDelete: ReferentialAction.Restrict);
+
+            migrationBuilder.CreateTable(
+                name: "MatchItemUses",
+                columns: table => new
+                {
+                    MatchId = table.Column<Guid>(type: "uuid", nullable: false),
+                    FighterSlot = table.Column<int>(type: "integer", nullable: false),
+                    Category = table.Column<string>(type: "text", nullable: false),
+                    ItemName = table.Column<string>(type: "text", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_MatchItemUses", x => new { x.MatchId, x.FighterSlot, x.Category, x.ItemName });
+                    table.CheckConstraint("CK_MatchItemUses_Category", "\"Category\" IN ('Weapon', 'Offhand', 'Bonus')");
+                    table.CheckConstraint("CK_MatchItemUses_Slot", "\"FighterSlot\" IN (1, 2)");
+                    table.ForeignKey(
+                        name: "FK_MatchItemUses_MatchParticipants_MatchId_FighterSlot",
+                        columns: x => new { x.MatchId, x.FighterSlot },
+                        principalTable: "MatchParticipants",
+                        principalColumns: new[] { "MatchId", "Slot" },
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_MatchItemUses_Category_ItemName",
+                table: "MatchItemUses",
+                columns: new[] { "Category", "ItemName" });
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "MatchItemUses");
+
             migrationBuilder.DropForeignKey(
                 name: "FK_Matches_MatchTurns_Id_LatestTurnNumber",
                 table: "Matches");
@@ -147,6 +216,12 @@ namespace KnightFight.Api.Migrations
 
             migrationBuilder.DropTable(
                 name: "Matches");
+
+            migrationBuilder.DropTable(
+                name: "StoredMatchTurns");
+
+            migrationBuilder.DropTable(
+                name: "Challengers");
         }
     }
 }

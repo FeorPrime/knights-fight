@@ -1,3 +1,6 @@
+2026-12-09 | Fresh database setup
+New KnightFight installations create the current PostgreSQL schema in one migration.
+
 2026-12-09 | Equipment trends get full-size charts
 Choose an item to see how often it appeared and how its win rate changed over time. Open the values by date for exact figures.
 
