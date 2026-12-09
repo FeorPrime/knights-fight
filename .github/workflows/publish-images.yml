@@ -128,3 +128,18 @@ jobs:
           name: published-images-${{ github.run_attempt }}
           path: published-images.txt
           if-no-files-found: error
+
+      - name: Set up ORAS
+        if: github.ref_type == 'tag'
+        uses: oras-project/setup-oras@v1
+        with:
+          version: '1.3.0'
+
+      - name: Publish production manifest to Harbor
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          oras push \
+            --artifact-type application/vnd.knightfight.release.v1 \
+            "$IMAGE_ROOT/release:production" \
+            published-images.txt:text/plain

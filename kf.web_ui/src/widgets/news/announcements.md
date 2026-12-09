@@ -1,3 +1,6 @@
+2026-12-10 | Release manifests in Harbor
+Version tags publish the resolved game image digests to Harbor for production deployment.
+
 2026-12-10 | Production image updates
 Operators can apply an image manifest with a verified off-host database backup before API updates.
 
