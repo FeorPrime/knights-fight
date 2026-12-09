@@ -1,3 +1,6 @@
+2026-12-09 | Automated Harbor image publishing
+Release tags reuse Harbor images when their build inputs are unchanged and record the API, web, and bot image digests together.
+
 2026-12-09 | GitHub Actions image builds
 Operators can manually build the API and web images together on the KnightFight build server before publishing a release.
 

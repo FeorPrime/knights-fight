@@ -1,0 +1,115 @@
+name: Publish KnightFight images
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: [self-hosted, linux, knightfight-build]
+    environment: harbor-publish
+    timeout-minutes: 60
+    env:
+      HARBOR_HOST: registry.knights-fight.ru
+      IMAGE_ROOT: registry.knights-fight.ru/knights-fight
+      IMAGE_PLATFORM: linux/amd64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ env.HARBOR_HOST }}
+          username: ${{ secrets.HARBOR_USERNAME }}
+          password: ${{ secrets.HARBOR_TOKEN }}
+
+      - name: Check Harbor for images with matching build inputs
+        id: existing
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          check_image() {
+            local image=$1 fingerprint reference digest
+            shift
+            fingerprint=$(
+              { printf '%s\n' "$IMAGE_PLATFORM" && git ls-tree -r HEAD -- "$@"; } | sha256sum
+            )
+            reference="$IMAGE_ROOT/$image:inputs-${fingerprint%% *}"
+            if digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$reference" 2>&1); then
+              [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+              echo "Reusing $reference"
+            elif [[ "$digest" == "ERROR: $reference: not found" || "$digest" == "ERROR: $reference: manifest unknown" || "$digest" == "ERROR: $reference: name unknown" ]]; then
+              echo "Building $reference"
+              digest=''
+            else
+              printf '%s\n' "$digest" >&2
+              return 1
+            fi
+            printf '%s_ref=%s\n%s_digest=%s\n' "$image" "$reference" "$image" "$digest" >> "$GITHUB_OUTPUT"
+          }
+
+          check_image api .dockerignore kf.api kf.game
+          check_image bot .dockerignore kf.bot kf.game kf.sdk/CMakeLists.txt kf.sdk/cmake \
+            kf.sdk/include kf.sdk/src kf.sdk/wrappers/dotnet/Kf.Sdk
+          check_image web kf.web_ui kf.sdk/CMakeLists.txt kf.sdk/cmake kf.sdk/include \
+            kf.sdk/src kf.sdk/tests kf.sdk/docs
+
+      - name: Publish API image
+        id: api
+        if: steps.existing.outputs.api_digest == ''
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: kf.api/Dockerfile
+          platforms: ${{ env.IMAGE_PLATFORM }}
+          push: true
+          tags: ${{ steps.existing.outputs.api_ref }}
+
+      - name: Publish web image
+        id: web
+        if: steps.existing.outputs.web_digest == ''
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: kf.web_ui/Dockerfile
+          platforms: ${{ env.IMAGE_PLATFORM }}
+          push: true
+          tags: ${{ steps.existing.outputs.web_ref }}
+
+      - name: Publish bot image
+        id: bot
+        if: steps.existing.outputs.bot_digest == ''
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: kf.bot/Dockerfile
+          platforms: ${{ env.IMAGE_PLATFORM }}
+          push: true
+          tags: ${{ steps.existing.outputs.bot_ref }}
+
+      - name: Record release image digests
+        env:
+          API_DIGEST: ${{ steps.api.outputs.digest || steps.existing.outputs.api_digest }}
+          WEB_DIGEST: ${{ steps.web.outputs.digest || steps.existing.outputs.web_digest }}
+          BOT_DIGEST: ${{ steps.bot.outputs.digest || steps.existing.outputs.bot_digest }}
+        run: |
+          set -euo pipefail
+          [[ "$API_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$WEB_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$BOT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf 'APP_IMAGE=%s/api@%s\nWEB_IMAGE=%s/web@%s\nBOT_IMAGE=%s/bot@%s\n' \
+            "$IMAGE_ROOT" "$API_DIGEST" "$IMAGE_ROOT" "$WEB_DIGEST" "$IMAGE_ROOT" "$BOT_DIGEST" > published-images.txt
+          cat published-images.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: published-images-${{ github.run_attempt }}
+          path: published-images.txt
+          if-no-files-found: error

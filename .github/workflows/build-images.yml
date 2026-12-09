@@ -32,3 +32,11 @@ jobs:
             --file kf.web_ui/Dockerfile \
             --tag knightfight-web:smoke \
             --load .
+
+      - name: Build bot image
+        run: |
+          docker buildx build \
+            --platform linux/amd64 \
+            --file kf.bot/Dockerfile \
+            --tag knightfight-bot:smoke \
+            --load .
