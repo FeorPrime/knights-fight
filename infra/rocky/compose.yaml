@@ -1,0 +1,41 @@
+name: knightfight
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kf_user
+      POSTGRES_DB: kf_db
+      POSTGRES_PASSWORD: ${POSTGRES_PW:?Set POSTGRES_PW}
+    volumes:
+      - /srv/knightfight/postgres:/var/lib/postgresql:Z
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kf_user", "-d", "kf_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [database]
+
+  api:
+    image: ${APP_IMAGE:?Set APP_IMAGE}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__DefaultConnection: Host=db;Database=kf_db;Username=kf_user;Password=${POSTGRES_PW:?Set POSTGRES_PW}
+      UdpSettings__AdvertisedHost: knights-fight.ru
+    ports:
+      - "127.0.0.1:18081:8080"
+      - "5050:5050/udp"
+    networks: [default, database]
+
+  web:
+    image: ${WEB_IMAGE:?Set WEB_IMAGE}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18082:80"
+
+networks:
+  database:
+    internal: true
