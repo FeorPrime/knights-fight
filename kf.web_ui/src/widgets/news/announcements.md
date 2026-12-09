@@ -1,3 +1,6 @@
+2026-12-09 | Equipment trends get full-size charts
+Choose an item to see how often it appeared and how its win rate changed over time. Open the values by date for exact figures.
+
 2026-12-09 | Project updates in the News Feed
 The News Feed now shows dated announcements about game and site updates under Recent Changes.
 

@@ -21,7 +21,11 @@ const stats: EquipmentStats = {
     weapons: [
         { itemName: 'Axe', appearances: 1, wins: 1, draws: 0, winRatePercent: 100 },
         { itemName: 'Sword', appearances: 3, wins: 1, draws: 1, winRatePercent: 33.33,
-            trend: [{ date: '2026-12-07', appearances: 3, winRatePercent: 33.33 }] },
+            trend: [
+                { date: '2026-12-07', appearances: 3, winRatePercent: 33.33 },
+                { date: '2026-12-08', appearances: 0, winRatePercent: null },
+                { date: '2026-12-09', appearances: 2, winRatePercent: 0 },
+            ] },
     ],
     offhandItems: [{ itemName: 'Shield', appearances: 2, wins: 1, draws: 0, winRatePercent: 50 }],
     bonuses: [{ itemName: 'Haste', appearances: 1, wins: 1, draws: 0, winRatePercent: 100 }],
@@ -87,9 +91,13 @@ describe('EquipmentStatsWidget', () => {
         expect(container.textContent).toContain('33.33%');
         expect(container.textContent).toContain('Appearances');
         expect(container.textContent).toContain('Draws');
-        const firstItem = () => container.querySelector('tbody th')?.textContent;
+        const firstItem = () => container.querySelector('table[aria-label] tbody th')?.textContent;
         expect(firstItem()).toContain('Sword');
         expect(container.querySelector('details')?.open).toBe(false);
+        const charts = container.querySelectorAll('figure');
+        expect(charts[0]?.querySelector('path')?.getAttribute('d')).toContain('L');
+        expect(charts[1]?.querySelector('path')?.getAttribute('d')).toMatch(/^M[^L]+M[^L]+$/);
+        expect(charts[1]?.textContent).toContain('0%');
 
         const click = (label: string) => act(() => {
             Array.from(container.querySelectorAll('button')).find(button =>

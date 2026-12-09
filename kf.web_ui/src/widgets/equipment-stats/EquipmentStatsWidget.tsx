@@ -6,6 +6,7 @@ import type { Period } from '@/shared/lib/statsPeriod';
 import { StatsPeriod } from '@/shared/ui/StatsPeriod';
 
 import { EquipmentTable } from './EquipmentTable';
+import { EquipmentTrends } from './EquipmentTrends';
 
 const QUERY_KEY = ['equipment-stats'] as const;
 const CATEGORIES = [
@@ -72,6 +73,7 @@ export function EquipmentStatsWidget() {
                             </button>
                         ))}
                     </div>
+                    <EquipmentTrends key={category.key} items={data[category.key]} />
                     <EquipmentTable title={category.label} items={data[category.key]} />
                 </>
             )}
