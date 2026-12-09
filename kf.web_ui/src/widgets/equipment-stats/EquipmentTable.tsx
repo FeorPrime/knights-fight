@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import type { EquipmentWinRate } from '@/entities/equipment-stats';
-import { MiniTrend } from '@/shared/ui/MiniTrend';
 
 const SORT_COLUMNS = [
     { key: 'appearances', label: 'Appearances' },
@@ -44,24 +43,6 @@ export function EquipmentTable({ title, items }: { title: string; items: Equipme
                             <td className="px-1 text-right sm:px-4">{item.wins}</td>
                             <td className="pr-3 pl-1 text-right sm:pr-6 sm:pl-4">{item.draws}</td>
                         </tr>
-                        {!!item.trend?.length && (
-                            <tr>
-                                <td colSpan={5} className="px-3 pb-3 sm:px-6">
-                                    <details className="text-xs text-slate-600">
-                                        <summary aria-label={item.itemName + ' trends'}
-                                            className="w-fit cursor-pointer text-indigo-700 hover:underline">
-                                            Trends
-                                        </summary>
-                                        <div className="mt-2 flex flex-wrap gap-x-8 gap-y-3 rounded-md bg-slate-50 p-3">
-                                            <MiniTrend label="Appearances by period" points={item.trend.map(point =>
-                                                ({ date: point.date, value: point.appearances }))} />
-                                            <MiniTrend label="Win rate (%) by period" maximum={100} points={item.trend.map(point =>
-                                                ({ date: point.date, value: point.winRatePercent }))} />
-                                        </div>
-                                    </details>
-                                </td>
-                            </tr>
-                        )}
                     </tbody>
                 ))}
             </table>
