@@ -25,7 +25,7 @@ function MatchViewer({ matchId, embedded }: { matchId: string | undefined; embed
     const [playing, setPlaying] = useState(false);
     const [sequential, setSequential] = useState(false);
     const [speed, setSpeed] = useState(1);
-    const { data, isLoading, isError } = useQuery({
+    const { data, isLoading } = useQuery({
         queryKey: ['match', matchId],
         queryFn: () => matchApi.getState(matchId ?? ''),
         enabled: Boolean(matchId),
@@ -183,12 +183,12 @@ function MatchViewer({ matchId, embedded }: { matchId: string | undefined; embed
         return <p className="text-sm text-slate-500">Loading the match…</p>;
     }
 
-    if (isError || !state) {
+    if (!state) {
         return (
             <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-8">
                 <p className="text-sm text-rose-600">This match could not be loaded.</p>
                 {!embedded && <Link to="/" className="text-sm text-blue-700 underline">
-                    Back to the dashboard
+                    Back to Watch
                 </Link>}
             </section>
         );
@@ -202,72 +202,79 @@ function MatchViewer({ matchId, embedded }: { matchId: string | undefined; embed
                         {state.fighter1.name} vs {state.fighter2.name}
                     </h1>
                     <p className="text-sm text-slate-500">
-                        Turn {state.turnNumber} · {state.status}
+                        Turn {state.turnNumber} · {state.status === 'InProgress' ? 'Live' : state.status}
                     </p>
                 </div>
                 {!embedded && <Link to="/" className="shrink-0 text-sm text-blue-700 underline">
-                    ← Back to the dashboard
+                    ← Back to Watch
                 </Link>}
             </header>
 
+            {finished && latestState && <p className="mb-3 font-semibold text-slate-800">
+                {latestState.winner === 'Fighter1' ? latestState.fighter1.name + ' won' :
+                    latestState.winner === 'Fighter2' ? latestState.fighter2.name + ' won' :
+                        latestState.winner === 'Draw' ? 'Draw' : 'Match finished'}
+            </p>}
             <div className={fullscreen ? 'fixed inset-x-4 top-3 z-[51] mx-auto max-w-3xl' : 'mb-4'}>
                 <MatchHud state={state} />
             </div>
-            {finalIndex >= 0 && (
-                <div className="mb-4 flex flex-wrap items-center gap-3" role="group" aria-label="Replay controls">
-                    <button type="button" disabled={finalIndex < 1} onClick={() => {
-                        if (playing) { setPlaying(false); return; }
-                        if (cursor === undefined || visibleIndex === finalIndex) {
-                            setSequential(false);
-                            setCursor(0);
-                        }
-                        setPlaying(true);
-                    }}>{playing ? 'Pause' : 'Play'}</button>
-                    <button type="button" onClick={() => seek(0)}>Restart</button>
-                    <button type="button" disabled={visibleIndex <= 0} onClick={() => seek(visibleIndex - 1)}>Previous turn</button>
-                    <button type="button" disabled={visibleIndex >= finalIndex} onClick={() => seek(visibleIndex + 1)}>Next turn</button>
-                    <input type="range" aria-label="Replay turn" aria-valuetext={`Turn ${history.data?.[visibleIndex]?.turnNumber}`}
-                        min={0} max={finalIndex} value={visibleIndex} onChange={(event) => seek(Number(event.target.value))} />
-                    <label>Speed <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
-                        <option value={0.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option>
-                    </select></label>
-                </div>
-            )}
             <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(0,640px)_minmax(320px,1fr)]">
-                <div className={fullscreen
-                    ? 'fixed inset-0 z-50 flex items-center justify-center bg-slate-950 p-3 sm:p-6'
-                    : 'relative mx-auto w-full max-w-[640px] self-start overflow-hidden rounded-lg isolate lg:col-start-1 lg:row-span-2'}>
-                    {!fullscreen && <div className="mb-2 flex justify-end gap-1" role="group" aria-label="Battlefield view">
-                        <button type="button" aria-pressed={viewMode === '3d'} onClick={() => setViewMode('3d')}
-                            disabled={rendererFailed} className="rounded px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-300 disabled:opacity-50">3D</button>
-                        <button type="button" aria-pressed={viewMode === '2d'} onClick={() => setViewMode('2d')}
-                            className="rounded px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-300">2D</button>
-                    </div>}
-                    {viewMode === '3d' && !rendererFailed ? (
-                        <Suspense fallback={<p className="grid aspect-square place-items-center rounded-lg bg-slate-950 text-sm text-white">Loading 3D battlefield…</p>}>
-                            <MatchScene
-                                state={state}
-                                previousState={previousState}
-                                attackedSquares={attackedSquares ?? []}
-                                events={boardFrame?.events ?? []}
-                                reducedMotion={reducedMotion}
-                                onRendererError={onRendererError}
-                                fullscreen={fullscreen}
-                                onToggleFullscreen={onToggleFullscreen}
-                            />
-                        </Suspense>
-                    ) : (
-                        <>
-                            {rendererFailed && <p className="mb-2 text-xs text-slate-500">3D rendering is unavailable on this device. The 2D board is shown.</p>}
-                            <div className={fullscreen ? 'aspect-square h-[min(90vh,90vw)] w-[min(90vh,90vw)]' : 'w-full'}>
-                                <Board state={state} attackedSquares={attackedSquares} />
-                            </div>
-                        </>
-                    )}
-                    {showResultSplash && <MatchResultSplash state={state} embedded={embedded} />}
+                <div className="min-w-0">
+                    <div className={fullscreen
+                        ? 'fixed inset-0 z-50 flex items-center justify-center bg-slate-950 p-3 sm:p-6'
+                        : 'relative mx-auto w-full max-w-[640px] self-start overflow-hidden rounded-lg isolate '}>
+                        {!fullscreen && <div className="mb-2 flex justify-end gap-1" role="group" aria-label="Battlefield view">
+                            <button type="button" aria-pressed={viewMode === '3d'} onClick={() => setViewMode('3d')}
+                                disabled={rendererFailed} className="rounded px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-300 disabled:opacity-50">3D</button>
+                            <button type="button" aria-pressed={viewMode === '2d'} onClick={() => setViewMode('2d')}
+                                className="rounded px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-300">2D</button>
+                        </div>}
+                        {viewMode === '3d' && !rendererFailed ? (
+                            <Suspense fallback={<p className="grid aspect-square place-items-center rounded-lg bg-slate-950 text-sm text-white">Loading 3D battlefield…</p>}>
+                                <MatchScene
+                                    state={state}
+                                    previousState={previousState}
+                                    attackedSquares={attackedSquares ?? []}
+                                    events={boardFrame?.events ?? []}
+                                    reducedMotion={reducedMotion}
+                                    onRendererError={onRendererError}
+                                    fullscreen={fullscreen}
+                                    onToggleFullscreen={onToggleFullscreen}
+                                />
+                            </Suspense>
+                        ) : (
+                            <>
+                                {rendererFailed && <p className="mb-2 text-xs text-slate-500">3D rendering is unavailable on this device. The 2D board is shown.</p>}
+                                <div className={fullscreen ? 'aspect-square h-[min(90vh,90vw)] w-[min(90vh,90vw)]' : 'w-full'}>
+                                    <Board state={state} attackedSquares={attackedSquares} />
+                                </div>
+                            </>
+                        )}
+                        {showResultSplash && <MatchResultSplash state={state} embedded={embedded} />}
+                    </div>
+                {finalIndex >= 0 && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm [&_button]:rounded [&_button]:border [&_button]:border-slate-300 [&_button]:px-2 [&_button]:py-1 [&_button:disabled]:opacity-50" role="group" aria-label="Replay controls">
+                        <span className="font-semibold">Replay</span>
+                        <button type="button" disabled={finalIndex < 1} onClick={() => {
+                            if (playing) { setPlaying(false); return; }
+                            if (cursor === undefined || visibleIndex === finalIndex) {
+                                setSequential(false);
+                                setCursor(0);
+                            }
+                            setPlaying(true);
+                        }}>{playing ? 'Pause' : 'Play'}</button>
+                        <button type="button" onClick={() => seek(0)}>Restart</button>
+                        <button type="button" disabled={visibleIndex <= 0} onClick={() => seek(visibleIndex - 1)}>Previous turn</button>
+                        <button type="button" disabled={visibleIndex >= finalIndex} onClick={() => seek(visibleIndex + 1)}>Next turn</button>
+                        <input type="range" aria-label="Replay turn" aria-valuetext={`Turn ${history.data?.[visibleIndex]?.turnNumber}`}
+                            min={0} max={finalIndex} value={visibleIndex} onChange={(event) => seek(Number(event.target.value))} />
+                        <label>Speed <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
+                            <option value={0.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option>
+                        </select></label>
+                    </div>
+                )}
                 </div>
-                <div className="contents">
-                    <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-3 lg:row-start-1">
+                <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1">
                     {archived && history.isLoading && <p className="text-sm text-slate-500">Loading match history…</p>}
                     {archived && history.isError && (
                         <p className="text-sm text-rose-600">
@@ -280,7 +287,6 @@ function MatchViewer({ matchId, embedded }: { matchId: string | undefined; embed
                     {finished && history.isSuccess && historyFrame && historyFrame.turnNumber < latestState.turnNumber &&
                         <p>Incomplete replay · recorded turns only</p>}
                     <EventFeed events={archived && historyEvents ? historyEvents : events} />
-                    </div>
                 </div>
             </div>
         </div>
@@ -325,7 +331,7 @@ function MatchResultSplash({ state, embedded }: { state: MatchState; embedded: b
                 ) : (
                     <h2 className="mt-2 text-2xl font-black sm:mt-4 sm:text-4xl">Match finished</h2>
                 )}
-                {!embedded && <Link to="/" className="mt-3 inline-block sm:mt-6 text-sm text-amber-200 underline">Back to the dashboard</Link>}
+                {!embedded && <Link to="/" className="mt-3 inline-block sm:mt-6 text-sm text-amber-200 underline">Back to Watch</Link>}
             </section>
         </div>
     );

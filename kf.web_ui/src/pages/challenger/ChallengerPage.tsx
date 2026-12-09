@@ -31,11 +31,16 @@ export function ChallengerPage() {
 
     const notFound = error instanceof HTTPError && error.response.status === 404;
     const trend = data?.trend;
+    const { data: rating } = useQuery({
+        queryKey: ['rating-history', challengerId, 30],
+        queryFn: ({ signal }) => challengerApi.rating(challengerId, 30, signal),
+        enabled: !!data,
+        staleTime: 30_000,
+    });
 
     return (
         <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
-            <Link to="/" className={linkClass}>← Dashboard</Link>
-            <div><StatsPeriod value={period} onChange={(next) => setParams({ period: next })} /></div>
+            <Link to="/leaderboard" className={linkClass}>← Leaderboard</Link>
             {error && (
                 <div role="alert" className={panelClass}>
                     <p>{notFound ? 'Challenger not found.' : 'Couldn’t load challenger statistics.'}</p>
@@ -53,22 +58,15 @@ export function ChallengerPage() {
                         <img src={data.avatarUrl} alt="" className="h-16 w-16 rounded-full object-cover" />
                         <div className="min-w-0">
                             <h1 className="break-words text-3xl font-bold text-slate-900">{data.name}</h1>
+                            {rating && <p className="mt-1 font-semibold">{rating.ratedGames ? rating.rating + " Elo" : "Unranked"}</p>}
                             <p className="mt-1 text-slate-600"><RecordLine record={data} /> in recorded matches</p>
                         </div>
                     </header>
-                    {trend && <div className="flex flex-wrap gap-4">
-                        {(['wins', 'losses', 'draws'] as const).map((metric) => (
-                            <MiniTrend key={metric} label={metric} points={trend.map(point =>
-                                ({ date: point.date, value: point[metric] }))} />
-                        ))}
-                    </div>}
-                    <RatingHistoryWidget key={challengerId} challengerId={challengerId} />
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <OpponentCard title="Best Opponent" opponent={data.bestOpponent} empty="No recorded wins yet." />
-                        <OpponentCard title="Toughest Opponent" opponent={data.toughestOpponent} empty="No recorded losses yet." />
-                    </div>
                     <section className={panelClass}>
-                        <h2 className="text-lg font-semibold">Match History</h2>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <h2 className="text-lg font-semibold">Recent matches</h2>
+                            <StatsPeriod value={period} onChange={(next) => setParams({ period: next })} />
+                        </div>
                         {data.matches.length === 0 ? (
                             <p className="mt-3 text-sm text-slate-500">No recorded matches yet.</p>
                         ) : (
@@ -90,8 +88,9 @@ export function ChallengerPage() {
                                                 <td className={`py-3 pr-4 ${resultColor(match.result)}`}>{match.result}</td>
                                                 <td className="py-3">
                                                     <Link className={linkClass} to={`/match/${match.id}`}>
-                                                        {new Date(match.startedAt).toLocaleString()}
+                                                        Watch replay
                                                     </Link>
+                                                    <div className="text-xs text-slate-600">{new Date(match.startedAt).toLocaleString()}</div>
                                                 </td>
                                             </tr>
                                         ))}
@@ -110,6 +109,17 @@ export function ChallengerPage() {
                             </nav>
                         )}
                     </section>
+                    {trend && <div className="flex flex-wrap gap-4">
+                        {(['wins', 'losses', 'draws'] as const).map((metric) => (
+                            <MiniTrend key={metric} label={metric} points={trend.map(point =>
+                                ({ date: point.date, value: point[metric] }))} />
+                        ))}
+                    </div>}
+                    <RatingHistoryWidget key={challengerId} challengerId={challengerId} />
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <OpponentCard title="Best Opponent" opponent={data.bestOpponent} empty="No recorded wins yet." />
+                        <OpponentCard title="Toughest Opponent" opponent={data.toughestOpponent} empty="No recorded losses yet." />
+                    </div>
                     <section className={panelClass}>
                         <h2 className="text-lg font-semibold">Equipment Win Rates</h2>
                         <p className="mt-1 text-sm text-slate-600">Recorded equipment only. Draws count as appearances. Older pickups may not be recorded.</p>

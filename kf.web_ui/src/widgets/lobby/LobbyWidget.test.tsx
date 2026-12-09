@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -34,7 +35,7 @@ async function renderWidget() {
     await act(async () => {
         root.render(
             <QueryClientProvider client={queryClient}>
-                <LobbyWidget />
+                <MemoryRouter><LobbyWidget /></MemoryRouter>
             </QueryClientProvider>,
         );
     });
@@ -151,7 +152,7 @@ describe('LobbyWidget', () => {
 
         expect(container.textContent).toContain('Alice');
         expect(container.textContent).toContain('Fighting Bob');
-        expect(container.textContent).toContain('match 3f2a1b4c');
+        expect(container.querySelector('a[href="/match/3f2a1b4c-0000-0000-0000-000000000000"]')?.textContent).toBe('Watch match');
         expect(container.textContent).toContain('In Game1');
         expect(container.textContent).toContain('Ready0');
         expect(container.textContent).toContain('Unready0');

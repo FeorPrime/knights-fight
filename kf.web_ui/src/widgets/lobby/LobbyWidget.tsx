@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ErrorBoundary } from 'react-error-boundary';
 import { lobbyApi, type LobbyPlayer } from '@/entities/lobby';
@@ -124,9 +125,10 @@ function LobbyPlayerRow({ player }: { player: LobbyPlayer }) {
                             Ready since {new Date(player.readySince).toLocaleTimeString()}
                         </p>
                     )}
-                    {player.matchId && player.opponent && (
+                    {player.matchId && (
                         <p className="text-xs text-slate-600">
-                            ⚔ Fighting {player.opponent} · match {player.matchId.slice(0, 8)}
+                            {player.opponent && <>Fighting {player.opponent} · </>}
+                            <Link className="font-semibold text-indigo-700 underline" to={`/match/${player.matchId}`}>Watch match</Link>
                         </p>
                     )}
                 </div>

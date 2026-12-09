@@ -328,6 +328,8 @@ describe('MatchPage', () => {
         const hud = container.querySelector('[data-fighter="Alice"]')!;
         const board = container.querySelector('[aria-label^="Battlefield:"]')!;
         expect(hud.compareDocumentPosition(board) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const replay = container.querySelector('[aria-label="Replay controls"]')!;
+        expect(board.compareDocumentPosition(replay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         const play = () => Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Play');
         vi.useFakeTimers();
         try {

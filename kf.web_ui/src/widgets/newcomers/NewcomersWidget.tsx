@@ -11,10 +11,10 @@ import { NewcomersSkeleton } from './NewcomersSkeleton';
 const QUERY_KEY = ['lobby'] as const;
 const MOBILE_QUERY = '(max-width: 767px)';
 
-export function NewcomersWidget() {
+export function NewcomersWidget({ inline = false }: { inline?: boolean }) {
     return (
-        <ErrorBoundary fallback={<NewcomersError />}>
-            <NewcomersWidgetInner />
+        <ErrorBoundary fallback={inline ? <p>Couldn’t load online players.</p> : <NewcomersError />}>
+            <NewcomersWidgetInner inline={inline} />
         </ErrorBoundary>
     );
 }
@@ -41,11 +41,11 @@ function useIsMobile(): boolean {
     return isMobile;
 }
 
-function NewcomersWidgetInner() {
+function NewcomersWidgetInner({ inline }: { inline: boolean }) {
     const { newcomersOpen, setNewcomersOpen } = useViewStore();
     const isMobile = useIsMobile();
 
-    const { data, isLoading, isError } = useQuery({
+    const { data, isLoading, isError, refetch } = useQuery({
         queryKey: QUERY_KEY,
         queryFn: () => lobbyApi.getStatus(),
         refetchInterval: 5_000,
@@ -56,16 +56,23 @@ function NewcomersWidgetInner() {
     // Runs once on mount only: mobile browsers fire resize while scrolling and
     // when the keyboard opens, and the panel must not close behind the user.
     useEffect(() => {
-        if (matchesMobile()) setNewcomersOpen(false);
-    }, [setNewcomersOpen]);
+        if (!inline && matchesMobile()) setNewcomersOpen(false);
+    }, [inline, setNewcomersOpen]);
 
     let body: ReactNode;
     if (isLoading) {
         body = <NewcomersSkeleton />;
     } else if (isError || !data) {
-        body = <p className="p-4 text-sm text-rose-600">Couldn't load online players.</p>;
+        body = <p className="p-4 text-sm text-rose-600">Couldn't load online players. <button className="underline" onClick={() => void refetch()}>Retry</button></p>;
     } else {
         body = <NewcomersList items={recentOnlinePlayers(data.players)} />;
+    }
+
+    if (inline) {
+        return <section className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+            <h2 className="font-semibold text-slate-900">Online players</h2>
+            {body}
+        </section>;
     }
 
     const close = () => setNewcomersOpen(false);

@@ -1,19 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { matchApi, type MatchSummary } from '@/entities/match';
 import { API_ORIGIN } from '@/shared/api/client';
 import { createSSE } from '@/shared/lib/sse';
-import { MatchView } from '@/widgets/match';
 
 const filterClass = 'rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900';
-const MATCH_RESULT_DISPLAY_MS = 4_000;
 
 export function CurrentMatchesWidget() {
     const [page, setPage] = useState(0);
     const [fighter, setFighter] = useState('');
     const [result, setResult] = useState('');
-    const { data: matches, isLoading, isError } = useQuery({
+    const { data: matches, isLoading, isError, refetch } = useQuery({
         queryKey: ['matches'],
         queryFn: matchApi.getAll,
         staleTime: 10_000,
@@ -28,9 +26,9 @@ export function CurrentMatchesWidget() {
     const currentPage = Math.min(page, pages - 1);
 
     return (
-        <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 text-center">
-            <h2 className="text-lg font-semibold text-slate-900">Match History</h2>
-            <div className="mt-4 flex flex-wrap items-end justify-center gap-3 text-left text-sm">
+        <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-6">
+            <h2 className="text-lg font-semibold text-slate-900">Recent results</h2>
+            <div className="mt-4 flex flex-wrap items-end gap-3 text-left text-sm">
                 <label className="grid gap-1 font-medium">
                     Fighter name
                     <input type="search" className={filterClass} value={fighter} onChange={(event) => {
@@ -55,9 +53,9 @@ export function CurrentMatchesWidget() {
                     setPage(0);
                 }}>Clear filters</button>
             </div>
-            {isLoading ? <p>Loading matches…</p> : isError ? <p>Couldn't load matches.</p> : (
+            {isLoading ? <p>Loading matches…</p> : isError ? <p role="alert">Couldn’t load recent results. <button className="underline" onClick={() => void refetch()}>Retry</button></p> : (
                 <MatchList matches={filtered.slice(currentPage * 10, (currentPage + 1) * 10)}
-                    empty={search || result ? 'No matches fit these filters.' : 'No completed matches yet.'} />
+                    empty={search || result ? 'No matches fit these filters.' : <>No completed matches yet. <Link className="underline" to="/lobby">Check the lobby</Link></>} />
             )}
             {!isError && pages > 1 && (
                 <nav aria-label="Match history pages" className="mt-4 flex justify-center gap-4">
@@ -70,69 +68,70 @@ export function CurrentMatchesWidget() {
     );
 }
 
-export function LiveMatchesWidget({ random = false }: { random?: boolean }) {
-    const [matches, setMatches] = useState<MatchSummary[] | null>(null);
-    const [selected, setSelected] = useState<string | null>(null);
-    const [error, setError] = useState(false);
-    const matchesRef = useRef<MatchSummary[] | null>(null);
-    const selectedMatchFinished = random && matches !== null && selected !== null &&
-        !matches.some((match) => match.id === selected);
+export function WatchMatchesWidget() {
+    const navigate = useNavigate();
+    const [snapshot, setSnapshot] = useState<MatchSummary[]>();
+    const [interrupted, setInterrupted] = useState(false);
+    const { data, isError, refetch } = useQuery({
+        queryKey: ['matches'],
+        queryFn: matchApi.getAll,
+        staleTime: 10_000,
+        refetchInterval: interrupted || snapshot === undefined ? 5_000 : false,
+    });
 
-    useEffect(() => createSSE<MatchSummary[]>(`${API_ORIGIN}${matchApi.liveStreamUrl()}`, (snapshot) => {
-        matchesRef.current = snapshot;
-        setMatches(snapshot);
-        setError(false);
-        setSelected((previous) => {
-            if (snapshot.some((match) => match.id === previous)) return previous;
-            if (random && previous) return previous;
-            return snapshot[Math.floor(Math.random() * snapshot.length)]?.id ?? null;
-        });
-    }, () => setError(true)), [random]);
+    useEffect(() => createSSE<MatchSummary[]>(API_ORIGIN + matchApi.liveStreamUrl(), (matches) => {
+        setSnapshot(matches);
+        setInterrupted(false);
+        void refetch();
+    }, () => setInterrupted(true)), [refetch]);
 
-    useEffect(() => {
-        if (!selectedMatchFinished || !selected) return;
+    const matches = (interrupted ? data ?? snapshot : snapshot ?? data)
+        ?.filter((match) => match.status === 'InProgress');
+    const quiet = matches?.length === 0;
 
-        const timeout = window.setTimeout(() => {
-            const alternatives = (matchesRef.current ?? []).filter((match) => match.id !== selected);
-            const next = alternatives[Math.floor(Math.random() * alternatives.length)]?.id ?? null;
-            setSelected((previous) => previous === selected ? next : previous);
-        }, MATCH_RESULT_DISPLAY_MS);
-
-        return () => window.clearTimeout(timeout);
-    }, [random, selected, selectedMatchFinished]);
-
-    return (
-        <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-3 text-center sm:p-6 lg:p-8">
-            <h2 className="text-lg font-semibold text-slate-900">{random ? 'Random Live Match' : 'Live Matches'}</h2>
-            {error && <p>Live connection interrupted. Reconnecting…</p>}
-            {matches === null ? <p>Waiting for live matches…</p> : random && selected
-                ? <MatchView matchId={selected} embedded />
-                : <MatchList matches={random ? [] : matches} empty="No live matches." />}
-            {random && matches && matches.length > 1 && <button className="mt-4" onClick={() => {
-                const alternatives = matches.filter((m) => m.id !== selected);
-                setSelected(alternatives[Math.floor(Math.random() * alternatives.length)].id);
-            }}>Pick another match</button>}
+    const live = (
+        <section key="live" className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+            <header className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold">Live matches</h2>
+                {!!matches?.length && <button type="button" className={filterClass} onClick={() => {
+                    const match = matches[Math.floor(Math.random() * matches.length)];
+                    navigate('/match/' + match.id);
+                }}>Watch random</button>}
+            </header>
+            {interrupted && <p role="status" className="mt-2 text-sm text-slate-600">Live updates interrupted. Reconnecting…</p>}
+            {matches ? <MatchList matches={matches} empty="No live matches right now." /> :
+                isError ? <p role="alert">Couldn’t load live matches. <button className="underline" onClick={() => void refetch()}>Retry</button></p> :
+                    <p role="status">Loading live matches…</p>}
         </section>
     );
+    const results = <CurrentMatchesWidget key="results" />;
+    return <div className="space-y-6">{quiet ? [results, live] : [live, results]}</div>;
 }
 
-function MatchList({ matches, empty }: { matches: MatchSummary[]; empty: string }) {
+function MatchList({ matches, empty }: { matches: MatchSummary[]; empty: ReactNode }) {
     return matches.length > 0 ? (
                 <div className="mt-4 grid gap-3">
                     {matches.map((m) => (
                         <Link
                             key={m.id}
                             to={`/match/${m.id}`}
-                            className="p-4 border border-slate-100 rounded-lg flex justify-between items-center hover:border-slate-300 transition-colors"
+                            className="p-4 border border-slate-100 rounded-lg flex flex-wrap gap-3 justify-between items-center hover:border-slate-300 transition-colors"
                         >
-                            <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <div className="flex min-w-0 basis-full items-center sm:basis-auto sm:flex-1 gap-3">
                                 <MatchFighter name={m.challenger1} avatarUrl={m.challenger1AvatarUrl}
                                     result={m.winner === 'Fighter1' ? 'winner' : m.winner === 'Fighter2' ? 'loser' : undefined} />
                                 <span className="text-slate-400">vs</span>
                                 <MatchFighter name={m.challenger2} avatarUrl={m.challenger2AvatarUrl}
                                     result={m.winner === 'Fighter2' ? 'winner' : m.winner === 'Fighter1' ? 'loser' : undefined} />
                             </div>
-                            <span className="text-xs px-2 py-1 bg-slate-100 rounded text-slate-600">{m.status}</span>
+                            <span className="flex items-center gap-3 text-sm">
+                                <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">
+                                    {m.status === 'InProgress' ? 'Live' : m.winner === 'Draw' ? 'Draw' :
+                                        m.winner === 'Fighter1' ? m.challenger1 + ' won' :
+                                            m.winner === 'Fighter2' ? m.challenger2 + ' won' : 'Finished'}
+                                </span>
+                                <span className="font-semibold text-indigo-700 underline">{m.status === 'InProgress' ? 'Watch match' : 'Watch replay'}</span>
+                            </span>
                         </Link>
                     ))}
                 </div>
@@ -157,7 +156,7 @@ function MatchFighter({ name, avatarUrl, result }: {
                     {name.charAt(0).toUpperCase()}
                 </span>
             )}
-            <span className="truncate">{name}</span>
+            <span className="wrap-anywhere">{name}</span>
         </span>
     );
 }

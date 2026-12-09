@@ -1,7 +1,7 @@
-import { useViewStore } from '@/app/model/viewStore';
+import { NewcomersWidget } from '@/widgets/newcomers';
 import { cn } from '@/shared/lib/cn';
 import { LeaderboardWidget } from '@/widgets/leaderboard';
-import { CurrentMatchesWidget, LiveMatchesWidget } from '@/widgets/current-matches';
+import { WatchMatchesWidget } from '@/widgets/current-matches';
 import { LobbyWidget } from '@/widgets/lobby';
 import { NewsWidget } from '@/widgets/news';
 import { EquipmentStatsWidget } from '@/widgets/equipment-stats';
@@ -10,21 +10,25 @@ import { SdkDocs } from '@/widgets/sdk-docs';
 
 const documentLink = 'text-sm font-medium text-blue-700 hover:underline';
 
-export function MainPage() {
-    const { activeView, newcomersOpen } = useViewStore();
+const titles = {
+    watch: 'Watch',
+    leaderboard: 'Leaderboard',
+    lobby: 'Lobby',
+    stats: 'Equipment stats',
+    news: 'News',
+    docs: 'Build a bot',
+};
 
-    // The gutter keeps the page clear of the newcomers drawer on desktop, but
-    // only while the drawer is open — hiding the widget reclaims the space.
+export function MainPage({ view }: { view: keyof typeof titles }) {
     return (
-        <main className={cn('max-w-7xl mx-auto px-3 py-4 sm:px-6 sm:py-8', newcomersOpen && 'lg:pr-[22rem]')}>
-            {activeView === 'leaderboard' && <LeaderboardWidget />}
-            {activeView === 'stats' && <EquipmentStatsWidget />}
-            {activeView === 'matches' && <CurrentMatchesWidget />}
-            {activeView === 'live' && <LiveMatchesWidget />}
-            {activeView === 'random' && <LiveMatchesWidget random />}
-            {activeView === 'lobby' && <LobbyWidget />}
-            {activeView === 'news' && <NewsWidget />}
-            {activeView === 'docs' && (
+        <main className="mx-auto max-w-7xl space-y-6 px-3 py-5 sm:px-6 sm:py-8">
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">{titles[view]}</h1>
+            {view === 'watch' && <WatchMatchesWidget />}
+            {view === 'leaderboard' && <><LeaderboardWidget /><NewcomersWidget inline /></>}
+            {view === 'stats' && <EquipmentStatsWidget />}
+            {view === 'lobby' && <LobbyWidget />}
+            {view === 'news' && <NewsWidget />}
+            {view === 'docs' && (
                 <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
                     <h2 className="text-lg font-semibold text-slate-900">API Documentation</h2>
                     <div className="flex flex-wrap gap-4 mt-4">
