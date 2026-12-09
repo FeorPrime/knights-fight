@@ -99,16 +99,8 @@ kf=(docker compose --env-file deploy.env -f compose.yaml)
 On an existing installation, leave the running database in place during application releases. Save the previous release configuration before editing the digests. For an API update, schedule maintenance, let live matches finish and stop the API before the snapshot. The candidate API applies migrations at startup.
 
 ```bash
-"${kf[@]}" stop api && (
-  set -e
-  umask 077
-  snapshot="kf-db-$(date -u +%Y%m%dT%H%M%SZ).dump"
-  "${kf[@]}" exec -T db pg_dump -U kf_user -d kf_db -Fc > "$snapshot"
-  "${kf[@]}" exec -T db pg_restore --list < "$snapshot" >/dev/null
-  sha256sum "$snapshot" > "$snapshot.sha256"
-  rsync -e 'ssh -o BatchMode=yes' -- "$snapshot" "$snapshot.sha256" backup-user@backup-host:/backups/knightfight/
-  ssh -o BatchMode=yes backup-user@backup-host "cd /backups/knightfight && sha256sum -c '$snapshot.sha256'"
-)
+"${kf[@]}" stop api &&
+  bash /srv/knightfight/backup.sh backup-user@sequoia /backups/knightfight
 ```
 
 Provision the remote directory and dedicated SSH key first. Verify the host key and keep the storage outside the CI runner's reach. If the snapshot fails, restore the old image references and resume the previous API. After verification, start the candidate.
@@ -123,11 +115,17 @@ Check SSE through nginx and play a match from an external bot over UDP 5050. Rec
 
 ## 5. Recover after losing the host
 
-Schedule the logical dump and remote verification above with the API running for routine backups. Replicate backups to independent encrypted storage. Periodically run `bash /srv/knightfight/backup.sh backup-user@backup-host:/backups/knightfight/` in a maintenance window for a cold archive of PostgreSQL, Harbor, deployment configuration and TLS keys. It stops both stacks while creating the archive. Protect and verify the archive and keep an independent copy. Mirror the last known-good images to independent storage and record pullable digest references there.
+Run the same backup script with the API running for routine PostgreSQL backups. It uploads the dump and verifies its checksum on the build server. Replicate verified backups to independent encrypted storage. Save release references and deployment credentials separately in protected storage.
 
-1. Provision the replacement with section 1. Retrieve and verify the cold archive, logical dump, compatible release digests and credentials. Mount replacement disks at the original paths.
-2. For a cold restore, inspect the trusted archive with `tar -tzf` and extract it on the replacement with `tar --numeric-owner --selinux --xattrs --xattrs-include='*' -xzpf /path/to/backup.tar.gz -C /` before starting services. Restore nginx and TLS using section 2 or the saved certificates and renewal configuration. Load the saved Harbor installer images and start its restored Compose project. If Harbor cannot be recovered, use a fresh installation or the independently mirrored images.
-3. Use the cold PostgreSQL data if it is the desired recovery point. For a logical restore, move any cold database directory aside while stopped, then start only `db` on an empty data directory. Verify the dump checksum and run `"${kf[@]}" exec -T db pg_restore --exit-on-error --single-transaction -U kf_user -d kf_db < /path/to/snapshot.dump`.
+1. Provision the replacement with section 1. Retrieve the logical dump, checksum, compatible release digests and credentials.
+2. Set up nginx and TLS using section 2. If you lost the registry host, install Harbor using section 3 and republish the matching release or pull the recorded images from an independent mirror.
+3. Start only db on an empty PostgreSQL data directory. Verify the dump checksum before restoring:
+
+   ```bash
+   (cd /path/to && sha256sum -c snapshot.dump.sha256)
+   "${kf[@]}" exec -T db pg_restore --exit-on-error --single-transaction -U kf_user -d kf_db < /path/to/snapshot.dump
+   ```
+
 4. Pull the images compatible with the restored schema and start API and web. Before DNS cutover, use a temporary registry hostname override or the independent registry. Test HTTPS against the new IP with `curl --resolve`, verify representative matches and challengers, and test SSE and UDP. Use DNS validation if reissuing TLS before cutover.
 5. Switch DNS, re-enable backups and verify the first off-host copy. If the registry robot credentials changed, update GitHub's `harbor-publish` environment and verify the next publish. To rebuild a lost build server, install Docker and Buildx, register a new repository runner with the `knightfight-build` label, run the manual image build and revoke the old runner registration.
 

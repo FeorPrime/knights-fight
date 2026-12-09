@@ -1,3 +1,6 @@
+2026-12-09 | Online database backups
+Operators can back up PostgreSQL during normal play and verify the copy on the build server.
+
 2026-12-09 | Production deployment and recovery runbook
 Operators can deploy Harbor images by digest and follow documented steps to recover PostgreSQL and rebuild a failed host.
 
@@ -14,7 +17,7 @@ The web container can package the SDK source and guides from Windows checkouts.
 Watch live 4FFA matches or replay them later, and compare the separate Duels and 4FFA ratings. Bots can join with `--queue 4ffa`; these matches do not affect Ranked ratings.
 
 2026-12-09 | Guided bot setup in English and Russian
-Use Build a bot to choose an operating system and programming language, build the SDK, and start your first bot. Switch the site language to read any of the 13 SDK guides in Russian.
+Use Build a bot to choose an operating system and programming language, download the SDK and language wrappers from the site, and build them from the ZIP. Switch the site language to read any of the 13 SDK guides in Russian.
 
 2026-12-09 | Fresh database setup
 New KnightFight installations create the current PostgreSQL schema in one migration.

@@ -305,6 +305,8 @@ The encrypted POST flows (`POST /api/challenger`, `POST /api/auth/login`) need a
 
 ## Security
 
+- The KnightFight repository is private. Public bot setup instructions must use the SDK ZIP served by the site at `/sdk/kf-sdk.zip` and commands that work with its extracted contents.
+
 - **Never read, write, or modify `.env`.** It holds `POSTGRES_PW` and is excluded from the Docker build via `.dockerignore`. Agents must leave it alone entirely — set the variable in the shell environment instead. Do not `cat`, `grep`, `source`, or echo its contents to inspect it.
 - `.env` is correctly ignored by `*.env` in the repo-root `.gitignore`. Keep it that way — do not commit it or add a negation rule.
 - Never commit secrets. `CryptoService.STATIC_KEY` is generated per-process at startup and must not be hardcoded; the same applies to `CryptoService`'s in-memory RSA key.

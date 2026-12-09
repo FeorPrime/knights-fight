@@ -70,7 +70,10 @@ describe('API documentation view', () => {
                 .find((candidate) => candidate.textContent === label);
             const link = (path: string) => container.querySelector<HTMLAnchorElement>('nav a[href="' + path + '"]');
 
+            const wizard = container.querySelector('[aria-labelledby="guide-heading"]');
+            expect(wizard?.querySelector('a[download][href="/sdk/kf-sdk.zip"]')).toBeTruthy();
             await act(async () => { button('Next')?.click(); });
+            expect(wizard?.querySelector('pre')?.textContent).toContain('cmake -S source -B source/build');
             expect(container.querySelector('[aria-current="step"]')?.textContent).toContain('Build the SDK');
             await act(async () => { button('Open the build guide')?.click(); });
             expect(fetchGuide).toHaveBeenCalledWith('/sdk/docs/build-from-source.md', expect.any(Object));

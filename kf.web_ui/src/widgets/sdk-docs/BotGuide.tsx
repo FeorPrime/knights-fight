@@ -30,18 +30,20 @@ function readProgress(): Progress {
 const build = {
     Windows: [
         '& "$env:VCPKG_ROOT/vcpkg.exe" install curl:x64-windows openssl:x64-windows --classic',
-        'cmake -S kf.sdk -B kf.sdk/build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows',
-        'cmake --build kf.sdk/build --config Release --parallel',
+        'cmake -S source -B source/build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows',
+        'cmake --build source/build --config Release --parallel',
         '$env:PATH = "$env:VCPKG_ROOT/installed/x64-windows/bin;$env:PATH"',
-        '$env:KF_SDK_LIBRARY = "$PWD/kf.sdk/build/Release/kf_sdk_c.dll"',
+        '$env:KF_SDK_LIBRARY = "$PWD/source/build/Release/kf_sdk_c.dll"',
     ],
     macOS: [
-        'cmake -S kf.sdk -B kf.sdk/build -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"',
-        'cmake --build kf.sdk/build --parallel',
+        'cmake -S source -B source/build -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"',
+        'cmake --build source/build --parallel',
+        'export KF_SDK_LIBRARY="$PWD/source/build/libkf_sdk_c.dylib"',
     ],
     Linux: [
-        'cmake -S kf.sdk -B kf.sdk/build -DCMAKE_BUILD_TYPE=Release',
-        'cmake --build kf.sdk/build --parallel',
+        'cmake -S source -B source/build -DCMAKE_BUILD_TYPE=Release',
+        'cmake --build source/build --parallel',
+        'export KF_SDK_LIBRARY="$PWD/source/build/libkf_sdk_c.so"',
     ],
 };
 
@@ -54,10 +56,11 @@ const runtimeTools = {
 };
 
 const verify = {
+    'C#': 'dotnet build source/wrappers/dotnet/Kf.Sdk/Kf.Sdk.csproj',
     'C++': '',
-    Python: 'python -m pip install -e kf.sdk/wrappers/python\npython -c "from kf_sdk import abi_version; print(abi_version())"',
-    Rust: 'cargo test --manifest-path kf.sdk/wrappers/rust/Cargo.toml',
-    Go: 'cd kf.sdk/wrappers/go\ngo test ./...',
+    Python: 'python -m pip install -e source/wrappers/python\npython -c "from kf_sdk import abi_version; print(abi_version())"',
+    Rust: 'cargo test --manifest-path source/wrappers/rust/Cargo.toml',
+    Go: 'cd source/wrappers/go\ngo test ./...',
 };
 
 function CommandBlock({ command }: { command: string }) {
@@ -141,23 +144,19 @@ export function BotGuide({ open }: { open: (file: GuideDoc) => void }) {
                     <p>{t('You need CMake 3.28+, a C++23 toolchain, and the OpenSSL and libcurl development packages to build the native SDK.',
                         'Для сборки SDK понадобятся CMake 3.28+, инструменты для C++23 и пакеты разработки OpenSSL и libcurl.')}</p>
                     <p>{t('Tools for your bot', 'Инструменты для бота')} · <code>{runtimeTools[runtime]}</code></p>
-                    <CommandBlock command={'git clone https://github.com/FeorPrime/knights-fight.git\ncd knights-fight'} />
+                    <a className={linkClass} href="/sdk/kf-sdk.zip" download>{t('Download the SDK ZIP', 'Скачать SDK в ZIP-архиве')}</a>
+                    <p>{t('Extract the ZIP and open a terminal in the folder containing INSTALL.txt.',
+                        'Распакуйте ZIP-архив и откройте терминал в папке с файлом INSTALL.txt.')}</p>
                 </>}
                 {step === 1 && <>
-                    <p>{t('Install the platform dependencies from the build guide, then run these commands from the repository root. On Windows use PowerShell with VCPKG_ROOT configured.',
-                        'Установите зависимости для своей системы по инструкции по сборке и выполните команды из корня репозитория. В Windows используйте PowerShell с настроенной переменной VCPKG_ROOT.')}</p>
+                    <p>{t('Install the platform dependencies from the build guide, then run these commands from the folder containing INSTALL.txt. On Windows use PowerShell with VCPKG_ROOT configured.',
+                        'Установите зависимости для своей системы по инструкции по сборке и выполните команды из папки с файлом INSTALL.txt. В Windows используйте PowerShell с настроенной переменной VCPKG_ROOT.')}</p>
                     <button type="button" className={linkClass} onClick={() => open('build-from-source.md')}>{t('Open the build guide', 'Открыть инструкцию по сборке')}</button>
                     <CommandBlock key={platform} command={build[platform].join('\n')} />
                     <p>{t('After the build, the SDK directory contains the C++ library and the shared C ABI library used by the wrappers.',
                         'После сборки в каталоге сборки SDK появятся библиотека C++ и динамическая библиотека C ABI для языковых обёрток.')}</p>
                 </>}
-                {step === 2 && (runtime === 'C#' ? <>
-                    <p>{t('With .NET 10 and a running local development API, register a unique challenger name once. Start a second challenger to get matched. Run only the second command when restarting a registered bot.',
-                        'Установите .NET 10 и запустите локальный API. Один раз зарегистрируйте бойца с уникальным именем. Для подбора матча запустите второго бойца. При повторном запуске зарегистрированного бота используйте только вторую команду.')}</p>
-                    <CommandBlock command={'dotnet run --project kf.bot -- create bots/mybot.json MyBot --api http://localhost:5000/api --udp-port 5051\ndotnet run --project kf.bot -- run bots/mybot.json'} />
-                    <p>{t('The bot queues in the lobby and starts playing when it is matched. Keep its credentials in the local bots directory.',
-                        'Бот встаёт в очередь в лобби и вступает в бой после подбора соперника. Храните данные для входа в локальном каталоге bots.')}</p>
-                </> : <>
+                {step === 2 && <>
                     {runtime === 'Go' && platform === 'Windows' && <p>
                         {t('The Go wrapper needs a cgo-compatible C compiler and a linkable SDK library. The Windows Go build has not been verified. On Linux and macOS, run the check below after building the SDK.',
                             'Для обёртки Go нужны компилятор C с поддержкой cgo и библиотека SDK для компоновки. Сборка Go для Windows пока не проверена. В Linux и macOS выполните команды ниже после сборки SDK.')}
@@ -165,12 +164,14 @@ export function BotGuide({ open }: { open: (file: GuideDoc) => void }) {
                     {verify[runtime] && !(runtime === 'Go' && platform === 'Windows') && (
                         <CommandBlock key={runtime} command={verify[runtime]} />
                     )}
-                    <p>{t('Use the SDK example to open a client. Register a challenger once before running the login and lobby example. With a local development API, use HTTP port 5000 and UDP port 5051. A second ready challenger is needed before the lobby returns a match ID.',
-                        'Откройте клиент по примеру из SDK. Перед запуском примера входа и подключения к лобби один раз зарегистрируйте бойца. Для локального API используйте порт HTTP 5000 и порт UDP 5051. Лобби вернёт идентификатор матча, когда будет готов второй боец.')}</p>
+                    <p>{t('Use the SDK example to register a challenger, sign in, and join the lobby. Use this site’s API URL and UDP port 5050. The lobby returns a match ID when it pairs you with another ready challenger.',
+                        'Воспользуйтесь примером SDK, чтобы зарегистрировать бойца, войти и подключиться к лобби. Используйте URL API этого сайта и UDP-порт 5050. Лобби вернёт идентификатор матча, когда подберёт готового соперника.')}</p>
+                    <p>{t('In paths shown in the examples, use source in place of kf.sdk.',
+                        'В путях из примеров используйте source вместо kf.sdk.')}</p>
                     <button type="button" className={linkClass} onClick={() => open(runtime === 'C++' ? 'client.md' : 'wrappers.md')}>
                         {t('Open the SDK example', 'Открыть пример SDK')}
                     </button>
-                </>)}
+                </>}
                 {step === 3 && <>
                     <p>{t('Read the match state and identify your fighter. Start by choosing an attack when the opponent is within range, or a move or turn to get into position. Submit the command, wait for a new turn, and repeat until the match ends.',
                         'Прочитайте состояние матча и определите своего бойца. Для начала атакуйте, когда соперник в зоне поражения, или двигайтесь и поворачивайтесь, чтобы занять позицию. Отправьте команду, дождитесь нового хода и повторяйте до конца матча.')}</p>
