@@ -29,6 +29,17 @@ KF_SDK_API int kf_sdk_client_create_challenger(kf_sdk_client* client, const char
 KF_SDK_API int kf_sdk_client_login(kf_sdk_client* client, const char* name, const char* secret,
                                    kf_sdk_session* out, kf_sdk_error* error);
 KF_SDK_API int kf_sdk_client_lobby_join(kf_sdk_client* client, kf_sdk_lobby_join* out, kf_sdk_error* error);
+typedef struct kf_sdk_open_duel {
+    char id[40];
+    char challenger[1024];
+    char opened_at[40];
+} kf_sdk_open_duel;
+
+KF_SDK_API int kf_sdk_client_duel_list(kf_sdk_client* client, kf_sdk_open_duel** out, size_t* count, kf_sdk_error* error);
+KF_SDK_API void kf_sdk_duel_list_free(kf_sdk_open_duel* duels);
+KF_SDK_API int kf_sdk_client_duel_open(kf_sdk_client* client, kf_sdk_open_duel* out, kf_sdk_error* error);
+KF_SDK_API int kf_sdk_client_duel_join(kf_sdk_client* client, const char* id, kf_sdk_lobby_join* out, kf_sdk_error* error);
+KF_SDK_API int kf_sdk_client_duel_wait(kf_sdk_client* client, const char* id, kf_sdk_lobby_join* out, kf_sdk_error* error);
 KF_SDK_API int kf_sdk_client_lobby_status(kf_sdk_client* client, kf_sdk_lobby_status* out, kf_sdk_error* error);
 KF_SDK_API int kf_sdk_client_match_state(kf_sdk_client* client, const char* match_id,
                                          kf_sdk_match_state* out, kf_sdk_error* error);

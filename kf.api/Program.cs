@@ -43,7 +43,8 @@ builder.Services.AddSingleton<IImageService, AvatarImageService>();
 // Game services - the API is the first consumer of the kf.game engine.
 builder.Services.AddSingleton<IMatchmaker, Matchmaker>();
 builder.Services.AddSingleton<IGameManager>(_ => new GameManager());
-builder.Services.AddSingleton<ILobbyMatchService, LobbyMatchService>();
+builder.Services.AddSingleton<LobbyMatchService>();
+builder.Services.AddSingleton<ILobbyMatchService>(services => services.GetRequiredService<LobbyMatchService>());
 builder.Services.AddSingleton<IMatchEventBroker, MatchEventBroker>();
 builder.Services.AddSingleton<MatchHistoryStore>();
 builder.Services.AddSingleton(TimeProvider.System);

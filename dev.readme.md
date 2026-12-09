@@ -54,7 +54,7 @@ curl -s "http://localhost:5000/api/match" | jq
 curl -s "http://localhost:5000/api/lobby/status" | jq
 ```
 
-No auth header is needed for any of those routes. `GET /api/lobby` is served as an alias of the lobby status route.
+No auth header is needed for any of those routes or `GET /api/duel`. `GET /api/lobby` is served as an alias of the lobby status route. Duel open, join, and wait are authenticated POSTs under `api/duel`.
 
 A live match has two routes of its own — take the id from `/api/match`:
 

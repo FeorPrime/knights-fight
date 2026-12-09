@@ -170,6 +170,18 @@ pub type FnLogin = unsafe extern "C" fn(
     *mut KfSdkSession,
     *mut KfSdkError,
 ) -> c_int;
+#[repr(C)]
+pub struct KfSdkOpenDuel {
+    pub id: [c_char; 40],
+    pub challenger: [c_char; 1024],
+    pub opened_at: [c_char; 40],
+}
+
+pub type FnDuelList = unsafe extern "C" fn(*mut KfSdkClient, *mut *mut KfSdkOpenDuel, *mut usize, *mut KfSdkError) -> c_int;
+pub type FnDuelListFree = unsafe extern "C" fn(*mut KfSdkOpenDuel);
+pub type FnDuelOpen = unsafe extern "C" fn(*mut KfSdkClient, *mut KfSdkOpenDuel, *mut KfSdkError) -> c_int;
+pub type FnDuelEnter = unsafe extern "C" fn(*mut KfSdkClient, *const c_char, *mut KfSdkLobbyJoin, *mut KfSdkError) -> c_int;
+
 pub type FnLobbyJoin =
     unsafe extern "C" fn(*mut KfSdkClient, *mut KfSdkLobbyJoin, *mut KfSdkError) -> c_int;
 pub type FnLobbyStatus =

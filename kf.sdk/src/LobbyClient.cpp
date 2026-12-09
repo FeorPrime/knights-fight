@@ -3,6 +3,7 @@
 #include "kf/sdk/http/IHttpClient.hpp"
 
 #include <format>
+#include <regex>
 #include <nlohmann/json.hpp>
 
 namespace kf {
@@ -30,6 +31,26 @@ namespace kf {
             return field != json.end() && field->is_number_integer()
                 ? field->get<int>()
                 : 0;
+        }
+
+        template<class Response>
+        auto duelPayload(const Response& response) -> Result<nlohmann::json> {
+            if (!response) return std::unexpected(response.error());
+            auto json = nlohmann::json::parse(response->body, nullptr, false);
+            if (response->status < 200 || response->status >= 300) {
+                auto message = stringField(json, "message");
+                return std::unexpected(makeError(errorCodeForStatus(response->status), message.empty()
+                    ? std::format("Duel request failed (HTTP {}).", response->status) : message, response->status));
+            }
+            if (json.is_discarded()) return std::unexpected(makeError(ErrorCode::Protocol, "Invalid duel JSON."));
+            return json;
+        }
+
+        auto readDuel(const nlohmann::json& json) -> Result<OpenDuel> {
+            OpenDuel duel{stringField(json, "id"), stringField(json, "challenger"), stringField(json, "openedAt")};
+            if (duel.id.empty() || duel.challenger.empty() || duel.openedAt.empty())
+                return std::unexpected(makeError(ErrorCode::Protocol, "Incomplete open duel."));
+            return duel;
         }
     } // namespace
 
@@ -118,6 +139,40 @@ namespace kf {
             }
         }
         return status;
+    }
+
+    auto LobbyClient::listDuels() -> Result<std::vector<OpenDuel>> {
+        auto json = duelPayload(_http->get(_config.baseUrl() + "/duel"));
+        if (!json) return std::unexpected(json.error());
+        if (!json->is_array()) return std::unexpected(makeError(ErrorCode::Protocol, "Expected a duel list."));
+        std::vector<OpenDuel> duels;
+        duels.reserve(json->size());
+        for (const auto& row : *json) {
+            auto duel = readDuel(row);
+            if (!duel) return std::unexpected(duel.error());
+            duels.push_back(std::move(*duel));
+        }
+        return duels;
+    }
+
+    auto LobbyClient::openDuel(std::string_view jwt) -> Result<OpenDuel> {
+        auto json = duelPayload(_http->post(_config.baseUrl() + "/duel", "", "application/json", jwt));
+        if (!json) return std::unexpected(json.error());
+        return readDuel(*json);
+    }
+
+    auto LobbyClient::enterDuel(std::string_view jwt, std::string_view id, bool wait) -> Result<LobbyJoin> {
+        static const std::regex guid("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
+        if (!std::regex_match(id.begin(), id.end(), guid))
+            return std::unexpected(makeError(ErrorCode::Protocol, "Expected a duel UUID."));
+        auto json = duelPayload(_http->post(_config.baseUrl() + "/duel/" + std::string(id) + (wait ? "/wait" : "/join"),
+                                          "", "application/json", jwt));
+        if (!json) return std::unexpected(json.error());
+        const auto match = stringField(*json, "matchId");
+        const auto opponent = stringField(*json, "opponent");
+        if (match.empty() || opponent.empty())
+            return std::unexpected(makeError(ErrorCode::Protocol, "Duel response is missing its match or opponent."));
+        return LobbyJoin{true, stringField(*json, "message"), match, opponent};
     }
 
 } // namespace kf

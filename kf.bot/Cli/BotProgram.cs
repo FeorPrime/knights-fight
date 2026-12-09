@@ -14,6 +14,9 @@ public static class BotProgram
 
         try
         {
+            if (args.FirstOrDefault() == "duel")
+                return await RunDuelAsync(args, stop.Token);
+
             var arguments = BotArguments.Parse(args);
             if (arguments is null)
             {
@@ -61,6 +64,54 @@ public static class BotProgram
         {
             Console.CancelKeyPress -= cancel;
         }
+    }
+
+    private static async Task<int> RunDuelAsync(string[] args, CancellationToken ct)
+    {
+        if (args is ["duel", "list"] or ["duel", "list", "--api", _])
+        {
+            using var reader = Kf.Sdk.Client.Open(new Kf.Sdk.Config
+            {
+                BaseUrl = args.Length == 4 ? args[3] : "http://localhost:5000/api"
+            });
+            foreach (var duel in reader.ListDuels())
+                Console.WriteLine($"{duel.Id}\t{duel.Challenger}\t{duel.OpenedAt}");
+            return 0;
+        }
+
+        if (args is not (["duel", "open", _] or ["duel", "join" or "wait", _, _]))
+            throw new ArgumentException("Usage: kf.bot duel list [--api URL] | duel open <config.json> | duel join <config.json> <id> | duel wait <config.json> <id>");
+
+        var config = await new BotConfigFile().LoadAsync(args[2], ct);
+        using var client = BotConnection.FromConfig(config).OpenForRun(config);
+        client.Login(config.Name, config.Secret);
+        var id = args.Length == 4 ? args[3] : client.OpenDuel().Id;
+        if (args[1] == "open") Console.WriteLine($"Opened duel {id}.");
+
+        Kf.Sdk.LobbyJoin joined;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                joined = args[1] == "join" ? client.JoinDuel(id) : client.WaitForDuel(id);
+                break;
+            }
+            catch (Kf.Sdk.SdkException ex) when (ex.HttpStatus == 408 && args[1] != "join")
+            {
+                Console.WriteLine($"No opponent yet. Duel {id} is still open.");
+            }
+            catch (Kf.Sdk.SdkException ex) when (ex.HttpStatus == 401 && args[1] != "join")
+            {
+                client.Login(config.Name, config.Secret);
+            }
+        }
+
+        Console.WriteLine($"Playing unranked match {joined.MatchId} against {joined.Opponent}.");
+        using var weights = config.Strategy == Strategy.DecisionTree
+            ? new TreeWeightStore(config.ResolveWeightsPath(args[2])) : null;
+        await new BotRunner().RunAsync(client, config, weights, ct, joined.MatchId);
+        return 0;
     }
 
     private static async Task<Kf.Sdk.Client> OpenOrAdoptAsync(BotConfig config, CancellationToken cancellationToken)

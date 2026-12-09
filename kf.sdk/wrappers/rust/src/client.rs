@@ -12,6 +12,25 @@ use std::os::raw::{c_char, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::null_mut;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenDuel {
+    pub id: String,
+    pub challenger: String,
+    pub opened_at: String,
+}
+
+impl OpenDuel {
+    fn from_native(native: &ffi::KfSdkOpenDuel) -> Self {
+        Self { id: ffi::from_array(&native.id), challenger: ffi::from_array(&native.challenger), opened_at: ffi::from_array(&native.opened_at) }
+    }
+}
+
+struct DuelEntries(*mut ffi::KfSdkOpenDuel, ffi::FnDuelListFree);
+
+impl Drop for DuelEntries {
+    fn drop(&mut self) { unsafe { (self.1)(self.0) } }
+}
+
 /// The revision of the ABI this wrapper was written against.
 pub fn abi_version() -> Result<i32, SdkError> {
     let library = ffi::library()?;
@@ -100,6 +119,41 @@ impl Client {
         // SAFETY: every pointer is valid for the call.
         let status = unsafe { join(self.handle, &mut native, &mut error) };
         ffi::check(status, &error)?;
+        Ok(LobbyJoin::from_native(&native))
+    }
+
+    pub fn list_duels(&self) -> Result<Vec<OpenDuel>, SdkError> {
+        let library = ffi::library()?;
+        let list = abi_sym!(library, "kf_sdk_client_duel_list", ffi::FnDuelList);
+        let free = abi_sym!(library, "kf_sdk_duel_list_free", ffi::FnDuelListFree);
+        let mut entries = DuelEntries(null_mut(), free);
+        let mut count = 0;
+        let mut error = ffi::zeroed();
+        ffi::check(unsafe { list(self.handle, &mut entries.0, &mut count, &mut error) }, &error)?;
+        if count == 0 { return Ok(Vec::new()); }
+        Ok(unsafe { std::slice::from_raw_parts(entries.0, count) }.iter().map(OpenDuel::from_native).collect())
+    }
+
+    pub fn open_duel(&self) -> Result<OpenDuel, SdkError> {
+        let library = ffi::library()?;
+        let open = abi_sym!(library, "kf_sdk_client_duel_open", ffi::FnDuelOpen);
+        let mut native = ffi::zeroed();
+        let mut error = ffi::zeroed();
+        ffi::check(unsafe { open(self.handle, &mut native, &mut error) }, &error)?;
+        Ok(OpenDuel::from_native(&native))
+    }
+
+    pub fn join_duel(&self, id: &str) -> Result<LobbyJoin, SdkError> { self.enter_duel(id, false) }
+    pub fn wait_for_duel(&self, id: &str) -> Result<LobbyJoin, SdkError> { self.enter_duel(id, true) }
+
+    fn enter_duel(&self, id: &str, wait: bool) -> Result<LobbyJoin, SdkError> {
+        let library = ffi::library()?;
+        let operation = if wait { abi_sym!(library, "kf_sdk_client_duel_wait", ffi::FnDuelEnter) }
+            else { abi_sym!(library, "kf_sdk_client_duel_join", ffi::FnDuelEnter) };
+        let id = c_string(id, "The duel id")?;
+        let mut native = ffi::zeroed();
+        let mut error = ffi::zeroed();
+        ffi::check(unsafe { operation(self.handle, id.as_ptr(), &mut native, &mut error) }, &error)?;
         Ok(LobbyJoin::from_native(&native))
     }
 

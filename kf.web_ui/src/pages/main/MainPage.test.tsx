@@ -10,6 +10,7 @@ vi.mock('@/widgets/api-status', () => ({ ApiStatus: () => null }));
 vi.mock('@/widgets/leaderboard', () => ({ LeaderboardWidget: () => null }));
 vi.mock('@/widgets/current-matches', () => ({ CurrentMatchesWidget: () => null }));
 vi.mock('@/widgets/lobby', () => ({ LobbyWidget: () => null }));
+vi.mock('@/widgets/open-duels', () => ({ OpenDuelsWidget: () => null }));
 vi.mock('@/widgets/news', () => ({ NewsWidget: () => null }));
 
 describe('API documentation view', () => {

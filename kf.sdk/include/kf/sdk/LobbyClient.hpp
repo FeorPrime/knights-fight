@@ -14,6 +14,12 @@
 
 namespace kf {
 
+    struct OpenDuel {
+        std::string id;
+        std::string challenger;
+        std::string openedAt;
+    };
+
     namespace http {
         class IHttpClient;
     }
@@ -37,6 +43,9 @@ namespace kf {
 
         /// The challengers waiting in the lobby.
         Result<LobbyStatus> status();
+        Result<std::vector<OpenDuel>> listDuels();
+        Result<OpenDuel> openDuel(std::string_view jwt);
+        Result<LobbyJoin> enterDuel(std::string_view jwt, std::string_view id, bool wait);
 
     private:
         Config _config;

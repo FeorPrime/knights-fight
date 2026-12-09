@@ -95,6 +95,73 @@ func (c *Client) LobbyJoin() (LobbyJoin, error) {
 	return lobbyJoinFromC(&native), nil
 }
 
+type OpenDuel struct {
+	ID         string
+	Challenger string
+	OpenedAt   string
+}
+
+func openDuelFromC(native *C.kf_sdk_open_duel) OpenDuel {
+	return OpenDuel{C.GoString(&native.id[0]), C.GoString(&native.challenger[0]), C.GoString(&native.opened_at[0])}
+}
+
+func (c *Client) ListDuels() ([]OpenDuel, error) {
+	handle, err := c.require()
+	if err != nil {
+		return nil, err
+	}
+	var native *C.kf_sdk_open_duel
+	var count C.size_t
+	var nativeErr C.kf_sdk_error
+	if C.kf_sdk_client_duel_list(handle, &native, &count, &nativeErr) != 0 {
+		return nil, sdkError(&nativeErr)
+	}
+	defer C.kf_sdk_duel_list_free(native)
+	rows := unsafe.Slice(native, int(count))
+	duels := make([]OpenDuel, len(rows))
+	for index := range rows {
+		duels[index] = openDuelFromC(&rows[index])
+	}
+	return duels, nil
+}
+
+func (c *Client) OpenDuel() (OpenDuel, error) {
+	handle, err := c.require()
+	if err != nil {
+		return OpenDuel{}, err
+	}
+	var native C.kf_sdk_open_duel
+	var nativeErr C.kf_sdk_error
+	if C.kf_sdk_client_duel_open(handle, &native, &nativeErr) != 0 {
+		return OpenDuel{}, sdkError(&nativeErr)
+	}
+	return openDuelFromC(&native), nil
+}
+
+func (c *Client) JoinDuel(id string) (LobbyJoin, error)    { return c.enterDuel(id, false) }
+func (c *Client) WaitForDuel(id string) (LobbyJoin, error) { return c.enterDuel(id, true) }
+
+func (c *Client) enterDuel(id string, wait bool) (LobbyJoin, error) {
+	handle, err := c.require()
+	if err != nil {
+		return LobbyJoin{}, err
+	}
+	duelID := C.CString(id)
+	defer C.free(unsafe.Pointer(duelID))
+	var native C.kf_sdk_lobby_join
+	var nativeErr C.kf_sdk_error
+	var status C.int
+	if wait {
+		status = C.kf_sdk_client_duel_wait(handle, duelID, &native, &nativeErr)
+	} else {
+		status = C.kf_sdk_client_duel_join(handle, duelID, &native, &nativeErr)
+	}
+	if status != 0 {
+		return LobbyJoin{}, sdkError(&nativeErr)
+	}
+	return lobbyJoinFromC(&native), nil
+}
+
 // LobbyStatus reads the lobby.
 func (c *Client) LobbyStatus() (LobbyStatus, error) {
 	handle, err := c.require()

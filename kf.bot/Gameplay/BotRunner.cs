@@ -4,13 +4,14 @@ namespace KnightFight.Bot;
 
 internal sealed class BotRunner
 {
-    public async Task RunAsync(Client client, BotConfig config, TreeWeightStore? weights, CancellationToken ct)
+    public async Task RunAsync(Client client, BotConfig config, TreeWeightStore? weights, CancellationToken ct,
+        string? duelMatchId = null)
     {
-        bool loggedIn = false;
+        bool loggedIn = duelMatchId is not null;
         uint sequence = 0;
-        string? matchId = null;
+        string? matchId = duelMatchId;
         int lastTurn = -1;
-        BotStrategy? strategy = null;
+        BotStrategy? strategy = duelMatchId is null ? null : new BotStrategy(config.Strategy, weights);
         while (!ct.IsCancellationRequested)
         {
             try
@@ -41,6 +42,7 @@ internal sealed class BotRunner
                 {
                     strategy!.CompleteMatch(state, config.Name);
                     Console.WriteLine($"Match {matchId} finished.");
+                    if (duelMatchId is not null) return;
                     matchId = null;
                     continue;
                 }
@@ -64,7 +66,10 @@ internal sealed class BotRunner
             catch (SdkException ex) when (loggedIn && (ex.HttpStatus is 401 or 404))
             {
                 if (matchId is not null && ex.HttpStatus == 404)
+                {
+                    if (duelMatchId is not null) throw;
                     matchId = null;
+                }
                 else
                     loggedIn = false;
                 await Task.Delay(1000, ct);

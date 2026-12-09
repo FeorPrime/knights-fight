@@ -48,6 +48,13 @@ public static partial class ApiMap
         public const string HISTORY = $"{API_ROOT}/match/{{id}}/history";
     }
 
+    public static class Duel
+    {
+        public const string COLLECTION = $"{API_ROOT}/duel";
+        public const string JOIN = $"{COLLECTION}/{{id:guid}}/join";
+        public const string WAIT = $"{COLLECTION}/{{id:guid}}/wait";
+    }
+
     public static class Lobby
     {
         public const string JOIN = $"{API_ROOT}/lobby";

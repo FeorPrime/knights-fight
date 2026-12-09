@@ -13,6 +13,45 @@ public class BotIntegrationTests : IClassFixture<CustomWebApplicationFactory>
     public BotIntegrationTests(CustomWebApplicationFactory factory) => _factory = factory;
 
     [Fact]
+    public async Task SdkListsAndPlaysAnUnrankedDuel()
+    {
+        using var http = _factory.CreateClient();
+        var api = new UriBuilder(http.BaseAddress!) { Host = "localhost", Path = "/api" }.Uri.AbsoluteUri;
+        using var host = Client.Open(new Config { BaseUrl = api });
+        using var guest = Client.Open(new Config { BaseUrl = api });
+        using var reader = Client.Open(new Config { BaseUrl = api });
+        const string secret = "duel-integration-test-secret";
+        var hostName = "host" + Guid.NewGuid().ToString("N")[..12];
+        var guestName = "guest" + Guid.NewGuid().ToString("N")[..12];
+        host.CreateChallenger(hostName, secret);
+        guest.CreateChallenger(guestName, secret);
+        host.Login(hostName, secret);
+        guest.Login(guestName, secret);
+
+        var duel = host.OpenDuel();
+        Assert.Equal(hostName, duel.Challenger);
+        Assert.Contains(duel, reader.ListDuels());
+        Assert.Equal(408, Assert.Throws<SdkException>(() => host.WaitForDuel(duel.Id)).HttpStatus);
+        var guestMatch = guest.JoinDuel(duel.Id);
+        var hostMatch = host.WaitForDuel(duel.Id);
+        Assert.Equal(guestMatch.MatchId, hostMatch.MatchId);
+        Assert.Equal(guestName, hostMatch.Opponent);
+        Assert.Equal(hostName, guestMatch.Opponent);
+        Assert.DoesNotContain(duel, reader.ListDuels());
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var state = host.MatchState(hostMatch.MatchId);
+        while (BotStrategy.IsInProgress(state))
+        {
+            await Task.Delay(100, timeout.Token);
+            state = host.MatchState(hostMatch.MatchId);
+        }
+        using var summary = JsonDocument.Parse(await http.GetStringAsync($"/api/match/{hostMatch.MatchId}"));
+        Assert.True(summary.RootElement.GetProperty("isUnranked").GetBoolean());
+        Assert.Equal("Finished", summary.RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task BotRegistersAndSdkUsesSeparateUdpHost()
     {
         using var http = _factory.CreateClient();

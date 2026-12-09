@@ -5,6 +5,7 @@
 export const BOARD_SIZE = 20;
 
 export type MatchSummary = {
+    isUnranked?: boolean;
     id: string;
     challenger1: string;
     challenger2: string;

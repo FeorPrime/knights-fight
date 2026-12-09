@@ -150,7 +150,7 @@ namespace KnightFight.Api.Migrations
 
                     b.ToTable("MatchResults", null, t =>
                         {
-                            t.HasCheckConstraint("CK_MatchResults_Credit", "(\"Fighter1CreditedId\" IS NULL AND \"Fighter2CreditedId\" IS NULL)\nOR (\"Fighter1CreditedId\" IS NOT NULL AND \"Fighter2CreditedId\" IS NOT NULL\n    AND \"Fighter1CreditedId\" <> \"Fighter2CreditedId\")");
+                            t.HasCheckConstraint("CK_MatchResults_Credit", "(\"Fighter1CreditedId\" IS NULL AND \"Fighter2CreditedId\" IS NULL)\r\nOR (\"Fighter1CreditedId\" IS NOT NULL AND \"Fighter2CreditedId\" IS NOT NULL\r\n    AND \"Fighter1CreditedId\" <> \"Fighter2CreditedId\")");
 
                             t.HasCheckConstraint("CK_MatchResults_Outcome", " \"Outcome\" IN (0, 1, 2) ");
                         });
@@ -188,6 +188,9 @@ namespace KnightFight.Api.Migrations
 
                     b.Property<string>("InitialSnapshotJson")
                         .HasColumnType("jsonb");
+
+                    b.Property<bool>("IsUnranked")
+                        .HasColumnType("boolean");
 
                     b.Property<int?>("LatestTurnNumber")
                         .HasColumnType("integer");

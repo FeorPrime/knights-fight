@@ -3,6 +3,7 @@ import { cn } from '@/shared/lib/cn';
 import { LeaderboardWidget } from '@/widgets/leaderboard';
 import { CurrentMatchesWidget, LiveMatchesWidget } from '@/widgets/current-matches';
 import { LobbyWidget } from '@/widgets/lobby';
+import { OpenDuelsWidget } from '@/widgets/open-duels';
 import { NewsWidget } from '@/widgets/news';
 import { EquipmentStatsWidget } from '@/widgets/equipment-stats';
 
@@ -22,7 +23,7 @@ export function MainPage() {
             {activeView === 'matches' && <CurrentMatchesWidget />}
             {activeView === 'live' && <LiveMatchesWidget />}
             {activeView === 'random' && <LiveMatchesWidget random />}
-            {activeView === 'lobby' && <LobbyWidget />}
+            {activeView === 'lobby' && <div className="grid gap-4"><OpenDuelsWidget /><LobbyWidget /></div>}
             {activeView === 'news' && <NewsWidget />}
             {activeView === 'docs' && (
                 <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">

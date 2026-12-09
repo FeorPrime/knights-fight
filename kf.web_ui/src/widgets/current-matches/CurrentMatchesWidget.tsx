@@ -132,7 +132,9 @@ function MatchList({ matches, empty }: { matches: MatchSummary[]; empty: string 
                                 <MatchFighter name={m.challenger2} avatarUrl={m.challenger2AvatarUrl}
                                     result={m.winner === 'Fighter2' ? 'winner' : m.winner === 'Fighter1' ? 'loser' : undefined} />
                             </div>
-                            <span className="text-xs px-2 py-1 bg-slate-100 rounded text-slate-600">{m.status}</span>
+                            <span className="text-xs px-2 py-1 bg-slate-100 rounded text-slate-600">
+                                {m.isUnranked ? `Unranked · ${m.status}` : m.status}
+                            </span>
                         </Link>
                     ))}
                 </div>
