@@ -1,3 +1,6 @@
+2026-12-10 | Production image updates
+Operators can apply an image manifest with a verified off-host database backup before API updates.
+
 2026-12-09 | Online database backups
 Operators can back up PostgreSQL during normal play and verify the copy on the build server.
 

@@ -113,6 +113,26 @@ curl -fsS 'https://knights-fight.ru/api/leaderboard?limit=1'
 
 Check SSE through nginx and play a match from an external bot over UDP 5050. Record the release and its snapshot together. For a web-only release, update only `web`. Roll back to the prior image digests if the old API supports the migrated schema. Otherwise stop writes and restore the snapshot into a fresh database before switching back. A restore discards subsequent writes.
 
+### Apply subsequent releases
+
+Copy update.sh to the production host over SSH, then install it beside backup.sh.
+Download published-images.txt from the successful GitHub Actions run and copy
+it to the production host. Run the update as root.
+
+```bash
+sudo install -m 0750 "$HOME/update.sh" /srv/knightfight/update.sh
+sudo bash /srv/knightfight/update.sh "$HOME/published-images.txt"
+```
+
+An API change stops the API immediately and verifies the PostgreSQL dump on
+sequoia before starting the candidate. A web-only change leaves the API running.
+On a failed API update, the candidate stops and releases/pending points to the
+saved release configuration and backup log under /srv/knightfight. Follow the
+database recovery steps below with the verified dump from that log if startup
+migrations changed the schema. Clear releases/pending only after verifying the
+recovered release. Requests accepted during candidate verification can be lost
+if you restore the snapshot.
+
 ## 5. Recover after losing the host
 
 Run the same backup script with the API running for routine PostgreSQL backups. It uploads the dump and verifies its checksum on the build server. Replicate verified backups to independent encrypted storage. Save release references and deployment credentials separately in protected storage.
