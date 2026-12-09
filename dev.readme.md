@@ -132,7 +132,7 @@ dotnet run --project kf.bot -- run bots/my-bot.json --udp-port 5051
 | Port | Protocol | What runs there |
 |---|---|---|
 | 5000 | HTTP | ASP.NET API **in development** — `Properties/launchSettings.json`; the Vite dev proxy and the client's `AppConfig.h` target it |
-| 8080 | HTTP | ASP.NET API **inside the container** — `ASPNETCORE_HTTP_PORTS=8080`, the Dockerfile's `EXPOSE` and nginx's `proxy_pass http://kf-api:8080`. Not published to the host by `compose.yaml` |
+| 8080 | HTTP | ASP.NET API **inside the container** — `ASPNETCORE_HTTP_PORTS=8080`, the Dockerfile's `EXPOSE` and nginx's `proxy_pass http://kf-api:8080`. Not published to the host by `dev.full.compose.yaml` |
 | 5050 | UDP | Game command protocol (`UdpCommandService`) — one listener per UDP port; production and the container use **5050**, development runs use **5051** (`appsettings.Development.json`), see [Troubleshooting](#troubleshooting) |
 | 8081 | HTTP | Web UI container (`WEB_PORT` in compose — the published port is currently commented out) |
 | 5173 | HTTP | Vite dev server |
@@ -188,14 +188,14 @@ dotnet tool install --global dotnet-ef
 ## Docker (full stack)
 
 ```bash
-docker compose up -d
+docker compose -f dev.full.compose.yaml up -d --build
 ```
 
-Runs Postgres, the API image, the web UI image and an nginx reverse proxy. nginx routes `/api/` to the API and everything else to the web UI, so the browser sees a single origin. In production nginx generates self-signed certs, or waits for you to place valid ones.
+Runs Postgres, the API image, the web UI image and an nginx reverse proxy. nginx routes `/api/` to the API and everything else to the web UI, so the browser sees a single origin. The local proxy can generate self-signed certificates. See the [production runbook](infra/production/README.md) for public TLS.
 
 > ⚠️ WARNING — invalid certs (wrong domain, or expired) WILL BE DELETED from the `nginx/certs` folder.
 
-The compose build paths match the current layout: `compose.yaml` points at `kf.api/Dockerfile` and `kf.web_ui/Dockerfile`.
+The compose build paths match the current layout: `dev.full.compose.yaml` points at `kf.api/Dockerfile` and `kf.web_ui/Dockerfile`.
 
 ## Troubleshooting
 

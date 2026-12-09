@@ -11,7 +11,7 @@ The repository holds three clients and one server:
 | `kf.client/` | C++23, CMake, OpenSSL, cpr | Desktop client with encrypted authentication |
 | `kf.bot/` | .NET 10 | Automated challenger — see `kf.bot/readme.md` |
 | `kf.sdk/` | C++23, CMake, cpr, OpenSSL | The game protocol as a library — `kf::Client`, the C ABI and the Python, C#, Rust and Go wrappers; see `kf.sdk/docs/` |
-| `compose.yaml` | Docker + nginx | Full stack: Postgres, API, web UI, reverse proxy |
+| `dev.full.compose.yaml` | Docker + nginx | Full stack: Postgres, API, web UI, reverse proxy |
 
 ---
 
@@ -134,7 +134,7 @@ The web UI therefore needs **no** auth flow. The full login flow lives in `kf.sd
 |---|---|---|
 | 5000 | HTTP | ASP.NET API **in development** — `kf.api/Properties/launchSettings.json`; the Vite dev proxy and the client's `AppConfig.h` target it |
 | 8080 | HTTP | ASP.NET API **inside the container** — `ASPNETCORE_HTTP_PORTS=8080`, the Dockerfile's `EXPOSE`, and nginx's `proxy_pass http://kf-api:8080`. Not published to the host |
-| 8081 | HTTP | Web UI container (`compose.yaml`, `WEB_PORT` — the published port is currently commented out) |
+| 8081 | HTTP | Web UI container (`dev.full.compose.yaml`, `WEB_PORT` — the published port is currently commented out) |
 | 5050 | UDP | Game command protocol — `UdpCommandService` listens here |
 | 5051 | UDP | The same listener **in development** (`appsettings.Development.json`); pass `--udp-port 5051` to `kf.client` or `kf.bot` |
 | 5173 | HTTP | Vite dev server (`kf.web_ui`) |
@@ -277,40 +277,17 @@ knights_fight/
 │   └── docs/             # usage docs + client.md + status.md
 ├── bots/                 # gitignored local bot configs and build output
 ├── compose-modules/      # nginx + postgres compose fragments
-├── compose.yaml          # full stack
+├── dev.full.compose.yaml          # full stack
 ├── dev.readme.md         # local development workflow
-├── install.sh            # Linux auto-update & deployment cron script
+├── infra/production/     # production deployment and recovery
 └── AGENTS.md             # notes for AI coding agents
 ```
 
 ---
 
-## Automated deployment (Linux)
+## Production deployment
 
-An automated deployment script `install.sh` is provided for Linux hosts to continuously sync the repository and redeploy container services upon receiving new commits.
-
-> **Note:** `install.sh` is designed exclusively for Linux environments.
-
-### Usage
-
-```bash
-# Install cron job to check and auto-deploy updates every minute
-./install.sh --install
-
-# Manually trigger update check, rebuild, and container redeploy on new commits
-./install.sh --update
-
-# Uninstall and remove the scheduled cron job
-./install.sh --uninstall
-```
-
-### Operation
-
-- **Cron Schedule:** Runs every minute via `crontab`.
-- **Commit Detection:** Compares Git commit hashes (`git rev-parse HEAD`) before and after `git pull`.
-- **Container Redeployment:** If new commits are detected, executes `docker compose build` followed by `docker compose up -d --remove-orphans` to ensure maximum uptime and immediate reflection of updates with zero unnecessary rebuilds.
-
----
+See the [production runbook](infra/production/README.md) for Harbor deployment and host recovery.
 
 ## Known gaps
 

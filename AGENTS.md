@@ -73,7 +73,7 @@ cmake -S kf.sdk/tests/consumer -B kf.sdk/build/consumer -DCMAKE_PREFIX_PATH=$PWD
   - the obsolete copies of the auth, challenger, match, UDP and SSE code are still on disk but **not built**; the protocol lives in `kf.sdk`
 - `kf.sdk/` — the C++23 protocol library: the error vocabulary, the configuration, the enums, the crypto primitives (`kf/sdk/crypto/`), the HTTP transport and event stream (`kf/sdk/http/`), the UDP transport (`kf/sdk/udp/`), the models (`kf/sdk/Models.hpp`), the **`kf::Client` facade** (`kf/sdk/Client.hpp`) over `AuthClient`, `LobbyClient`, `MatchClient`/`MatchStream` and `CommandClient`. Its `kf/sdk/c/` headers and the `kf_sdk_c` shared library are the **C ABI** — the seam a bot in another language binds to; the Python (`ctypes`), C# (P/Invoke), Rust (`libloading`) and Go (cgo) wrappers live in `kf.sdk/wrappers/`, and the usage documentation plus the honest status page live in `kf.sdk/docs/` (`status.md` lists what is not built yet)
 - `bots/` — local-only bot configs and published binaries; gitignored and holds plaintext bot secrets
-- `compose-modules/` — nginx + postgres compose fragments; `compose.yaml` — full stack
+- `compose-modules/` — nginx + postgres compose fragments; `dev.full.compose.yaml` — full local stack. Production configuration lives in `infra/production/`.
 - `readme.md` — project overview and endpoint table; `dev.readme.md` — local workflow; `kf.client/readme.md` — desktop client; `kf.bot/readme.md` — bot
 - `docs/superpowers/` — implementation plans and design specs (tracked in git); each plan carries a status line, and the SDK plan is **partially** executed
 - `knights_fight.slnx` — the solution: `kf.api`, `kf.game`, `kf.api.Tests`, `kf.game.Tests`, `kf.bot`, `kf.bot.Tests`
@@ -125,8 +125,8 @@ overrides the header.
 | Port | Protocol | Owner |
 |---|---|---|
 | 5000 | HTTP | ASP.NET API **in development** — `Properties/launchSettings.json` (`applicationUrl`); the Vite dev proxy and `API_ORIGIN` both target it |
-| 8080 | HTTP | ASP.NET API **inside the container** — `ASPNETCORE_HTTP_PORTS=8080` from the `mcr.microsoft.com/dotnet/aspnet:10.0` base image, the Dockerfile's `EXPOSE`, and nginx's `proxy_pass http://kf-api:8080`. Not published to the host by `compose.yaml` |
-| 8081 | HTTP | Web UI container (`compose.yaml`, `WEB_PORT` — currently commented out) |
+| 8080 | HTTP | ASP.NET API **inside the container** — `ASPNETCORE_HTTP_PORTS=8080` from the `mcr.microsoft.com/dotnet/aspnet:10.0` base image, the Dockerfile's `EXPOSE`, and nginx's `proxy_pass http://kf-api:8080`. Not published to the host by `dev.full.compose.yaml` |
+| 8081 | HTTP | Web UI container (`dev.full.compose.yaml`, `WEB_PORT` — currently commented out) |
 | 5050 | UDP | Game command protocol — `UdpCommandService`, `UdpSettings:Port` in `appsettings.json`; **5051 in development** (`appsettings.Development.json`) because a UDP port has one global namespace and a Windows system service (`svchost`) or a second API instance can already own 5050 — the bind failure now fails startup rather than being logged and swallowed |
 | 5173 | HTTP | Vite dev server (`kf.web_ui`) |
 | 80 / 443 | HTTP(S) | nginx reverse proxy — routes `/api/` to the API, `/` to the web UI |

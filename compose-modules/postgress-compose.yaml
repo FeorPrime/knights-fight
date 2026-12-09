@@ -6,10 +6,8 @@ services:
     command: ["postgres", "-c", "log_min_messages=error", "-c", "log_min_error_statement=error"]
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-kf_user}
-      - POSTGRES_PASSWORD=${POSTGRES_PW:?POSTGRES_PW must be set in .env}
+      - POSTGRES_PASSWORD=${POSTGRES_PW:?POSTGRES_PW must be set in the shell environment}
       - POSTGRES_DB=${POSTGRES_DB:-kf_db}
-    env_file:
-      - ../.env
     volumes:
       - ./data_vol:/var/lib/postgresql
     healthcheck:

@@ -1,3 +1,6 @@
+2026-12-09 | Production deployment and recovery runbook
+Operators can deploy Harbor images by digest and follow documented steps to recover PostgreSQL and rebuild a failed host.
+
 2026-12-09 | Automated Harbor image publishing
 Pushes to master that change image build inputs and pushes of release tags check Harbor for reusable images and record the API, web, and bot image digests together.
 

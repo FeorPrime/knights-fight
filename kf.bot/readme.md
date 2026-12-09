@@ -19,7 +19,7 @@ Replace `mybot.json` and `kf_bot_mybot` with your config filename and a unique c
 
 ### Optional Compose bots
 
-Plain `docker compose up -d` leaves the bots off. Put the existing production configs at the paths below on the Compose host; the services mount them read-only and use the Compose stack's own API (`http://kf-api:8080/api`) and UDP endpoint (`kf-api:5050`), regardless of the addresses in the JSON. The challengers must already be registered with that stack.
+Plain `docker compose -f dev.full.compose.yaml up -d` leaves the bots off. Put the local bot configs at the paths below on the Compose host; the services mount them read-only and use the Compose stack's own API (`http://kf-api:8080/api`) and UDP endpoint (`kf-api:5050`), regardless of the addresses in the JSON. The challengers must already be registered with that stack.
 
 | Bot | Config | Compose service | Container name |
 |---|---|---|---|
@@ -29,14 +29,14 @@ Plain `docker compose up -d` leaves the bots off. Put the existing production co
 
 ```bash
 # Start the stack with all bots
-docker compose --profile bots up -d --build
+docker compose -f dev.full.compose.yaml --profile bots up -d --build
 
 # Or start just Evolution (use kf-bot-goose or kf-bot-donkey for the others)
-docker compose up -d --build kf-bot-evolution
+docker compose -f dev.full.compose.yaml up -d --build kf-bot-evolution
 
-docker compose up -d --build kf-bot-goose
+docker compose -f dev.full.compose.yaml up -d --build kf-bot-goose
 
-docker compose --profile bots stop kf-bot-goose kf-bot-donkey kf-bot-evolution
+docker compose -f dev.full.compose.yaml --profile bots stop kf-bot-goose kf-bot-donkey kf-bot-evolution
 ```
 
 ### Bots-only Compose profile
@@ -46,7 +46,7 @@ Each bot uses the HTTP and UDP addresses from its config above. Both addresses
 must be reachable from the bot container.
 
 ```bash
-docker compose --env-file /dev/null -p kf-bots-only -f bots-only.compose.yaml --profile bots-only up -d --build
+docker compose --env-file /dev/null -p kf-bots-only -f dev.bots-only.compose.yaml --profile bots-only up -d --build
 ```
 
 ## Run locally
