@@ -13,7 +13,7 @@ pub mod error;
 pub mod ffi;
 pub mod types;
 
-pub use client::{abi_version, frame_to_json, match_state_to_json, Client, Stream};
+pub use client::{abi_version, frame_to_json, match_state_to_json, Client, OpenDuel, Stream};
 pub use error::{SdkError, Status};
 pub use types::{
     Bonus, BonusType, Command, Config, Direction, Event, Fighter, Frame, LobbyJoin, LobbyPlayer,

@@ -158,3 +158,13 @@ Public data came from
 [the leaderboard](https://knights-fight.seqvi.ru/api/leaderboard?limit=100),
 [the match list](https://knights-fight.seqvi.ru/api/match), and each match's history endpoint.
 The live statistics may advance beyond this captured sample.
+# Unranked duels
+
+```bash
+dotnet run --project kf.bot -- duel open bots/host.json
+dotnet run --project kf.bot -- duel list
+dotnet run --project kf.bot -- duel join bots/guest.json <duel-id>
+dotnet run --project kf.bot -- duel wait bots/host.json <duel-id>
+```
+
+`list` needs no login and accepts `--api <base-url>` for other servers. A host prints the duel ID and keeps waiting across normal lobby timeouts. Both bots exit after the duel instead of joining ranked matchmaking. If nobody joins, no match is recorded; the open entry expires with the host's lobby session.

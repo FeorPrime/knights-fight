@@ -34,7 +34,11 @@ public sealed class ChallengerStatsGet(IDbContextFactory<KfContext> factory, Tim
         var completed = from match in periodMatches
                         join result in db.MatchResults.AsNoTracking() on match.Id equals result.MatchId
                         where match.Lifecycle == MatchLifecycle.Finished
-                        select new { match.StartedAt, Result = result };
+                        select new { match.StartedAt, match.IsUnranked, Result = result };
+        var ranked = completed.Where(match => !match.IsUnranked);
+        var unranked = await (from player in appearances
+                              join finished in completed.Where(match => match.IsUnranked) on player.MatchId equals finished.Result.MatchId
+                              select new { player.Slot, finished.Result.Outcome }).ToListAsync(cancellationToken);
         var opponents =
             from player in appearances
             join opponent in db.MatchParticipants.AsNoTracking() on player.MatchId equals opponent.MatchId
@@ -43,7 +47,7 @@ public sealed class ChallengerStatsGet(IDbContextFactory<KfContext> factory, Tim
 
         var records = await (
             from pairing in opponents
-            join finished in completed on pairing.player.MatchId equals finished.Result.MatchId
+            join finished in ranked on pairing.player.MatchId equals finished.Result.MatchId
             group new { pairing.player.Slot, finished.Result.Outcome } by new
             {
                 pairing.opponent.ChallengerId,
@@ -78,7 +82,7 @@ public sealed class ChallengerStatsGet(IDbContextFactory<KfContext> factory, Tim
             select new ChallengerMatchDto(match.Id, match.StartedAt, pairing.opponent.ChallengerId,
                 pairing.opponent.DisplayName,
                 result == null ? (match.Lifecycle == MatchLifecycle.Interrupted ? "Interrupted" : "In progress")
-                : result.Outcome == 0 ? "Draw" : result.Outcome == pairing.player.Slot ? "Win" : "Loss"))
+                : result.Outcome == 0 ? "Draw" : result.Outcome == pairing.player.Slot ? "Win" : "Loss", match.IsUnranked))
             .Skip(currentPage * PageSize).Take(PageSize).ToListAsync(cancellationToken);
 
         var uses = from use in db.MatchItemUses.AsNoTracking()
@@ -91,7 +95,7 @@ public sealed class ChallengerStatsGet(IDbContextFactory<KfContext> factory, Tim
         if (periodName is not null)
         {
             var days = await (from player in appearances
-                              join finished in completed on player.MatchId equals finished.Result.MatchId
+                              join finished in ranked on player.MatchId equals finished.Result.MatchId
                               group new { player.Slot, finished.Result.Outcome } by finished.StartedAt.Date into day
                               select new ResultTrendPoint(day.Key, day.Sum(row => row.Outcome == row.Slot ? 1 : 0),
                                   day.Sum(row => row.Outcome != 0 && row.Outcome != row.Slot ? 1 : 0),
@@ -108,7 +112,10 @@ public sealed class ChallengerStatsGet(IDbContextFactory<KfContext> factory, Tim
             records.Sum(row => row.Wins), records.Sum(row => row.Losses), records.Sum(row => row.Draws),
             best is null ? null : await DescribeOpponent(best.Id, best.FighterId, best.Wins, best.Losses, best.Draws),
             toughest is null ? null : await DescribeOpponent(toughest.Id, toughest.FighterId, toughest.Wins, toughest.Losses, toughest.Draws),
-            equipment, matches, totalMatches, currentPage, PageSize, range, trend));
+            equipment, matches, totalMatches, currentPage, PageSize, range, trend,
+            unranked.Count(row => row.Outcome == row.Slot),
+            unranked.Count(row => row.Outcome != 0 && row.Outcome != row.Slot),
+            unranked.Count(row => row.Outcome == 0)));
 
         async Task<ChallengerOpponentDto> DescribeOpponent(long? opponentId, string? fighterId, int wins, int losses, int draws)
         {

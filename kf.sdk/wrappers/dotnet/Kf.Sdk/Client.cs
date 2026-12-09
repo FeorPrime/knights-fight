@@ -77,6 +77,39 @@ public sealed class Client : IDisposable
         return Kf.Sdk.LobbyJoin.FromNative(join);
     }
 
+    public unsafe OpenDuel[] ListDuels()
+    {
+        var status = NativeMethods.kf_sdk_client_duel_list(Handle, out var pointer, out var count, out var error);
+        if (status != 0) throw error.ToException();
+        try
+        {
+            var entries = new OpenDuel[checked((int)count)];
+            for (var index = 0; index < entries.Length; index++)
+                entries[index] = Kf.Sdk.OpenDuel.FromNative(((NativeOpenDuel*)pointer)[index]);
+            return entries;
+        }
+        finally { NativeMethods.kf_sdk_duel_list_free(pointer); }
+    }
+
+    public OpenDuel OpenDuel()
+    {
+        var status = NativeMethods.kf_sdk_client_duel_open(Handle, out var duel, out var error);
+        if (status != 0) throw error.ToException();
+        return Kf.Sdk.OpenDuel.FromNative(duel);
+    }
+
+    public LobbyJoin JoinDuel(string id) => EnterDuel(id, wait: false);
+    public LobbyJoin WaitForDuel(string id) => EnterDuel(id, wait: true);
+
+    private LobbyJoin EnterDuel(string id, bool wait)
+    {
+        var status = wait
+            ? NativeMethods.kf_sdk_client_duel_wait(Handle, id, out var join, out var error)
+            : NativeMethods.kf_sdk_client_duel_join(Handle, id, out join, out error);
+        if (status != 0) throw error.ToException();
+        return Kf.Sdk.LobbyJoin.FromNative(join);
+    }
+
     /// <summary>Read the lobby.</summary>
     public LobbyStatus LobbyStatus()
     {

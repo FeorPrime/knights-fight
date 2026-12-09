@@ -48,7 +48,7 @@ public sealed class RatingService(
                     on match.Id equals first.MatchId
                 join second in db.MatchParticipants.AsNoTracking().Where(p => p.Slot == 2)
                     on match.Id equals second.MatchId
-                where match.Lifecycle == MatchLifecycle.Finished &&
+                where !match.IsUnranked && match.Lifecycle == MatchLifecycle.Finished &&
                     first.ChallengerId != null && second.ChallengerId != null &&
                     first.ChallengerId != second.ChallengerId
                 orderby match.StartedAt, match.Id

@@ -8,5 +8,6 @@ public record MatchDto(
     DateTime StartedAt,
     string Winner = "",
     string? Challenger1AvatarUrl = null,
-    string? Challenger2AvatarUrl = null
+    string? Challenger2AvatarUrl = null,
+    bool IsUnranked = false
 );

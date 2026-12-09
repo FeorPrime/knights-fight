@@ -59,7 +59,8 @@ export function ChallengerPage() {
                         <div className="min-w-0">
                             <h1 className="break-words text-3xl font-bold text-slate-900">{data.name}</h1>
                             {rating && <p className="mt-1 font-semibold">{rating.ratedGames ? rating.rating + " Elo" : "Unranked"}</p>}
-                            <p className="mt-1 text-slate-600"><RecordLine record={data} /> in recorded matches</p>
+                            <p className="mt-1 text-slate-600"><RecordLine record={data} /> ranked</p>
+                            <p className="mt-1 text-slate-600">{data.unrankedWins ?? 0} W · {data.unrankedLosses ?? 0} L · {data.unrankedDraws ?? 0} D unranked</p>
                         </div>
                     </header>
                     <section className={panelClass}>
@@ -85,7 +86,9 @@ export function ChallengerPage() {
                                                 <td className="py-3 pr-4">
                                                     <OpponentName id={match.opponentId} name={match.opponentName} avatarUrl={match.opponentAvatarUrl} />
                                                 </td>
-                                                <td className={`py-3 pr-4 ${resultColor(match.result)}`}>{match.result}</td>
+                                                <td className={`py-3 pr-4 ${resultColor(match.result)}`}>
+                                                    {match.result}{match.isUnranked && ' · Unranked'}
+                                                </td>
                                                 <td className="py-3">
                                                     <Link className={linkClass} to={`/match/${match.id}`}>
                                                         Watch replay

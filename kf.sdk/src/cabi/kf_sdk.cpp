@@ -360,6 +360,83 @@ int kf_sdk_client_login(kf_sdk_client* client, const char* name, const char* sec
     }
 }
 
+} // extern "C"
+
+static int duelCall(kf_sdk_error* error, auto action) {
+    clearError(error);
+    try {
+        auto result = action();
+        if (result) return KF_SDK_OK;
+        reportError(error, result.error());
+        return statusOf(result.error().code);
+    } catch (const std::bad_alloc&) {
+        reportError(error, kf::makeError(kf::ErrorCode::OutOfMemory, "The SDK ran out of memory."));
+        return KF_SDK_ERR_OUT_OF_MEMORY;
+    } catch (const std::exception& exception) {
+        reportError(error, kf::makeError(kf::ErrorCode::Transport, exception.what()));
+        return KF_SDK_ERR_TRANSPORT;
+    }
+}
+
+static void copyDuel(kf_sdk_open_duel& target, const kf::OpenDuel& duel) {
+    target = {};
+    copyString(target.id, duel.id);
+    copyString(target.challenger, duel.challenger);
+    copyString(target.opened_at, duel.openedAt);
+}
+
+extern "C" {
+
+int kf_sdk_client_duel_list(kf_sdk_client* client, kf_sdk_open_duel** out, size_t* count, kf_sdk_error* error) {
+    return duelCall(error, [&]() -> kf::Result<void> {
+        if (!client || !out || !count) return std::unexpected(nullArgument());
+        *out = nullptr;
+        *count = 0;
+        auto duels = client->facade->listDuels();
+        if (!duels) return std::unexpected(duels.error());
+        if (duels->empty()) return {};
+        auto entries = std::make_unique<kf_sdk_open_duel[]>(duels->size());
+        for (size_t index = 0; index < duels->size(); ++index) copyDuel(entries[index], (*duels)[index]);
+        *count = duels->size();
+        *out = entries.release();
+        return {};
+    });
+}
+
+void kf_sdk_duel_list_free(kf_sdk_open_duel* duels) { delete[] duels; }
+
+int kf_sdk_client_duel_open(kf_sdk_client* client, kf_sdk_open_duel* out, kf_sdk_error* error) {
+    return duelCall(error, [&]() -> kf::Result<void> {
+        if (!client || !out) return std::unexpected(nullArgument());
+        auto duel = client->facade->openDuel();
+        if (!duel) return std::unexpected(duel.error());
+        copyDuel(*out, *duel);
+        return {};
+    });
+}
+
+static int enterDuel(kf_sdk_client* client, const char* id, kf_sdk_lobby_join* out, kf_sdk_error* error, bool wait) {
+    return duelCall(error, [&]() -> kf::Result<void> {
+        if (!client || !id || !out) return std::unexpected(nullArgument());
+        auto joined = wait ? client->facade->waitForDuel(id) : client->facade->joinDuel(id);
+        if (!joined) return std::unexpected(joined.error());
+        *out = {};
+        out->success = joined->success ? 1 : 0;
+        copyString(out->message, joined->message);
+        copyString(out->match_id, joined->matchId);
+        copyString(out->opponent, joined->opponent);
+        return {};
+    });
+}
+
+int kf_sdk_client_duel_join(kf_sdk_client* client, const char* id, kf_sdk_lobby_join* out, kf_sdk_error* error) {
+    return enterDuel(client, id, out, error, false);
+}
+
+int kf_sdk_client_duel_wait(kf_sdk_client* client, const char* id, kf_sdk_lobby_join* out, kf_sdk_error* error) {
+    return enterDuel(client, id, out, error, true);
+}
+
 int kf_sdk_client_lobby_join(kf_sdk_client* client, kf_sdk_lobby_join* out, kf_sdk_error* error) {
     clearError(error);
     if (client == nullptr) {

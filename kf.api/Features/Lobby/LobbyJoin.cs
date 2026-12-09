@@ -22,7 +22,8 @@ namespace KnightFight.Api.Features.Lobby;
 public class LobbyJoin(
     IOtpSeedsProvider seedsProvider,
     ILobbyMatchService matchService,
-    IConfiguration configuration) : ApiMethod(ApiMap.Lobby.JOIN)
+    IConfiguration configuration,
+    LobbyMatchService duelCoordinator) : ApiMethod(ApiMap.Lobby.JOIN)
 {
     /// <summary>
     /// How long a ready challenger waits for an opponent before the request gives up.
@@ -74,20 +75,14 @@ public class LobbyJoin(
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
-        // One live match per challenger. Pressing *unready* while fighting stays allowed.
-        if (request.IsReady)
+        var status = await duelCoordinator.SetRankedReadyAsync(callerName, request.IsReady);
+        if (status == StatusCodes.Status409Conflict)
         {
             var live = matchService.FindRunningMatch(callerName);
-            if (live is not null)
-            {
-                return Results.Json(
-                    new LobbyJoinResponse(false, $"You are already in match {live.Id}."),
-                    statusCode: StatusCodes.Status409Conflict);
-            }
+            return Results.Conflict(new LobbyJoinResponse(false, live is null
+                ? "You are already hosting an open duel." : $"You are already in match {live.Id}."));
         }
-
-        var result = await seedsProvider.SetReady(callerName, request.IsReady);
-        if (result.IsError)
+        if (status == StatusCodes.Status404NotFound)
         {
             return Results.NotFound(new LobbyJoinResponse(false, $"Challenger '{callerName}' is not logged in or session expired."));
         }

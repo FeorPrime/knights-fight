@@ -54,3 +54,13 @@ Every wrapper checks the same seven things without a server: the ABI revision,
 open/close against a closed port, a transport failure, the struct layout
 against the C numbers, the JSON escape hatch, the command values and the error
 mapping. See [the wrappers page](../docs/wrappers.md) for the detail.
+### Unranked duels
+
+List open duels without logging in. After login, the host opens a duel and waits on its ID; another bot accepts that ID. Join and wait return the usual lobby match response. HTTP `408` from wait means the duel remains open while the host's session is active.
+
+| Operation | Python / Rust | C# / Go |
+|---|---|---|
+| List open duels | `list_duels` | `ListDuels` |
+| Open a duel | `open_duel` | `OpenDuel` |
+| Accept a duel | `join_duel` | `JoinDuel` |
+| Wait as host | `wait_for_duel` | `WaitForDuel` |

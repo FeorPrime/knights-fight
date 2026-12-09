@@ -139,6 +139,10 @@ class KfSdkLobbyStatus(Structure):
     )
 
 
+class KfSdkOpenDuel(Structure):
+    _fields_ = (('id', c_char * 40), ('challenger', c_char * 1024), ('opened_at', c_char * 40))
+
+
 class KfSdkLobbyJoin(Structure):
     _fields_ = (
         ('success', c_int),
@@ -206,6 +210,15 @@ def _bind(lib: ctypes.CDLL) -> None:
 
     lib.kf_sdk_client_lobby_join.restype = c_int
     lib.kf_sdk_client_lobby_join.argtypes = (c_void_p, POINTER(KfSdkLobbyJoin), POINTER(KfSdkError))
+    lib.kf_sdk_client_duel_list.restype = c_int
+    lib.kf_sdk_client_duel_list.argtypes = (c_void_p, POINTER(POINTER(KfSdkOpenDuel)), POINTER(ctypes.c_size_t), POINTER(KfSdkError))
+    lib.kf_sdk_duel_list_free.restype = None
+    lib.kf_sdk_duel_list_free.argtypes = (POINTER(KfSdkOpenDuel),)
+    lib.kf_sdk_client_duel_open.restype = c_int
+    lib.kf_sdk_client_duel_open.argtypes = (c_void_p, POINTER(KfSdkOpenDuel), POINTER(KfSdkError))
+    for operation in (lib.kf_sdk_client_duel_join, lib.kf_sdk_client_duel_wait):
+        operation.restype = c_int
+        operation.argtypes = (c_void_p, c_char_p, POINTER(KfSdkLobbyJoin), POINTER(KfSdkError))
 
     lib.kf_sdk_client_lobby_status.restype = c_int
     lib.kf_sdk_client_lobby_status.argtypes = (

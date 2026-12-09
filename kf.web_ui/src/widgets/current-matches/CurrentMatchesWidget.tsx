@@ -125,6 +125,7 @@ function MatchList({ matches, empty }: { matches: MatchSummary[]; empty: ReactNo
                                     result={m.winner === 'Fighter2' ? 'winner' : m.winner === 'Fighter1' ? 'loser' : undefined} />
                             </div>
                             <span className="flex items-center gap-3 text-sm">
+                                {m.isUnranked && <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">Unranked</span>}
                                 <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">
                                     {m.status === 'InProgress' ? 'Live' : m.winner === 'Draw' ? 'Draw' :
                                         m.winner === 'Fighter1' ? m.challenger1 + ' won' :

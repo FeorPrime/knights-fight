@@ -409,6 +409,17 @@ class LobbyStatus:
 
 
 @dataclass
+class OpenDuel:
+    id: str
+    challenger: str
+    opened_at: str
+
+    @classmethod
+    def from_native(cls, native):
+        return cls(_to_text(native.id), _to_text(native.challenger), _to_text(native.opened_at))
+
+
+@dataclass(frozen=True)
 class LobbyJoin:
     """What the lobby's long poll answers."""
 

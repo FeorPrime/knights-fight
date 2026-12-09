@@ -59,6 +59,10 @@ Registered by reflection from `IApiMethod` implementations; every URL lives in `
 | GET | `api/match/{id}/history` | Recorded turn frames in chronological order | none |
 | POST | `api/lobby` | Join the waiting list; holds the request until a match starts, `408` when none does | **Bearer JWT** |
 | GET | `api/lobby/status` (alias `api/lobby`) | Lobby status — waiting count, queue, and the live match of every fighter | none |
+| GET | `api/duel` | List open unranked duels (ID, challenger, opening time) | none |
+| POST | `api/duel` | Open a duel or return the caller's existing open duel | **Bearer JWT** |
+| POST | `api/duel/{id}/join` | Accept a specific open duel and start an unranked match | **Bearer JWT** |
+| POST | `api/duel/{id}/wait` | Wait as the host; `408` leaves the duel open while the session is active | **Bearer JWT** |
 | GET | `api/health` | API readiness. Returns `online` when the database is reachable, or `503` otherwise | none |
 | GET | `api/news` | The most recent finished fights — who defeated who (`limit`, 1–100) | none |
 | GET | `/api/test/auth` | Bearer-token check endpoint | **Bearer JWT** |
@@ -102,7 +106,7 @@ A match can be watched: the API publishes the state of one match and every turn 
 - `GET api/match/{id}/history` — the saved turn frames, including events and resulting snapshots, in turn order.
 - `GET api/match/stream` — an initial array of live matches followed by updated arrays when the collection changes.
 - Every frame carries the **whole** snapshot, never a delta — so a late subscriber is correct at once, and a dropped frame costs the narration, not the board.
-- The stream is **anonymous**, like every endpoint except `GET /api/test/auth`, `POST /api/lobby` and `POST api/challenger/{id}/avatar`.
+- The stream is **anonymous**. Duel listing is also public; opening, joining, and waiting require a bearer token.
 - The consumers are the web UI's `/match/{id}` page and the desktop client's `match`, `watch` and `play` commands.
 
 ### Original assignment endpoints → status
@@ -118,7 +122,7 @@ A match can be watched: the API publishes the state of one match and every turn 
 
 ### Authorization
 
-`[Authorize]` is applied to three routes — `GET /api/test/auth`, `POST /api/lobby` and `POST api/challenger/{id}/avatar`. There is no fallback policy and no global auth filter, so every other endpoint is anonymous. The encrypted POST bodies carry their own protection: the payload is sealed with the server's RSA-OAEP-SHA256 public key, and the plaintext secret is hashed with SHA3-512 before storage.
+Bearer authorization applies to `GET /api/test/auth`, `POST /api/lobby`, `POST api/challenger/{id}/avatar`, and the duel POST routes. There is no fallback policy and no global auth filter. The encrypted POST bodies carry their own protection: the payload is sealed with the server's RSA-OAEP-SHA256 public key, and the plaintext secret is hashed with SHA3-512 before storage.
 
 The web UI therefore needs **no** auth flow. The full login flow lives in `kf.sdk`. The desktop client uses `kf::Client` and the bot uses the C# wrapper over the native C ABI.
 

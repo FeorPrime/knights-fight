@@ -10,6 +10,7 @@ public enum MatchLifecycle
 public sealed class PersistedMatch
 {
     public Guid Id { get; set; }
+    public bool IsUnranked { get; set; }
     public DateTime StartedAt { get; set; }
     public MatchLifecycle Lifecycle { get; set; }
     public int? LatestTurnNumber { get; set; }

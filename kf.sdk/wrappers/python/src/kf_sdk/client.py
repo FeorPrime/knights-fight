@@ -29,6 +29,7 @@ from .models import (
     LobbyJoin,
     LobbyStatus,
     MatchState,
+    OpenDuel,
     Session,
 )
 
@@ -122,6 +123,35 @@ class Client:
         )
         _check(status, error)
         return Session.from_native(native)
+
+    def list_duels(self) -> list[OpenDuel]:
+        lib = library()
+        entries = ctypes.POINTER(_ffi.KfSdkOpenDuel)()
+        count = ctypes.c_size_t()
+        error = KfSdkError()
+        _check(lib.kf_sdk_client_duel_list(self._client, ctypes.byref(entries), ctypes.byref(count), ctypes.byref(error)), error)
+        try:
+            return [OpenDuel.from_native(entries[index]) for index in range(count.value)]
+        finally:
+            lib.kf_sdk_duel_list_free(entries)
+
+    def open_duel(self) -> OpenDuel:
+        native = _ffi.KfSdkOpenDuel()
+        error = KfSdkError()
+        _check(library().kf_sdk_client_duel_open(self._client, ctypes.byref(native), ctypes.byref(error)), error)
+        return OpenDuel.from_native(native)
+
+    def join_duel(self, duel_id: str) -> LobbyJoin:
+        return self._enter_duel(library().kf_sdk_client_duel_join, duel_id)
+
+    def wait_for_duel(self, duel_id: str) -> LobbyJoin:
+        return self._enter_duel(library().kf_sdk_client_duel_wait, duel_id)
+
+    def _enter_duel(self, operation, duel_id: str) -> LobbyJoin:
+        native = KfSdkLobbyJoin()
+        error = KfSdkError()
+        _check(operation(self._client, duel_id.encode('utf-8'), ctypes.byref(native), ctypes.byref(error)), error)
+        return LobbyJoin.from_native(native)
 
     def lobby_join(self) -> LobbyJoin:
         """Mark the challenger ready and wait for an opponent - a long poll."""

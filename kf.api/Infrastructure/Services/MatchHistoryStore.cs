@@ -15,19 +15,20 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
     internal void BeginTurn(Guid id) => _preparing.TryAdd(id, 0);
     internal void EndTurn(Guid id) => _preparing.TryRemove(id, out _);
 
-    public async Task StartMatchAsync(MatchStateDto state, DateTime startedAt)
+    public async Task StartMatchAsync(MatchStateDto state, DateTime startedAt, bool isUnranked = false)
     {
         var id = Guid.Parse(state.MatchId);
         await using var db = await contextFactory.CreateDbContextAsync();
         if (await db.Matches.AnyAsync(match => match.Id == id))
             return;
 
-        await AddMatchAsync(db, id, state, startedAt,
+        var match = await AddMatchAsync(db, id, state, startedAt,
             new JsonObject
             {
                 ["version"] = 1,
                 ["state"] = JsonSerializer.SerializeToNode(state, AppJsonContext.Default.MatchStateDto)
             }.ToJsonString());
+        match.IsUnranked = isUnranked;
         await db.SaveChangesAsync();
     }
 
@@ -101,7 +102,7 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
             if (frame.State.Status == "Finished")
             {
                 match.Lifecycle = MatchLifecycle.Finished;
-                await RecordResultAsync(db, id, frame);
+                await RecordResultAsync(db, id, frame, match.IsUnranked);
             }
 
             await db.SaveChangesAsync();
@@ -110,7 +111,7 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
         });
     }
 
-    private static async Task RecordResultAsync(KfContext db, Guid id, MatchEventFrameDto frame)
+    private static async Task RecordResultAsync(KfContext db, Guid id, MatchEventFrameDto frame, bool isUnranked)
     {
         var outcome = frame.State.Winner switch
         {
@@ -142,6 +143,7 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
 
         result.Fighter1CreditedId = first;
         result.Fighter2CreditedId = second;
+        if (isUnranked) return;
         foreach (var challenger in challengers)
         {
             var slot = challenger.Id == first ? 1 : 2;
@@ -172,7 +174,7 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
         join second in db.MatchParticipants.Where(p => p.Slot == 2) on match.Id equals second.MatchId
         select new MatchSummary
         {
-            Id = match.Id, StartedAt = match.StartedAt, Lifecycle = match.Lifecycle,
+            Id = match.Id, StartedAt = match.StartedAt, Lifecycle = match.Lifecycle, IsUnranked = match.IsUnranked,
             First = first.DisplayName, Second = second.DisplayName,
             FirstId = first.ChallengerId, SecondId = second.ChallengerId
         };
@@ -182,6 +184,7 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
         public Guid Id { get; init; }
         public DateTime StartedAt { get; init; }
         public MatchLifecycle Lifecycle { get; init; }
+        public bool IsUnranked { get; init; }
         public required string First { get; init; }
         public required string Second { get; init; }
         public long? FirstId { get; init; }
@@ -192,7 +195,7 @@ public class MatchHistoryStore(IDbContextFactory<KfContext> contextFactory)
             Lifecycle == MatchLifecycle.Finished ? "Finished" : "InProgress", StartedAt,
             Outcome == 1 ? "Fighter1" : Outcome == 2 ? "Fighter2" : Outcome == 0 ? "Draw" : "",
             FirstId is long firstId ? AvatarUrl.For(firstId) : null,
-            SecondId is long secondId ? AvatarUrl.For(secondId) : null);
+            SecondId is long secondId ? AvatarUrl.For(secondId) : null, IsUnranked);
     }
 
     public async Task<List<MatchDto>> GetMatchesAsync(bool activeOnly = false)

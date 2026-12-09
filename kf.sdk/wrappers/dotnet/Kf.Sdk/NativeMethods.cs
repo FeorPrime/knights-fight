@@ -3,6 +3,14 @@ using System.Runtime.InteropServices;
 
 namespace Kf.Sdk;
 
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NativeOpenDuel
+{
+    public fixed byte Id[40];
+    public fixed byte Challenger[1024];
+    public fixed byte OpenedAt[40];
+}
+
 /// <summary>
 /// The native structs of the C ABI. The field order and the types must match
 /// <c>kf.sdk/include/kf/sdk/c/kf_sdk_types.h</c> exactly.
@@ -187,6 +195,17 @@ internal static class NativeMethods
     [DllImport(Library, EntryPoint = "kf_sdk_client_lobby_join", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int kf_sdk_client_lobby_join(
         IntPtr client, out NativeLobbyJoin join, out NativeError error);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int kf_sdk_client_duel_list(IntPtr client, out IntPtr duels, out nuint count, out NativeError error);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void kf_sdk_duel_list_free(IntPtr duels);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int kf_sdk_client_duel_open(IntPtr client, out NativeOpenDuel duel, out NativeError error);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int kf_sdk_client_duel_join(IntPtr client, [MarshalAs(UnmanagedType.LPUTF8Str)] string id, out NativeLobbyJoin join, out NativeError error);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int kf_sdk_client_duel_wait(IntPtr client, [MarshalAs(UnmanagedType.LPUTF8Str)] string id, out NativeLobbyJoin join, out NativeError error);
 
     [DllImport(Library, EntryPoint = "kf_sdk_client_lobby_status", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int kf_sdk_client_lobby_status(

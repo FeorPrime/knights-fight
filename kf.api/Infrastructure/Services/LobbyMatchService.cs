@@ -5,7 +5,7 @@ using KnightFight.Game.Management;
 namespace KnightFight.Api.Infrastructure.Services;
 
 /// <inheritdoc cref="ILobbyMatchService" />
-public sealed class LobbyMatchService(
+public sealed partial class LobbyMatchService(
     IOtpSeedsProvider seedsProvider,
     IMatchmaker matchmaker,
     IGameManager gameManager,
@@ -31,7 +31,7 @@ public sealed class LobbyMatchService(
             var ready = new List<MatchCandidate>(lobby.Count);
             foreach (var user in lobby)
             {
-                if (!user.IsReady)
+                if (!user.IsReady || HasOpenDuel(user.Name))
                 {
                     continue;
                 }

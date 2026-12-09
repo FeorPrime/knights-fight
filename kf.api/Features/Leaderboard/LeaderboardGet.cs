@@ -31,7 +31,7 @@ public class LeaderboardGet(IDbContextFactory<KfContext> factory, RatingService 
             .Select(c => new { c.Id, c.ChallengerName, c.Wins, c.Loses, c.Draws }).ToListAsync();
         var snapshot = await ratings.ReadAsync();
         var periodRecords = period.Start is null ? null : await (
-            from match in period.Filter(ctx.Matches.AsNoTracking())
+            from match in period.Filter(ctx.Matches.AsNoTracking().Where(match => !match.IsUnranked))
             join result in ctx.MatchResults.AsNoTracking() on match.Id equals result.MatchId
             join player in ctx.MatchParticipants.AsNoTracking() on match.Id equals player.MatchId
             where match.Lifecycle == MatchLifecycle.Finished && player.ChallengerId != null

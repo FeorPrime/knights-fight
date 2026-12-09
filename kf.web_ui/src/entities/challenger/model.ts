@@ -44,6 +44,9 @@ export type ChallengerOpponent = ChallengerRecord & {
 };
 
 export type ChallengerStats = ChallengerRecord & {
+    unrankedWins?: number;
+    unrankedLosses?: number;
+    unrankedDraws?: number;
     id: number;
     name: string;
     avatarUrl: string;
@@ -58,6 +61,7 @@ export type ChallengerStats = ChallengerRecord & {
         opponentName: string;
         opponentAvatarUrl?: string | null;
         result: 'Win' | 'Loss' | 'Draw' | 'In progress' | 'Interrupted';
+        isUnranked?: boolean;
     }[];
     totalMatches: number;
     page: number;

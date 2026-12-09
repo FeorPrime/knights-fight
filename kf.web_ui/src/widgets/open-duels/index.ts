@@ -1,0 +1,1 @@
+export { OpenDuelsWidget } from './OpenDuelsWidget';

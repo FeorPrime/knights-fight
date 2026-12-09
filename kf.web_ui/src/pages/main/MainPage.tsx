@@ -3,6 +3,7 @@ import { cn } from '@/shared/lib/cn';
 import { LeaderboardWidget } from '@/widgets/leaderboard';
 import { WatchMatchesWidget } from '@/widgets/current-matches';
 import { LobbyWidget } from '@/widgets/lobby';
+import { OpenDuelsWidget } from '@/widgets/open-duels';
 import { NewsWidget } from '@/widgets/news';
 import { EquipmentStatsWidget } from '@/widgets/equipment-stats';
 
@@ -26,7 +27,7 @@ export function MainPage({ view }: { view: keyof typeof titles }) {
             {view === 'watch' && <WatchMatchesWidget />}
             {view === 'leaderboard' && <><LeaderboardWidget /><NewcomersWidget inline /></>}
             {view === 'stats' && <EquipmentStatsWidget />}
-            {view === 'lobby' && <LobbyWidget />}
+            {view === 'lobby' && <div className="grid gap-4"><OpenDuelsWidget /><LobbyWidget /></div>}
             {view === 'news' && <NewsWidget />}
             {view === 'docs' && (
                 <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">

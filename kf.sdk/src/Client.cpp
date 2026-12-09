@@ -50,6 +50,23 @@ namespace kf {
         return _lobby->status();
     }
 
+    auto Client::listDuels() -> Result<std::vector<OpenDuel>> { return _lobby->listDuels(); }
+
+    auto Client::openDuel() -> Result<OpenDuel> {
+        if (!_session) return std::unexpected(makeError(ErrorCode::Unauthorised, "Log in first."));
+        return _lobby->openDuel(_session->jwt);
+    }
+
+    auto Client::joinDuel(std::string_view id) -> Result<LobbyJoin> {
+        if (!_session) return std::unexpected(makeError(ErrorCode::Unauthorised, "Log in first."));
+        return _lobby->enterDuel(_session->jwt, id, false);
+    }
+
+    auto Client::waitForDuel(std::string_view id) -> Result<LobbyJoin> {
+        if (!_session) return std::unexpected(makeError(ErrorCode::Unauthorised, "Log in first."));
+        return _lobby->enterDuel(_session->jwt, id, true);
+    }
+
     auto Client::matchState(const std::string& matchId) -> Result<MatchState> {
         return _match->getState(matchId);
     }

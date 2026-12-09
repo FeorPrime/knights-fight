@@ -53,6 +53,10 @@ namespace kf {
 
         /// The challengers waiting in the lobby.
         Result<LobbyStatus> lobbyStatus();
+        Result<std::vector<OpenDuel>> listDuels();
+        Result<OpenDuel> openDuel();
+        Result<LobbyJoin> joinDuel(std::string_view id);
+        Result<LobbyJoin> waitForDuel(std::string_view id);
 
         /// The current state of a match.
         Result<MatchState> matchState(const std::string& matchId);
