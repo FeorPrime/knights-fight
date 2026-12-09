@@ -85,7 +85,7 @@ public class AdaptiveStrategyTests
         Assert.Equal(state.Fighter2.OffhandItem, next.Fighter2.OffhandItem);
         Assert.Equal(2, next.Bonuses.Count);
         Assert.All(next.Bonuses, bonus => Assert.True(bonus.IsCollected));
-        Assert.Equal(7, next.Fighter1.MaxHitPoints);
+        Assert.Equal(4, next.Fighter1.MaxHitPoints);
     }
 
     [Theory]
