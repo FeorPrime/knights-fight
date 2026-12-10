@@ -1,3 +1,6 @@
+2026-12-10 | Ranked rematch cooldown
+Ranked matchmaking waits one minute after a head-to-head match ends before pairing the same opponents. Players can still find a different opponent after the usual post-match cooldown. 4FFA and direct duels keep their current rules.
+
 2026-12-10 | Redesigned 3D battlefield
 See armored knights, distinct equipment and bonus models, and a beveled stone board. Use the 3D resolution menu to adjust image sharpness and performance.
 

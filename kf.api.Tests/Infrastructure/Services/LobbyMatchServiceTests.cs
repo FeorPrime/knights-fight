@@ -225,6 +225,37 @@ public class LobbyMatchServiceTests
         Assert.True(result.IsSuccess);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RankedMatchmaking_WaitsOneMinuteForTheSameOpponent(bool hasAlternative)
+    {
+        var game = _games.CreateGame("Alice", "Bob", config: new GameConfig
+        {
+            Fighter1StartPosition = new Position(0, 0),
+            Fighter2StartPosition = new Position(18, 18),
+            InitialBounds = new BoardBounds(0, 1, 0, 1),
+            InitialFighterHp = 1
+        });
+        _games.TickGame(game.Id);
+        Assert.Equal(GameStatus.Finished, game.Status);
+        _time.Advance(TimeSpan.FromMinutes(1) - TimeSpan.FromTicks(1));
+        await Ready("Alice");
+        await Ready("Bob");
+
+        Assert.Empty((await _service.TryStartMatchesAsync()).StartedMatches);
+        if (hasAlternative)
+        {
+            await Ready("Carol");
+            Assert.Equal("Carol", (await _service.TryStartMatchesAsync()).OpponentFor("Alice"));
+        }
+        else
+        {
+            _time.Advance(TimeSpan.FromTicks(1));
+            Assert.Equal("Bob", (await _service.TryStartMatchesAsync()).OpponentFor("Alice"));
+        }
+    }
+
     private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
     {
         private DateTimeOffset _now = now;

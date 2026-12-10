@@ -26,13 +26,17 @@ public interface IMatchmaker
     /// A candidate without a partner is left out of the result and keeps
     /// waiting for the next call.
     /// </summary>
-    IReadOnlyList<MatchPair> PairUp(IReadOnlyList<MatchCandidate> candidates);
+    IReadOnlyList<MatchPair> PairUp(
+        IReadOnlyList<MatchCandidate> candidates,
+        Func<MatchCandidate, MatchCandidate, bool>? canPair = null);
 }
 
 /// <inheritdoc cref="IMatchmaker" />
 public sealed class Matchmaker : IMatchmaker
 {
-    public IReadOnlyList<MatchPair> PairUp(IReadOnlyList<MatchCandidate> candidates)
+    public IReadOnlyList<MatchPair> PairUp(
+        IReadOnlyList<MatchCandidate> candidates,
+        Func<MatchCandidate, MatchCandidate, bool>? canPair = null)
     {
         ArgumentNullException.ThrowIfNull(candidates);
 
@@ -58,13 +62,14 @@ public sealed class Matchmaker : IMatchmaker
         foreach (var pair in possiblePairs)
         {
             if (matched[pair.First] || matched[pair.Second]) continue;
+            if (canPair?.Invoke(ordered[pair.First], ordered[pair.Second]) == false) continue;
 
             pairs.Add(new MatchPair(ordered[pair.First], ordered[pair.Second]));
             matched[pair.First] = matched[pair.Second] = true;
             if (pairs.Count == ordered.Length / 2) break;
         }
 
-        // An odd candidate out has no partner and stays ready for the next round.
+        // Candidates without an eligible partner stay ready for the next round.
         return pairs;
     }
 }

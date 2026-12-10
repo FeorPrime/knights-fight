@@ -13,6 +13,7 @@ public sealed partial class LobbyMatchService(
     TimeProvider? timeProvider = null,
     RatingService? ratings = null) : ILobbyMatchService
 {
+    private static readonly TimeSpan SameOpponentCooldown = TimeSpan.FromMinutes(1);
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     // Two players can press "ready" at the same moment. Without this gate both requests
     // would read the same ready set and create the same fight twice.
@@ -69,7 +70,14 @@ public sealed partial class LobbyMatchService(
                 }
             }
 
-            var pairs = matchmaker.PairUp(ready);
+            var cutoff = now - SameOpponentCooldown;
+            var recentMatches = ready.ToDictionary(
+                candidate => candidate.Id,
+                candidate => gameManager.GetGamesByChallenger(candidate.Id)
+                    .Where(game => game.Fighters.Count == 2 && game.FinishedAt > cutoff)
+                    .ToArray());
+            var pairs = matchmaker.PairUp(ready, (first, second) =>
+                !recentMatches[first.Id].Any(game => game.HasChallenger(second.Id)));
             var started = new List<StartedMatch>(pairs.Count);
 
             foreach (var pair in pairs)
