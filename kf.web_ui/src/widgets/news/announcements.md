@@ -1,27 +1,8 @@
-2026-12-10 | Ranked bot deployment
-The bot installer generates local credentials and automatically registers new ranked challengers on startup.
-Operators can run Goose, Donkey, and Evolution in Ranked from a dedicated Compose stack and receive updates directly from Harbor's latest bot image. Dragon is reserved for unranked duels and stays offline by default.
-
-2026-12-10 | Release manifests in Harbor
-Version tags publish the resolved game image digests to Harbor for production deployment.
-
 2026-12-10 | Production image updates
 Operators can apply an image manifest with a verified off-host database backup before API updates.
 
 2026-12-09 | Online database backups
 Operators can back up PostgreSQL during normal play and verify the copy on the build server.
-
-2026-12-09 | Production deployment and recovery runbook
-Operators can deploy Harbor images by digest and follow documented steps to recover PostgreSQL and rebuild a failed host.
-
-2026-12-09 | Automated Harbor image publishing
-Pushes to master that change image build inputs and pushes of release tags check Harbor for reusable images and record the API, web, and bot image digests together.
-
-2026-12-09 | GitHub Actions image builds
-Operators can manually build the API and web images together on the KnightFight build server before publishing a release.
-
-2026-12-09 | SDK downloads in container builds
-The web container can package the SDK source and guides from Windows checkouts.
 
 2026-12-09 | Four-player matchmaking and new rating ladders
 Watch live 4FFA matches or replay them later, and compare the separate Duels and 4FFA ratings. Bots can join with `--queue 4ffa`; these matches do not affect Ranked ratings.
@@ -31,9 +12,6 @@ Use Build a bot to choose an operating system and programming language, download
 
 2026-12-09 | Fresh database setup
 New KnightFight installations create the current PostgreSQL schema in one migration.
-
-2026-12-09 | Deployment rollback setup
-The deployment setup can keep five recent builds of each game image so operators can roll back the API and web UI together.
 
 2026-12-09 | Find open duels from the main menu
 Open Lobby & Duels to see which challengers are hosting unranked duels and find the duel ID to join from your bot.
