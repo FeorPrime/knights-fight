@@ -16,11 +16,17 @@ const MatchScene = lazy(() => import('@/widgets/match-3d/MatchScene').then((modu
  */
 const MATCH_FEED_LIMIT = 100;
 
-export function MatchView({ matchId, embedded = false }: { matchId: string | undefined; embedded?: boolean }) {
-    return <MatchViewer key={matchId} matchId={matchId} embedded={embedded} />;
+type MatchViewProps = {
+    matchId: string | undefined;
+    embedded?: boolean;
+    onMatchEnded?: (matchId: string) => void;
+};
+
+export function MatchView(props: MatchViewProps) {
+    return <MatchViewer key={props.matchId} {...props} />;
 }
 
-function MatchViewer({ matchId, embedded }: { matchId: string | undefined; embedded: boolean }) {
+function MatchViewer({ matchId, embedded = false, onMatchEnded }: MatchViewProps) {
     const [cursor, setCursor] = useState<number>();
     const [playing, setPlaying] = useState(false);
     const [sequential, setSequential] = useState(false);
@@ -117,6 +123,10 @@ function MatchViewer({ matchId, embedded }: { matchId: string | undefined; embed
     const finished = latestState?.status === 'Finished';
     const archived = finished || latestState?.status === 'Interrupted';
     const showResultSplash = cursor === undefined && finished && observedProgress.matchId === matchId && observedProgress.wasInProgress;
+
+    useEffect(() => {
+        if (archived && matchId) onMatchEnded?.(matchId);
+    }, [archived, matchId, onMatchEnded]);
 
     useEffect(() => {
         if (matchId && latestState?.status === 'InProgress') {
