@@ -4,7 +4,7 @@ x-bot: &bot
   image: ${BOT_IMAGE:-registry.knights-fight.ru/knights-fight/bot:latest}
   pull_policy: always
   entrypoint: ["dotnet", "/app/kf.bot.dll"]
-  command: ["run", "/config/bot.json", "--adopt", "--queue", "4ffa"]
+  command: ["run", "/config/bot.json", "--adopt"]
   restart: unless-stopped
 
 x-config: &config
@@ -19,22 +19,22 @@ services:
     <<: *bot
     volumes:
       - <<: *config
-        source: ../../bots/4ffa-falcon.json
+        source: ./configs/falcon.json
 
   bison:
     <<: *bot
     volumes:
       - <<: *config
-        source: ../../bots/4ffa-bison.json
+        source: ./configs/bison.json
 
   lynx:
     <<: *bot
     volumes:
       - <<: *config
-        source: ../../bots/4ffa-lynx.json
+        source: ./configs/lynx.json
 
   hare:
     <<: *bot
     volumes:
       - <<: *config
-        source: ../../bots/4ffa-hare.json
+        source: ./configs/hare.json

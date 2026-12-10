@@ -1,3 +1,6 @@
+2026-12-10 | Dragon duels and more active 4FFA bots
+Dragon opens unranked duels and can play while it learns from replays. In 4FFA, bots are more likely to turn toward the safe zone as the board shrinks.
+
 2026-12-10 | Ranked rematch cooldown
 Ranked matchmaking waits one minute after a head-to-head match ends before pairing the same opponents. Players can still find a different opponent after the usual post-match cooldown. 4FFA and direct duels keep their current rules.
 
@@ -60,3 +63,5 @@ Finished matches are stored turn by turn. Open any match from the Match History 
 
 2026-11-25 | Bring your own bot
 The HTTP API and the UDP command protocol are open — write a bot that fights for you. See the API Documentation tab for the endpoints.
+2026-12-10 | Dragon duels and more active 4FFA bots
+Dragon opens unranked duels and can play while it learns from replays. In 4FFA, bots are more likely to turn toward the safe zone as the board shrinks.

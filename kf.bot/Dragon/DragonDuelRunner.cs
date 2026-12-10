@@ -5,18 +5,18 @@ namespace KnightFight.Bot;
 
 internal sealed class DragonDuelRunner(TimeProvider clock)
 {
-    private static readonly (string Name, long Id)[] Initial = [("Olzhiro4ka", 1), ("EE_nota", 2)];
+    private static readonly string[] Initial = ["Olzhiro4ka", "EE_nota"];
 
     public async Task RunAsync(BotConfig config, string path, bool trainOnly, bool adopt, CancellationToken ct)
     {
         using var store = new DragonStateStore(path, config);
         var state = store.State;
-        foreach (var (name, id) in Initial) state.Opponent(name).Id = id;
+        foreach (var name in Initial) state.Opponent(name);
         using var http = new HttpClient { BaseAddress = new Uri(config.ApiUrl.TrimEnd('/') + "/"),
             Timeout = TimeSpan.FromSeconds(15) };
         var source = new DragonReplaySource(http);
         var retries = new Dictionary<string, DateTimeOffset>();
-        bool Ready() => Initial.All(target => state.Opponent(target.Name).Policy is not null);
+        bool Ready() => Initial.All(target => state.Opponent(target).Policy is not null);
 
         async Task RefreshAsync()
         {
@@ -53,17 +53,6 @@ internal sealed class DragonDuelRunner(TimeProvider clock)
             Console.WriteLine(Ready() ? "Both startup counters passed." : "Startup counters are still pending.");
             return;
         }
-        if (state.Duel is null && state.OfferId is null)
-        {
-            while (!Ready())
-            {
-                await RefreshAsync();
-                if (Ready()) break;
-                Console.WriteLine("Dragon is waiting for validated counters. Checking again in five minutes.");
-                await Task.Delay(TimeSpan.FromMinutes(5), clock, ct);
-            }
-        }
-
         using var client = adopt
             ? await BotProgram.OpenOrAdoptAsync(config, ct)
             : BotConnection.FromConfig(config).OpenForRun(config);
@@ -79,7 +68,6 @@ internal sealed class DragonDuelRunner(TimeProvider clock)
                 }
                 if (state.Duel is null)
                 {
-                    await RefreshAsync();
                     if (state.OfferId is null)
                     {
                         var existing = client.ListDuels().FirstOrDefault(offer =>
@@ -110,6 +98,7 @@ internal sealed class DragonDuelRunner(TimeProvider clock)
                     Console.Error.WriteLine($"Duel {duel.Id} ended without a recognized result.");
                 state.Duel = null;
                 store.Save();
+                await RefreshAsync();
             }
             catch (SdkException ex) when (ex.HttpStatus == 408)
             {

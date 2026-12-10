@@ -7,6 +7,26 @@ namespace KnightFight.Bot.Tests;
 public class DragonTests
 {
     [Theory]
+    [InlineData(19)]
+    [InlineData(1)]
+    public void FreeForAllMovesTowardTheCenterWhenFacingAway(int edge)
+    {
+        var match = new MatchState
+        {
+            BoundsMax = new Position(edge, edge),
+            Fighters = [
+                new Fighter { Id = "bot", Position = new Position(-1, 0), Direction = Direction.West, IsAlive = true, HitPoints = 5 },
+                new Fighter { Id = "opponent", Position = new Position(edge, edge), IsAlive = true, HitPoints = 5 },
+                new Fighter { Id = "dead1" },
+                new Fighter { Id = "dead2" }
+            ]
+        };
+
+        Assert.Contains(TurnSimulator.ChooseFreeForAll(match, "bot", Strategy.Center),
+            new Command?[] { Command.TurnLeft, Command.TurnRight });
+    }
+
+    [Theory]
     [InlineData("Wait", 0)]
     [InlineData("HitOffhand", 5)]
     [InlineData("Unsupported", -1)]

@@ -1,5 +1,8 @@
 using Kf.Sdk;
+using KnightFight.Game.Common;
 using KnightFight.Game.Engine;
+using Position = Kf.Sdk.Position;
+using Direction = Kf.Sdk.Direction;
 using EngineAction = KnightFight.Game.Actions.GameAction;
 using EngineBonus = KnightFight.Game.Bonuses.BonusType;
 using EngineFighter = KnightFight.Game.Entities.Fighter;
@@ -22,10 +25,21 @@ internal static class TurnSimulator
         if (self is not { IsAlive: true }) return null;
         var opponents = roster.Where(fighter => fighter.IsAlive && fighter.Id != self.Id).ToArray();
         if (opponents.Length == 0) return null;
+        var bounds = new KnightFight.Game.Common.BoardBounds(state.BoundsMin.X, state.BoundsMax.X, state.BoundsMin.Y, state.BoundsMax.Y);
+        var nextBounds = (state.TurnNumber + 1) % 5 == 0 ? bounds.Shrink(1) : bounds;
+        if (bounds.Width < 4 || bounds.Height < 4)
+        {
+            var direction = (EngineDirection)self.Direction;
+            var position = new KnightFight.Game.Common.Position(self.Position.X, self.Position.Y);
+            var target = nextBounds.Width > 0 && nextBounds.Height > 0 ? nextBounds : bounds;
+            if (!target.Contains(position))
+                return FreeForAllActions.Where(action => action is Command.Move or Command.TurnLeft or Command.TurnRight)
+                    .MinBy(action => ProjectedCenterDistance(position, direction, action, target));
+            return Command.HitMain;
+        }
 
         return FreeForAllActions.Select(action => (Action: action, Score: FreeForAllActions.Min(response =>
         {
-            var bounds = new KnightFight.Game.Common.BoardBounds(state.BoundsMin.X, state.BoundsMax.X, state.BoundsMin.Y, state.BoundsMax.Y);
             var game = new KnightFight.Game.Engine.Game(roster.Select(fighter => new FighterEntry(fighter.Id, fighter.Name)).ToArray(),
                 config: new GameConfig { InitialBounds = bounds, TurnsPerShrink = int.MaxValue },
                 restoredBonuses: RestoreBonuses(state));
@@ -35,14 +49,15 @@ internal static class TurnSimulator
             var snapshot = game.CalculateTurn().StateAfterTurn;
             var mine = snapshot.Fighters.Single(fighter => fighter.Id == self.Id);
             if (!mine.IsAlive) return -1000.0;
-            var nextBounds = (state.TurnNumber + 1) % 5 == 0 ? bounds.Shrink(1) : bounds;
             var outsidePenalty = nextBounds.Contains(mine.Position) ? 0 : mine.HitPoints == 1 ? 1000 : 60;
             var inflicted = opponents.Sum(opponent => opponent.HitPoints - snapshot.Fighters.Single(fighter => fighter.Id == opponent.Id).HitPoints);
             var centerDistance = Math.Abs(mine.Position.X - (bounds.MinX + bounds.MaxX) / 2.0) +
                 Math.Abs(mine.Position.Y - (bounds.MinY + bounds.MaxY) / 2.0);
             var threatDistance = snapshot.Fighters.Where(fighter => fighter.Id != self.Id && fighter.IsAlive)
                 .Select(fighter => mine.Position.ChebyshevDistance(fighter.Position)).DefaultIfEmpty(0).Min();
-            var score = mine.HitPoints * 20 + inflicted * 15 - outsidePenalty - centerDistance - threatDistance * 0.1;
+            var headingDistance = ProjectedCenterDistance(mine.Position, mine.Direction, Command.Move, nextBounds);
+            var score = mine.HitPoints * 20 + inflicted * 15 - outsidePenalty - centerDistance - threatDistance * 0.1
+                - headingDistance * 0.25;
             return score + (strategy switch
             {
                 Strategy.Duel => inflicted * 10 - threatDistance * 3,
@@ -56,6 +71,22 @@ internal static class TurnSimulator
                 _ => 0
             });
         }))).OrderByDescending(choice => choice.Score).First().Action;
+    }
+
+    private static double ProjectedCenterDistance(KnightFight.Game.Common.Position position,
+        EngineDirection direction, Command? action, KnightFight.Game.Common.BoardBounds bounds)
+    {
+        var heading = action switch
+        {
+            Command.TurnLeft => direction.TurnLeft(),
+            Command.TurnRight => direction.TurnRight(),
+            _ => direction
+        };
+        var (dx, dy) = heading.ToDelta();
+        var steps = action == Command.Move ? 2 : 1;
+        var x = position.X + dx * steps;
+        var y = position.Y + dy * steps;
+        return Math.Abs(x - (bounds.MinX + bounds.MaxX) / 2.0) + Math.Abs(y - (bounds.MinY + bounds.MaxY) / 2.0);
     }
 
     public static (MatchState State, bool FieldDamage) Resolve(

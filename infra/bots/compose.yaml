@@ -19,29 +19,27 @@ services:
     <<: *bot
     volumes:
       - <<: *config
-        source: ../../bots/goose.json
+        source: ./configs/goose.json
 
   donkey:
     <<: *bot
     volumes:
       - <<: *config
-        source: ../../bots/donkey.json
+        source: ./configs/donkey.json
 
   evolution:
     <<: *bot
     volumes:
       - <<: *config
-        source: ../../bots/evolution.json
+        source: ./configs/evolution.json
       - evolution-weights:/weights
 
   dragon:
     <<: *bot
-    profiles: [dragon]
-    command: ["dragon", "/config/bot.json", "--adopt"]
     volumes:
       - dragon-state:/config
       - <<: *config
-        source: ../../bots/dragon.json
+        source: ./configs/dragon.json
 
 volumes:
   evolution-weights:

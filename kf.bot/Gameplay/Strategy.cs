@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace KnightFight.Bot;
 
 public enum Strategy
@@ -8,5 +10,8 @@ public enum Strategy
     Flank,
     BonusThenDuel,
     Adaptive,
-    DecisionTree
+    DecisionTree,
+    Dragon,
+    [JsonStringEnumMemberName("4ffa")]
+    FreeForAll
 }

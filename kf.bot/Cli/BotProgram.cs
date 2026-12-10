@@ -50,13 +50,23 @@ public static class BotProgram
                     UdpPort = arguments.UdpPort ?? config.UdpPort
                 };
 
+                if (config.Strategy == Strategy.Dragon)
+                {
+                    if (arguments.FreeForAll)
+                        throw new ArgumentException("Dragon only plays duels.");
+                    await new DragonDuelRunner(TimeProvider.System).RunAsync(config, arguments.ConfigPath,
+                        trainOnly: false, adopt: arguments.Adopt, ct: stop.Token);
+                    return 0;
+                }
+
                 using var client = arguments.Adopt
                     ? await OpenOrAdoptAsync(config, stop.Token)
                     : BotConnection.FromConfig(config).OpenForRun(config);
                 using var weights = config.Strategy == Strategy.DecisionTree
                     ? new TreeWeightStore(config.ResolveWeightsPath(arguments.ConfigPath))
                     : null;
-                await new BotRunner().RunAsync(client, config, weights, stop.Token, freeForAll: arguments.FreeForAll);
+                await new BotRunner().RunAsync(client, config, weights, stop.Token,
+                    freeForAll: arguments.FreeForAll || config.Strategy == Strategy.FreeForAll);
             }
 
             return 0;
@@ -93,6 +103,8 @@ public static class BotProgram
             throw new ArgumentException("Usage: kf.bot duel list [--api URL] | duel open <config.json> | duel join <config.json> <id> | duel wait <config.json> <id>");
 
         var config = await new BotConfigFile().LoadAsync(args[2], ct);
+        if (config.Strategy is Strategy.Dragon or Strategy.FreeForAll)
+            throw new ArgumentException("Use run with Dragon or 4FFA strategy configs.");
         using var client = BotConnection.FromConfig(config).OpenForRun(config);
         client.Login(config.Name, config.Secret);
         var id = args.Length == 4 ? args[3] : client.OpenDuel().Id;
