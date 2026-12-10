@@ -174,3 +174,23 @@ dotnet run --project kf.bot -- duel wait bots/host.json <duel-id>
 ```
 
 `list` needs no login and accepts `--api <base-url>` for other servers. A host prints the duel ID and keeps waiting across normal lobby timeouts. Both bots exit after the duel instead of joining ranked matchmaking. If nobody joins, no match is recorded; the open entry expires with the host's lobby session.
+## Dragon
+
+Register Dragon with the existing `create` command and keep its config under `bots/`.
+
+```sh
+dotnet run --project kf.bot -- dragon bots/dragon.json --train-only
+dotnet run --project kf.bot -- dragon bots/dragon.json
+```
+
+Training-only mode reads public match histories and updates local state. The
+regular command opens recurring unranked duels after both startup targets
+have a validated counter. The benchmark compares simulated win and draw
+points with the five basic strategies on held-out match setups.
+
+Dragon refreshes its tracked challengers daily, adds new duel opponents,
+and retrains after every tenth consecutive loss to the same opponent.
+It samples uniformly from the top two basic strategies while an opponent
+has no validated counter. The adjacent `.dragon.json` stores replays,
+benchmark reports, results and duel progress. Keep it with the bot
+configuration to resume after restart.

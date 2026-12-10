@@ -1,16 +1,19 @@
 import { BOARD_SIZE, matchFighters, type AttackedSquare, type BonusState, type MatchState } from '@/entities/match';
 import { cn } from '@/shared/lib/cn';
+import { BonusEffects } from './BonusEffects';
+import type { BonusEffect } from './getBonusEffects';
 
 type BoardProps = {
     state: MatchState;
     attackedSquares?: readonly AttackedSquare[];
+    bonusEffects?: readonly BonusEffect[];
 };
 
 /**
  * The battlefield: a 20x20 grid. The squares outside the current bounds stay
  * visible but dimmed - the shrinking field is the point of the game.
  */
-export function Board({ state, attackedSquares = [] }: BoardProps) {
+export function Board({ state, attackedSquares = [], bonusEffects = [] }: BoardProps) {
     const { boundsMin, boundsMax } = state;
 
     const isInside = (x: number, y: number) =>
@@ -25,7 +28,7 @@ export function Board({ state, attackedSquares = [] }: BoardProps) {
     return (
         <div className="w-full rounded-lg border border-slate-200 bg-white p-1.5 sm:p-3">
             <div
-                className="@container grid gap-px"
+                className="@container relative grid gap-px"
                 style={{ gridTemplateColumns: `repeat(${BOARD_SIZE}, minmax(0, 1fr))` }}
                 role="img"
                 aria-label={`Battlefield: ${BOARD_SIZE} by ${BOARD_SIZE} squares, the two fighters and the bonuses`}
@@ -102,6 +105,7 @@ export function Board({ state, attackedSquares = [] }: BoardProps) {
                         </div>
                     );
                 })}
+                <BonusEffects key={state.turnNumber} effects={bonusEffects} />
             </div>
         </div>
     );

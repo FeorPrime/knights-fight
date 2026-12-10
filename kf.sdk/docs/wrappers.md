@@ -353,8 +353,6 @@ No suite needs a server — they only talk to a port nothing listens on:
 
 ## The gaps
 
-- **The shared example bots are not written.** The plan's Task 5 asks for one bot in each
-  language; the wrapper suites already exercise the same surface.
 - **The Rust FFI is hand-written.** bindgen was not available when the crate landed, so
   `src/ffi.rs` spells the structs out and the layout test pins them. bindgen would remove
   that duplication.

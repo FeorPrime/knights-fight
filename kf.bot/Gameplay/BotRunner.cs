@@ -4,8 +4,8 @@ namespace KnightFight.Bot;
 
 internal sealed class BotRunner
 {
-    public async Task RunAsync(Client client, BotConfig config, TreeWeightStore? weights, CancellationToken ct,
-        string? duelMatchId = null, bool freeForAll = false)
+    public async Task<MatchState?> RunAsync(Client client, BotConfig config, TreeWeightStore? weights, CancellationToken ct,
+        string? duelMatchId = null, bool freeForAll = false, Func<MatchState, Command?>? duelDecision = null)
     {
         bool loggedIn = duelMatchId is not null;
         uint sequence = 0;
@@ -42,14 +42,15 @@ internal sealed class BotRunner
                 {
                     if (!freeForAll) strategy!.CompleteMatch(state, config.Name);
                     Console.WriteLine($"Match {matchId} finished.");
-                    if (duelMatchId is not null) return;
+                    if (duelMatchId is not null) return state;
                     matchId = null;
                     continue;
                 }
 
                 if (state.TurnNumber > lastTurn)
                 {
-                    var decision = freeForAll ? TurnSimulator.ChooseFreeForAll(state, config.Name) : strategy!.Choose(state, config.Name);
+                    var decision = freeForAll ? TurnSimulator.ChooseFreeForAll(state, config.Name, config.Strategy)
+                        : duelDecision is not null ? duelDecision(state) : strategy!.Choose(state, config.Name);
                     if (decision is { } command)
                     {
                         client.SendCommand(command, sequence++);
@@ -85,6 +86,7 @@ internal sealed class BotRunner
                 await Task.Delay(2000, ct);
             }
         }
+        return null;
     }
 
     private static string? FindMatch(Client client, string name)

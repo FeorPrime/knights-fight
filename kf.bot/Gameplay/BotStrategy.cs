@@ -135,7 +135,9 @@ public sealed class BotStrategy
             var pose = path.Pose;
             var direction = reverse ? -1 : 1;
             var next = Advance(pose, direction * steps);
-            if (next != enemy && Advance(pose, direction) != enemy &&
+            if (steps == 2 && next == enemy)
+                next = Advance(pose, direction * 3);
+            if (next != enemy &&
                 (distanceToBounds(next) == 0 || distanceToBounds(next) < distanceToBounds(pose.Position)))
                 Add(pose with { Position = next }, Command.Move);
             Add(pose with { Direction = (Direction)(((int)pose.Direction + 3) % 4) }, Command.TurnLeft);
@@ -172,7 +174,8 @@ public sealed class BotStrategy
         {
             MainWeapon.Sword => forward == 1 && Math.Abs(side) <= 1,
             MainWeapon.Spear => side == 0 && forward is >= 1 and <= 2,
-            MainWeapon.Bow => side == 0 && forward is >= 3 and <= 5,
+            MainWeapon.Bow => (side == 0 && Math.Abs(forward) is 3 or 4)
+                || (forward == 0 && Math.Abs(side) is 3 or 4),
             _ => false
         };
     }

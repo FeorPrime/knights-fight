@@ -9,8 +9,8 @@ export function boardToWorld(position: Position): [number, number, number] {
 export function facingRotation(direction: string): number {
     switch (direction) {
         case 'North': return Math.PI;
-        case 'East': return -Math.PI / 2;
-        case 'West': return Math.PI / 2;
+        case 'East': return Math.PI / 2;
+        case 'West': return -Math.PI / 2;
         default: return 0;
     }
 }

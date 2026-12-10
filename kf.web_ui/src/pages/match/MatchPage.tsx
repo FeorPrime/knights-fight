@@ -8,7 +8,7 @@ export function MatchPage() {
     const { matchId } = useParams<{ matchId: string }>();
     const { state } = useLocation();
     if (matchId && state?.watchRandom === true) {
-        return <RandomMatch key={matchId} matchId={matchId} />;
+        return <RandomMatch matchId={matchId} />;
     }
     return <main><MatchView matchId={matchId} /></main>;
 }
@@ -18,13 +18,14 @@ function RandomMatch({ matchId }: { matchId: string }) {
     const { t } = useTranslation();
     const { matches } = useLiveMatches();
     const [endedMatchId, setEndedMatchId] = useState<string>();
-    const [ready, setReady] = useState(false);
+    const [readyMatchId, setReadyMatchId] = useState<string>();
+    const ready = readyMatchId === matchId;
 
     useEffect(() => {
-        if (!endedMatchId) return;
-        const timer = window.setTimeout(() => setReady(true), 5_000);
+        if (endedMatchId !== matchId) return;
+        const timer = window.setTimeout(() => setReadyMatchId(matchId), 5_000);
         return () => window.clearTimeout(timer);
-    }, [endedMatchId]);
+    }, [endedMatchId, matchId]);
 
     useEffect(() => {
         if (!ready) return;

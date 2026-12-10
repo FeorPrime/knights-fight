@@ -112,8 +112,10 @@ describe('match views', () => {
         await act(async () => container.querySelector('button')?.click());
         await act(async () => vi.advanceTimersByTime(4_999));
         expect(container.textContent).toContain('Viewing 0');
+        const viewer = container.querySelector('button');
         await act(async () => vi.advanceTimersByTime(1));
         expect(container.textContent).toContain('Viewing 1');
+        expect(container.querySelector('button')).toBe(viewer);
         await act(async () => deliver?.([liveMatches[1]]));
         await act(async () => container.querySelector('button')?.click());
         await act(async () => vi.advanceTimersByTime(5_000));

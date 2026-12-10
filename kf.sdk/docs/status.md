@@ -59,7 +59,6 @@ The SDK is a client and an installable package now. What remains:
 
 | Missing | What it would give | Planned in |
 |---|---|---|
-| **The shared example bots** | one short bot per language, the same one four times | the wrappers plan, Task 5 |
 
 `cmake --install` produces the package `kf.sdk` with the targets `kf::sdk` and
 `kf::sdk_c`; `kf.sdk/tests/consumer/` builds against it. See
@@ -189,7 +188,7 @@ was not available; bindgen would remove that duplication.
 | Plan | Covers | Status (2026-11-30) |
 |---|---|---|
 | `docs/superpowers/plans/2026-11-27-kf-sdk-library.md` | the library, Tasks 1–14 | Tasks 1–14 done |
-| `docs/superpowers/plans/2026-11-28-kf-sdk-language-wrappers.md` | the Python, C#, Rust and Go wrappers | Tasks 1–4 done; Task 5's README done, the shared example bots open |
+| `docs/superpowers/plans/2026-11-28-kf-sdk-language-wrappers.md` | the Python, C#, Rust and Go wrappers | Tasks 1–5 done, including the basic bot examples |
 | `docs/superpowers/plans/2026-11-27-kf-client-sdk-migration.md` | moving the desktop client onto the SDK | done — the CLI runs on `kf::Client` |
 
 The design the three plans implement is

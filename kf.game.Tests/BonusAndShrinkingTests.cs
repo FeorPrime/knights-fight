@@ -72,10 +72,27 @@ public class BonusAndShrinkingTests
         gameStorm.Fighter1.Position = new Position(4, 14);
         gameStorm.Fighter1.Direction = Direction.East;
         gameStorm.EnqueueAction("f1", GameAction.Move);
-        gameStorm.CalculateTurn();
+        var pickupTurn = gameStorm.CalculateTurn();
 
+        Assert.Single(pickupTurn.Events, e => e.EventType == "BonusStormApplied");
         Assert.Equal(2, gameStorm.Fighter1.HitPoints); // both took 1 damage
         Assert.Equal(2, gameStorm.Fighter2.HitPoints);
+
+        for (int i = 0; i < 4; i++)
+        {
+            var turn = gameStorm.CalculateTurn();
+            Assert.DoesNotContain(turn.Events, e => e.EventType == "BonusStormApplied");
+            Assert.Equal(2, gameStorm.Fighter1.HitPoints);
+            Assert.Equal(2, gameStorm.Fighter2.HitPoints);
+        }
+
+        var secondHit = gameStorm.CalculateTurn();
+        Assert.Single(secondHit.Events, e => e.EventType == "BonusStormApplied");
+        Assert.Equal(1, gameStorm.Fighter1.HitPoints);
+        Assert.Equal(1, gameStorm.Fighter2.HitPoints);
+
+        var followingTurn = gameStorm.CalculateTurn();
+        Assert.DoesNotContain(followingTurn.Events, e => e.EventType == "BonusStormApplied");
     }
 
     [Fact]
@@ -103,7 +120,7 @@ public class BonusAndShrinkingTests
     }
 
     [Fact]
-    public void Ring_PushesAdjacentFighterAwayAtEndOfTurn()
+    public void Ring_PushesOpponentOnBothTurnsAfterAdjacency()
     {
         var game = new GameSession("f1", "f2");
         game.Fighter1.AddBonus(BonusType.Ring);
@@ -114,8 +131,16 @@ public class BonusAndShrinkingTests
 
         game.CalculateTurn();
 
-        // F2 pushed 1 square away to (7, 5)
+        Assert.Equal(new Position(6, 5), game.Fighter2.Position);
+
+        game.CalculateTurn();
         Assert.Equal(new Position(7, 5), game.Fighter2.Position);
+
+        game.CalculateTurn();
+        Assert.Equal(new Position(8, 5), game.Fighter2.Position);
+
+        game.CalculateTurn();
+        Assert.Equal(new Position(8, 5), game.Fighter2.Position);
     }
 
     [Fact]
