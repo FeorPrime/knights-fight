@@ -26,21 +26,21 @@ public class CombatAndMovementTests
         Assert.DoesNotContain(result.Events, item => item.EventType == "Moved");
     }
 
-    [Fact]
-    public void ReverseHorseCannotPassThroughLivingFighterEvenWhenItMovesAway()
+    [Theory]
+    [InlineData(6, 7)]
+    [InlineData(7, 8)]
+    public void ReverseHorseJumpsOverLivingFighter(int opponentX, int landingX)
     {
         var game = new GameSession("f1", "f2");
         game.Fighter1.Position = new Position(5, 5);
         game.Fighter1.Direction = Direction.West;
         game.Fighter1.AddBonus(BonusType.Reverse);
         game.Fighter1.AddBonus(BonusType.Horse);
-        game.Fighter2.Position = new Position(6, 5);
-        game.Fighter2.Direction = Direction.East;
+        game.Fighter2.Position = new Position(opponentX, 5);
         game.EnqueueAction("f1", GameAction.Move);
-        game.EnqueueAction("f2", GameAction.Move);
         game.CalculateTurn();
-        Assert.Equal(new Position(5, 5), game.Fighter1.Position);
-        Assert.Equal(new Position(7, 5), game.Fighter2.Position);
+        Assert.Equal(new Position(landingX, 5), game.Fighter1.Position);
+        Assert.Equal(new Position(opponentX, 5), game.Fighter2.Position);
     }
 
     [Fact]
@@ -126,9 +126,9 @@ public class CombatAndMovementTests
     [InlineData(2, 3)]
     [InlineData(3, 2)]
     [InlineData(4, 2)]
-    [InlineData(5, 2)]
+    [InlineData(5, 3)]
     [InlineData(6, 3)]
-    public void Bow_Skips2SquaresAndHitsNext3Squares(int distance, int expectedHitPoints)
+    public void Bow_TargetsOpponentDirectionAtDistances3And4(int distance, int expectedHitPoints)
     {
         var rand = new DeterministicRandomProvider
         {
@@ -137,7 +137,7 @@ public class CombatAndMovementTests
         var game = new GameSession("f1", "f2", randomProvider: rand);
 
         game.Fighter1.Position = new Position(5, 5);
-        game.Fighter1.Direction = Direction.East;
+        game.Fighter1.Direction = Direction.West;
         game.Fighter2.Position = new Position(5 + distance, 5);
         game.Fighter2.HitPoints = 3;
 
@@ -199,8 +199,13 @@ public class CombatAndMovementTests
         Assert.Equal(new Position(8, 5), game.Fighter2.Position);
     }
 
-    [Fact]
-    public void GrapplingHook_PullsTarget1SquareCloser()
+    [Theory]
+    [InlineData(1, 4)]
+    [InlineData(2, 4)]
+    [InlineData(3, 6)]
+    [InlineData(5, 8)]
+    [InlineData(6, 11)]
+    public void GrapplingHook_ResolvesFighterLanding(int distance, int expectedX)
     {
         var rand = new DeterministicRandomProvider
         {
@@ -211,13 +216,11 @@ public class CombatAndMovementTests
         game.Fighter1.Position = new Position(5, 5);
         game.Fighter1.Direction = Direction.East;
 
-        // F2 is 3 squares in front at (8, 5)
-        game.Fighter2.Position = new Position(8, 5);
+        game.Fighter2.Position = new Position(5 + distance, 5);
 
         game.EnqueueAction("f1", GameAction.HitOffhand);
         game.CalculateTurn();
 
-        // F2 pulled 1 square closer to (7, 5)
-        Assert.Equal(new Position(7, 5), game.Fighter2.Position);
+        Assert.Equal(new Position(expectedX, 5), game.Fighter2.Position);
     }
 }

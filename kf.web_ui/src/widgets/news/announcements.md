@@ -1,3 +1,21 @@
+2026-12-10 | Redesigned 3D battlefield
+See armored knights, distinct equipment and bonus models, and a beveled stone board. Use the 3D resolution menu to adjust image sharpness and performance.
+
+2026-12-10 | Bonus animations on the battlefield
+See Storm and Bolt strikes, Ring pulses, Horse and Reverse moves, and Heart pickups on the 2D and 3D boards in live matches and replays.
+
+2026-12-10 | Horse jumps over opponents
+Horse jumps two squares. If an opponent occupies the second square, you land one square beyond them if the landing is clear.
+
+2026-12-10 | Grappling Hook reaches five squares
+Pull opponents and bonuses two squares toward you. If the pull would land them on your square, they land one square behind you.
+
+2026-12-10 | Bow range and aiming
+The bow now aims toward the nearest living opponent. It skips the first two squares and hits the third and fourth.
+
+2026-12-10 | Storm strikes twice
+Picking up Storm deals 1 damage to every living fighter immediately. It strikes again five turns later.
+
 2026-12-10 | Follow live matches
 Watch random shows the result for five seconds before moving to another live match. Choose Watch a challenger to follow a specific fighter and wait for their next game.
 

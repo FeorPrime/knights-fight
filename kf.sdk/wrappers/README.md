@@ -19,6 +19,29 @@ library in `../build/` (`libkf_sdk_c.dylib`, `libkf_sdk_c.so` or
 cmake -S kf.sdk -B kf.sdk/build && cmake --build kf.sdk/build
 ```
 
+## Basic bot examples
+
+Build the native SDK from the SDK source root (`source/` in the extracted
+[SDK ZIP](/sdk/kf-sdk.zip)) with `cmake -S . -B build` and
+`cmake --build build --target kf_sdk_c`. Point the wrapper at the shared
+library as described below.
+
+Start the local development API and use an existing challenger account.
+Set `KF_BOT_NAME` and `KF_BOT_SECRET` in your shell, then run an example
+from the SDK source root. The examples use HTTP port 5000 and UDP port 5051.
+A second challenger must queue for the match to start.
+
+| Language | Command |
+|---|---|
+| Python | `python -m pip install -e wrappers/python`, then `python wrappers/python/examples/basic_bot.py` |
+| C# | `dotnet run --project wrappers/dotnet/examples/BasicBot` |
+| Rust | `cargo run --manifest-path wrappers/rust/Cargo.toml --example basic_bot` |
+| Go | From `wrappers/go`, run `go run ./examples/basic_bot` with cgo and the native library available |
+
+Each bot plays one match and sends `Move` once per observed turn. Replace
+that command in the commented block to choose an action from the current
+match state.
+
 ## The same operations everywhere
 
 | Operation | Python | C# | Rust | Go |

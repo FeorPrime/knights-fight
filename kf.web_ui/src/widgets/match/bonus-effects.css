@@ -1,0 +1,79 @@
+.bonus-effect {
+    position: absolute;
+    width: clamp(16px, 4.5%, 36px);
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+}
+
+.bonus-effect > span {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    font-size: clamp(14px, 4vw, 30px);
+    font-weight: 900;
+    line-height: 1;
+    text-shadow: 0 1px 2px #0f172a, 0 0 8px currentColor;
+    animation: bonus-rise 650ms ease-out both;
+}
+
+.bonus-effect[data-bonus-effect='storm'] > span,
+.bonus-effect[data-bonus-effect='bolt'] > span {
+    background: radial-gradient(circle, #0f172acc, transparent 72%);
+    animation-name: bonus-strike;
+}
+
+.bonus-effect[data-bonus-effect='ring'] > span {
+    box-shadow: inset 0 0 0 2px currentColor, 0 0 10px currentColor;
+    animation-name: bonus-wave;
+}
+
+.bonus-effect[data-bonus-effect='horse'] > span {
+    animation-name: bonus-gallop;
+}
+
+.bonus-effect[data-bonus-effect='reverse'] > span {
+    translate: 35% 20%;
+    animation-name: bonus-reverse;
+}
+
+@keyframes bonus-strike {
+    from { transform: translateY(-65%) scale(1.3); opacity: 0.9; }
+    28% { transform: translateY(0) scale(1.1); opacity: 1; }
+    to { transform: scale(0.75); opacity: 0; }
+}
+
+@keyframes bonus-wave {
+    from { transform: scale(0.45); opacity: 0.9; }
+    to { transform: scale(2.7); opacity: 0; }
+}
+
+@keyframes bonus-gallop {
+    from { transform: translateY(10%) scale(0.8); opacity: 1; }
+    35% { transform: translateY(-60%) scale(1.2); }
+    58% { transform: translateY(-15%); }
+    to { transform: translateY(-75%); opacity: 0; }
+}
+
+@keyframes bonus-reverse {
+    from { transform: rotate(70deg); opacity: 1; }
+    to { transform: rotate(-70deg); opacity: 0; }
+}
+
+@keyframes bonus-rise {
+    from { transform: scale(0.7); opacity: 1; }
+    30% { transform: translateY(-40%) scale(1.25); }
+    to { transform: translateY(-110%); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bonus-effect[data-bonus-effect] > span {
+        animation: bonus-fade 650ms linear both;
+    }
+}
+
+@keyframes bonus-fade {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}

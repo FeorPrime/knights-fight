@@ -8,9 +8,9 @@ Each fighter can queue up to three actions. On a turn, each executes the oldest 
 
 ## Movement
 
-Move advances one square in the direction the fighter is facing. Horse doubles the distance; Reverse flips the direction of Move, not attacks. Each living fighter blocks every square they occupy at the start of movement, even if they are leaving it. A blocked Horse move does not advance partway. If both fighters aim for the same empty destination, neither moves. For example, fighters at (5, 5) and (7, 5) facing each other both stay put if they both Move.
+Move advances one square in the direction the fighter is facing. Reverse flips the direction of Move only. Horse jumps two squares. If a living fighter occupies the second square at the start of movement, Horse lands one square farther in the direction of travel. A landing square occupied by a living fighter at the start of movement blocks the move. If multiple fighters aim for the same empty destination, they all stay put.
 
-Hammer pushes an adjacent target straight ahead two squares. Grappling Hook pulls the first target up to three squares directly ahead one square closer, stopping short of the user. These abilities can move fighters or bonuses. TP is a deliberate swap and is not subject to normal movement blocking.
+Hammer pushes an adjacent target straight ahead two squares. Grappling Hook catches the first target up to five squares directly ahead. It pulls fighters and bonuses two squares. If the pull would end on the user, the target lands one square behind them. These abilities can move fighters or bonuses. TP is a deliberate swap and is not subject to normal movement blocking.
 
 ## Combat and equipment
 
@@ -18,7 +18,7 @@ Hammer pushes an adjacent target straight ahead two squares. Grappling Hook pull
 |---|---|
 | Sword | Front-left, front-center, and front-right |
 | Spear | One and two squares straight ahead |
-| Bow | Three, four, and five squares straight ahead |
+| Bow | Skips two squares and hits squares three and four in the cardinal direction of the closest living opponent |
 
 A main weapon hit deals 1 HP of damage. Activate Shield with the offhand action to block incoming frontal main attacks that turn. Hammer and Grappling Hook reposition targets rather than damaging them.
 
@@ -29,12 +29,12 @@ Land on a bonus to collect it. Uncollected bonuses can be destroyed by damage.
 | Bonus | Effect |
 |---|---|
 | Heart | Adds 1 current HP and 1 maximum HP for the rest of the match. At 2/3 HP, you go to 3/4 HP. |
-| Horse | Move advances two squares instead of one. |
+| Horse | Move jumps two squares and lands one square farther if the second square is occupied by a living fighter. |
 | Reverse | Move goes backward instead of forward. |
-| Ring | Pushes adjacent fighters and bonuses one square away after main attacks, including diagonals. |
+| Ring | When an opponent is adjacent after main attacks, the ring marks them for two pushes. At the end of each of the next two turns, it pushes them one square away from the holder, even if they are no longer adjacent. The ring pushes adjacent bonuses one square immediately. Pushes can be diagonal. |
 | TP | Immediately swaps your position with the opponent. |
 | Bolt | Immediately deals 1 damage to the opponent. |
-| Storm | Immediately deals 1 damage to both fighters. |
+| Storm | Deals 1 damage to each living fighter on pickup and again five turns later. |
 
 The field shrinks by one tile per edge every five turns. Fighters and exposed bonuses outside the current bounds take 1 damage per turn. If only one fighter survives the turn, that fighter wins. If both die in the same turn, the match is a draw.
 

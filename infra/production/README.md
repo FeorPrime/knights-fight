@@ -126,12 +126,30 @@ sudo bash /srv/knightfight/update.sh "$HOME/published-images.txt"
 
 An API change stops the API immediately and verifies the PostgreSQL dump on
 sequoia before starting the candidate. A web-only change leaves the API running.
-On a failed API update, the candidate stops and releases/pending points to the
-saved release configuration and backup log under /srv/knightfight. Follow the
-database recovery steps below with the verified dump from that log if startup
-migrations changed the schema. Clear releases/pending only after verifying the
-recovered release. Requests accepted during candidate verification can be lost
-if you restore the snapshot.
+The updater checks container state, restart counts and repeated HTTP responses.
+On failure it stops the changed services, restores the verified Sequoia dump
+for an API change, and verifies the previous images. It preserves the failed
+database under a separate name and skips the rejected image pair on later polls.
+If recovery fails, releases/pending points to the release record and blocks
+further deployments. Clear it only after recovering and verifying service.
+Public traffic remains enabled during verification. Restoring the snapshot
+discards writes accepted after it was taken.
+
+### Manually roll back the previous deployment
+
+Run as deployadmin on production after at least one deployment with the new updater.
+
+```bash
+# Web-only rollback
+sudo -H bash /srv/knightfight/update.sh --rollback
+
+# API rollback with explicit confirmation of database restoration
+sudo -H bash /srv/knightfight/update.sh --rollback --restore-db
+```
+
+An API rollback takes a fresh verified backup before restoring the previous
+deployment's snapshot. Keep both dumps available on Sequoia. If releases/pending
+already exists, inspect the recorded failure before taking recovery action.
 
 ## 5. Recover after losing the host
 
@@ -149,4 +167,5 @@ Run the same backup script with the API running for routine PostgreSQL backups. 
 4. Pull the images compatible with the restored schema and start API and web. Before DNS cutover, use a temporary registry hostname override or the independent registry. Test HTTPS against the new IP with `curl --resolve`, verify representative matches and challengers, and test SSE and UDP. Use DNS validation if reissuing TLS before cutover.
 5. Switch DNS, re-enable backups and verify the first off-host copy. If the registry robot credentials changed, update GitHub's `harbor-publish` environment and verify the next publish. To rebuild a lost build server, install Docker and Buildx, register a new repository runner with the `knightfight-build` label, run the manual image build and revoke the old runner registration.
 
-GitHub Actions automates publishing. Deployment and rollback are manual.
+GitHub Actions publishes releases to Harbor. The production timer applies them
+using the same updater as manual deployments.

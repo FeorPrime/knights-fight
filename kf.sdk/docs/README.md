@@ -26,6 +26,9 @@ with it.
 | [wrappers.md](wrappers.md) | **The wrappers** — the same ABI in Python, C#, Rust and Go |
 | [status.md](status.md) | **What is not built yet**, and the known gaps |
 | [kf-sdk-usage-guide.pptx](kf-sdk-usage-guide.pptx) | The same story as a slide deck, for showing the library to somebody |
+| [Game rules](rules.md) | Turns, equipment, bonuses and victory conditions |
+| [Game rules presentation](kf-game-rules.pptx) | Illustrated walkthrough of the rules |
+| [Game rules presentation (Russian)](kf-game-rules.ru.pptx) | Russian edition of the illustrated rules |
 | [kf-sdk-usage-guide.ru.pptx](kf-sdk-usage-guide.ru.pptx) | The same deck in Russian — the same slides and code, the prose translated |
 
 ## What the library offers today

@@ -15,7 +15,7 @@ internal static class TurnSimulator
     private static readonly Command?[] FreeForAllActions =
         [null, Command.Move, Command.TurnLeft, Command.TurnRight, Command.HitMain, Command.HitOff];
 
-    public static Command? ChooseFreeForAll(MatchState state, string name)
+    public static Command? ChooseFreeForAll(MatchState state, string name, Strategy strategy = Strategy.Adaptive)
     {
         if (state.Fighters is not { Count: 4 } roster) return null;
         var self = roster.FirstOrDefault(fighter => string.Equals(fighter.Id, name, StringComparison.OrdinalIgnoreCase));
@@ -27,7 +27,8 @@ internal static class TurnSimulator
         {
             var bounds = new KnightFight.Game.Common.BoardBounds(state.BoundsMin.X, state.BoundsMax.X, state.BoundsMin.Y, state.BoundsMax.Y);
             var game = new KnightFight.Game.Engine.Game(roster.Select(fighter => new FighterEntry(fighter.Id, fighter.Name)).ToArray(),
-                config: new GameConfig { TurnsPerShrink = int.MaxValue }, restoredBonuses: RestoreBonuses(state));
+                config: new GameConfig { InitialBounds = bounds, TurnsPerShrink = int.MaxValue },
+                restoredBonuses: RestoreBonuses(state));
             for (var slot = 0; slot < roster.Count; slot++) CopyFighter(roster[slot], game.Fighters[slot]);
             game.EnqueueAction(self.Id, Action(action));
             foreach (var opponent in opponents) game.EnqueueAction(opponent.Id, Action(response));
@@ -41,7 +42,19 @@ internal static class TurnSimulator
                 Math.Abs(mine.Position.Y - (bounds.MinY + bounds.MaxY) / 2.0);
             var threatDistance = snapshot.Fighters.Where(fighter => fighter.Id != self.Id && fighter.IsAlive)
                 .Select(fighter => mine.Position.ChebyshevDistance(fighter.Position)).DefaultIfEmpty(0).Min();
-            return mine.HitPoints * 20 + inflicted * 15 - outsidePenalty - centerDistance - threatDistance * 0.1;
+            var score = mine.HitPoints * 20 + inflicted * 15 - outsidePenalty - centerDistance - threatDistance * 0.1;
+            return score + (strategy switch
+            {
+                Strategy.Duel => inflicted * 10 - threatDistance * 3,
+                Strategy.Center => -centerDistance * 4,
+                Strategy.Flank => threatDistance * 2 + mine.HitPoints * 5,
+                Strategy.BonusThenCenter => state.Bonuses
+                    .Where(bonus => !bonus.IsCollected && !bonus.IsDestroyed &&
+                        nextBounds.Contains(new(bonus.Position.X, bonus.Position.Y)))
+                    .Select(bonus => 16 - 2.0 * mine.Position.ChebyshevDistance(new(bonus.Position.X, bonus.Position.Y)))
+                    .Append(0).Max() - centerDistance,
+                _ => 0
+            });
         }))).OrderByDescending(choice => choice.Score).First().Action;
     }
 
@@ -100,6 +113,7 @@ internal static class TurnSimulator
         target.OffhandItem = (EngineOffhand)source.OffhandItem;
         target.HitPoints = source.HitPoints;
         target.MaxHitPoints = source.MaxHitPoints;
+        target.IsShieldActive = source.IsShieldActive;
         foreach (var bonus in source.ActiveBonuses)
             if (Enum.TryParse<EngineBonus>(bonus, true, out var parsed))
                 target.AddBonus(parsed);
@@ -107,7 +121,7 @@ internal static class TurnSimulator
 
     private static Fighter ConvertFighter(FighterSnapshot source) => new()
     {
-        Name = source.Name, Position = new(source.Position.X, source.Position.Y),
+        Id = source.Id, Name = source.Name, Position = new(source.Position.X, source.Position.Y),
         Direction = (Direction)source.Direction, MainWeapon = (MainWeapon)source.MainWeapon,
         OffhandItem = (OffhandItem)source.OffhandItem, HitPoints = source.HitPoints,
         MaxHitPoints = source.MaxHitPoints, IsAlive = source.IsAlive,

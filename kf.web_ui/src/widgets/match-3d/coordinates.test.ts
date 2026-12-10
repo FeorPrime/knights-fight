@@ -9,9 +9,9 @@ describe('3D board coordinates', () => {
 
     it('maps all fighter directions to their world orientation', () => {
         expect(facingRotation('North')).toBe(Math.PI);
-        expect(facingRotation('East')).toBe(-Math.PI / 2);
+        expect(facingRotation('East')).toBe(Math.PI / 2);
         expect(facingRotation('South')).toBe(0);
-        expect(facingRotation('West')).toBe(Math.PI / 2);
+        expect(facingRotation('West')).toBe(-Math.PI / 2);
     });
 
     it('hides consumed bonuses', () => {

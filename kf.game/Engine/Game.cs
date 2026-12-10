@@ -11,11 +11,15 @@ namespace KnightFight.Game.Engine;
 /// </summary>
 public sealed class Game : IGame
 {
+    private const int RingPushDurationTurns = 2;
+    private const int StormDelayTurns = 5;
     private readonly object _syncRoot = new();
     private readonly GameConfig _config;
     private readonly IRandomProvider _random;
     private readonly TimeProvider _time;
     private readonly List<BonusEntity> _bonuses = [];
+    private readonly Dictionary<(Fighter User, Fighter Opponent), int> _ringTriggerTurns = [];
+    private readonly Queue<int> _stormFollowUpTurns = new();
     private readonly Dictionary<string, DateTime> _rematchAt = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Fighter, int> _eliminatedOnTurn = [];
     private string? _winnerId;
@@ -202,6 +206,11 @@ public sealed class Game : IGame
             ResolveMovement(actions, events);
             foreach (var fighter in Fighters)
                 CheckFighterBonusPickup(fighter, events);
+            while (_stormFollowUpTurns.TryPeek(out var dueTurn) && dueTurn == TurnNumber)
+            {
+                _stormFollowUpTurns.Dequeue();
+                ApplyStorm(events);
+            }
             foreach (var (fighter, action) in Fighters.Zip(actions))
                 ApplyOffhandUtilities(fighter, action, events);
             ResolveMainWeaponAttacks(actions, events);
@@ -266,9 +275,11 @@ public sealed class Game : IGame
             if (!fighter.IsAlive || action != GameAction.Move) continue;
             int steps = fighter.HasBonus(BonusType.Horse) ? 2 : 1;
             var direction = fighter.HasBonus(BonusType.Reverse) ? fighter.Direction.Opposite() : fighter.Direction;
-            if (Enumerable.Range(1, steps).Any(step => occupied.Contains(fighter.Position.Move(direction, step))))
-                continue;
-            intents.Add((fighter, fighter.Position.Move(direction, steps), steps));
+            var destination = fighter.Position.Move(direction, steps);
+            if (steps == 2 && occupied.Contains(destination))
+                destination = fighter.Position.Move(direction, ++steps);
+            if (occupied.Contains(destination)) continue;
+            intents.Add((fighter, destination, steps));
         }
 
         var contested = intents.GroupBy(intent => intent.Destination).Where(group => group.Count() > 1)
@@ -333,16 +344,23 @@ public sealed class Game : IGame
                         }
                         break;
                     case BonusType.Storm:
-                        var affected = Fighters.Where(other => Fighters.Count == 2 || other.IsAlive).ToArray();
-                        foreach (var other in affected) other.TakeDamage(1);
-                        var description = Fighters.Count == 2
-                            ? $"Storm hit both fighters for 1 damage. {fighter.Name} HP={fighter.HitPoints}, {Opponents(fighter).First().Name} HP={Opponents(fighter).First().HitPoints}"
-                            : "Storm hit all living fighters for 1 damage.";
-                        events.Add(new GameEvent("BonusStormApplied", description, null, null, 1));
+                        ApplyStorm(events);
+                        _stormFollowUpTurns.Enqueue(TurnNumber + StormDelayTurns);
                         break;
                 }
             }
         }
+    }
+
+    private void ApplyStorm(List<GameEvent> events)
+    {
+        foreach (var fighter in Fighters.Where(fighter => fighter.IsAlive))
+            fighter.TakeDamage(1);
+
+        var description = Fighters.Count == 2
+            ? $"Storm hit both fighters for 1 damage. {Fighter1.Name} HP={Fighter1.HitPoints}, {Fighter2.Name} HP={Fighter2.HitPoints}"
+            : "Storm hit all living fighters for 1 damage.";
+        events.Add(new GameEvent("BonusStormApplied", description, null, null, 1));
     }
 
     private Fighter? BonusOpponent(Fighter fighter) => Opponents(fighter)
@@ -376,16 +394,19 @@ public sealed class Game : IGame
             case OffhandItem.GrapplingHook:
             {
                 bool hit = false;
-                for (int d = 1; d <= 3; d++)
+                for (int d = 1; d <= 5; d++)
                 {
                     var targetPos = user.Position.Move(user.Direction, d);
+                    var landing = user.Position.Move(user.Direction, d == 2 ? -1 : d - 2);
                     if (Opponents(user).FirstOrDefault(other => other.IsAlive && other.Position == targetPos) is { } opponent)
                     {
-                        if (d > 1 && CanDisplaceTo(opponent, user.Position.Move(user.Direction, d - 1)))
+                        var distancePulled = 0;
+                        if (CanDisplaceTo(opponent, landing))
                         {
-                            opponent.Position = user.Position.Move(user.Direction, d - 1);
+                            distancePulled = opponent.Position.ChebyshevDistance(landing);
+                            opponent.Position = landing;
                         }
-                        events.Add(new GameEvent("GrappledFighter", $"{user.Name} hooked {opponent.Name} to {opponent.Position}", user.Id, opponent.Position, 1));
+                        events.Add(new GameEvent("GrappledFighter", $"{user.Name} hooked {opponent.Name} to {opponent.Position}", user.Id, opponent.Position, distancePulled));
                         hit = true;
                         break;
                     }
@@ -393,11 +414,8 @@ public sealed class Game : IGame
                     var bonus = _bonuses.FirstOrDefault(b => b.IsPresentOnField && b.Position == targetPos);
                     if (bonus != null)
                     {
-                        if (d > 1)
-                        {
-                            bonus.Position = user.Position.Move(user.Direction, d - 1);
-                        }
-                        events.Add(new GameEvent("GrappledBonus", $"{user.Name} hooked bonus to {bonus.Position}", user.Id, bonus.Position, 1));
+                        bonus.Position = landing;
+                        events.Add(new GameEvent("GrappledBonus", $"{user.Name} hooked bonus to {bonus.Position}", user.Id, bonus.Position, targetPos.ChebyshevDistance(landing)));
                         hit = true;
                         break;
                     }
@@ -412,6 +430,21 @@ public sealed class Game : IGame
         }
     }
 
+    private Direction MainWeaponDirection(Fighter attacker)
+    {
+        if (attacker.MainWeapon != MainWeapon.Bow) return attacker.Direction;
+
+        var target = Opponents(attacker).Where(other => other.IsAlive)
+            .MinBy(other => attacker.Position.ChebyshevDistance(other.Position));
+        if (target is null) return attacker.Direction;
+
+        var dx = target.Position.X - attacker.Position.X;
+        var dy = target.Position.Y - attacker.Position.Y;
+        return Math.Abs(dx) >= Math.Abs(dy)
+            ? (dx >= 0 ? Direction.East : Direction.West)
+            : (dy >= 0 ? Direction.South : Direction.North);
+    }
+
     private void ResolveMainWeaponAttacks(IReadOnlyList<GameAction> actions, List<GameEvent> events)
     {
         var fighterDamage = new Dictionary<Fighter, int>();
@@ -420,7 +453,7 @@ public sealed class Game : IGame
         {
             if (!attacker.IsAlive || action != GameAction.HitMain) continue;
             events.Add(new GameEvent("MainWeaponAttacked", $"{attacker.Name} attacked with {attacker.MainWeapon}", attacker.Id));
-            foreach (var position in attacker.MainWeapon.GetTargetPositions(attacker.Position, attacker.Direction))
+            foreach (var position in attacker.MainWeapon.GetTargetPositions(attacker.Position, MainWeaponDirection(attacker)))
             {
                 events.Add(new GameEvent("SquareAttacked", "Square targeted by a main weapon", attacker.Id, position));
                 foreach (var defender in Opponents(attacker).Where(other => other.IsAlive && other.Position == position))
@@ -461,8 +494,19 @@ public sealed class Game : IGame
     {
         if (!user.IsAlive || !user.HasBonus(BonusType.Ring)) return;
 
-        foreach (var opponent in Opponents(user).Where(other => other.IsAlive && user.Position.ChebyshevDistance(other.Position) == 1))
+        foreach (var opponent in Opponents(user).Where(other => other.IsAlive))
         {
+            var pair = (user, opponent);
+            if (!_ringTriggerTurns.TryGetValue(pair, out var triggerTurn))
+            {
+                if (user.Position.ChebyshevDistance(opponent.Position) == 1)
+                    _ringTriggerTurns.Add(pair, TurnNumber);
+                continue;
+            }
+
+            if (TurnNumber - triggerTurn >= RingPushDurationTurns)
+                _ringTriggerTurns.Remove(pair);
+
             int dx = Math.Sign(opponent.Position.X - user.Position.X);
             int dy = Math.Sign(opponent.Position.Y - user.Position.Y);
             if (dx == 0 && dy == 0) dx = 1;

@@ -194,7 +194,7 @@ See the [full game rules](docs/rules.md) for collision examples, turn order, and
 
 1. **shield** — ignores damage in front, if used
 2. **the hummer** — pushes whatever is in front 2 squares away (no damage dealt)
-3. **grappling hook** — catches whatever is in 3 squares in front and moves it 1 square towards you
+3. **grappling hook** — catches the first target up to five squares ahead. Opponents and bonuses are pulled two squares. If the pull would end on your square, they land one square behind you.
 
 ### Bonuses
 
@@ -204,7 +204,7 @@ See the [full game rules](docs/rules.md) for collision examples, turn order, and
 4. **ring** — whoever stands near you at the end of the turn goes 1 square away from you
 5. **tp** — swap squares with the opponent
 6. **bolt** — hit your opponent 1 time
-7. **storm** — hit you and the opponent 1 time
+7. **storm** — deals 1 damage to each living fighter on pickup and again five turns later
 
 ---
 

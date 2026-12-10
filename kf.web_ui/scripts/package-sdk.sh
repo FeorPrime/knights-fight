@@ -21,9 +21,16 @@ cp "$wrappers/python/pyproject.toml" "$prefix/source/wrappers/python/"
 cp "$wrappers/python/src/kf_sdk/"*.py "$prefix/source/wrappers/python/src/kf_sdk/"
 cp "$wrappers/go/"*.go "$wrappers/go/go.mod" "$prefix/source/wrappers/go/"
 cp -R "$wrappers/rust/Cargo.toml" "$wrappers/rust/Cargo.lock" "$wrappers/rust/src" "$wrappers/rust/tests" "$prefix/source/wrappers/rust/"
+cp "$wrappers/README.md" "$prefix/source/wrappers/"
+mkdir -p "$prefix/source/wrappers/dotnet/examples/BasicBot" "$prefix/source/wrappers/python/examples"
+mkdir -p "$prefix/source/wrappers/go/examples/basic_bot" "$prefix/source/wrappers/rust/examples"
+cp "$wrappers/dotnet/examples/BasicBot/"*.cs "$wrappers/dotnet/examples/BasicBot/"*.csproj "$prefix/source/wrappers/dotnet/examples/BasicBot/"
+cp "$wrappers/python/examples/basic_bot.py" "$prefix/source/wrappers/python/examples/"
+cp "$wrappers/go/examples/basic_bot/main.go" "$prefix/source/wrappers/go/examples/basic_bot/"
+cp "$wrappers/rust/examples/basic_bot.rs" "$prefix/source/wrappers/rust/examples/"
 
 mkdir -p "$scratch/downloads/docs"
-cp "$sdk_dir"/docs/*.md "$sdk_dir"/docs/kf-sdk-usage-guide*.pptx "$scratch/downloads/docs/"
+cp "$sdk_dir"/docs/*.md "$sdk_dir"/docs/*.pptx "$scratch/downloads/docs/"
 cp -R "$scratch/downloads/docs" "$prefix/"
 cat > "$prefix/INSTALL.txt" <<INSTALL
 KnightFight SDK for $platform
@@ -35,6 +42,7 @@ See docs/build-from-source.md for macOS, Windows, and Linux commands.
 See docs/build-from-source.ru.md for the Russian build guide.
 Then point -DCMAKE_PREFIX_PATH to the install prefix and link kf::sdk (C++)
 or kf::sdk_c (C ABI). See docs/getting-started.md for examples.
+For the wrapper bot examples, see source/wrappers/README.md.
 INSTALL
 
 (cd "$scratch" && cmake -E tar cf downloads/kf-sdk.zip --format=zip "kf-sdk-$platform")
