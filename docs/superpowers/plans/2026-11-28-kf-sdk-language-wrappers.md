@@ -1,6 +1,6 @@
 # The kf.sdk language wrappers — Python, C#, Rust and Go
 
-> **Status (2026-12-01): executed except the shared examples.** Tasks 1–4 are done — Python (`ctypes`), C# (P/Invoke), Rust (hand-written FFI + `libloading`) and Go (cgo) all bind the same C ABI with their own passing suites. `kf.sdk/docs/wrappers.md` and `kf.sdk/wrappers/README.md` document all four. The remaining part of Task 5 is the shared example bots. The C ABI these plans reconcile against is `kf.sdk/include/kf/sdk/c/kf_sdk.h` and `kf_sdk_types.h`, revision 1.
+> **Status (2026-12-10): executed.** The Python, C#, Rust and Go wrappers bind the same C ABI. Each wrapper has a basic bot in its `examples/` directory, with run instructions in `kf.sdk/wrappers/README.md`. The C ABI these plans reconcile against is `kf.sdk/include/kf/sdk/c/kf_sdk.h` and `kf_sdk_types.h`, revision 1.
 
 **Goal:** a bot written in any of the four languages talks to the KnightFight API through the
 `kf.sdk` C ABI, so the protocol has exactly one implementation.

@@ -5,7 +5,7 @@
 | Goose | Adaptive | Ranked |
 | Donkey | Duel (seeks attack positions) | Ranked |
 | Evolution | Decision tree | Ranked |
-| Dragon | Duel | Unranked duel host, disabled by default |
+| Dragon | Replay-trained counters | Recurring unranked duels, disabled by default |
 
 Run these commands from the repository root. The Linux installer requires
 Python 3, Docker Compose, and systemd. It generates secrets for missing configs
@@ -28,13 +28,21 @@ docker build -t kf.bot:latest -f kf.bot/Dockerfile .
 BOT_IMAGE=kf.bot:latest docker compose --env-file infra/bots/compose.vars -f infra/bots/compose.yaml up -d --pull never
 ```
 
-Once Dragon is ready and registered, start it explicitly. It opens one unranked
-duel, waits for a challenger, and exits after playing the match. The duel command
-currently requires an existing challenger account.
+After the installer prepares `bots/dragon.json`, start Dragon explicitly with
+an image that includes the `dragon` command. The service trains first and opens
+recurring unranked duels once both startup counters pass. It registers Dragon if
+needed at that point. For an existing Dragon account, use its original config.
+The `dragon-state` volume keeps the replay cache, learned counters and duel results
+across restarts. Docker Compose exposes training progress in the service logs.
 
 ```bash
 docker compose --env-file infra/bots/compose.vars -f infra/bots/compose.yaml --profile dragon up -d dragon
+docker compose --env-file infra/bots/compose.vars -f infra/bots/compose.yaml logs -f dragon
 ```
+
+To run from the current checkout before the image is published, build
+`kf.bot:latest` as shown above and prefix the Dragon startup command with
+`BOT_IMAGE=kf.bot:latest`, adding `--pull never` before `dragon`.
 
 ## Automatic updates from Harbor
 

@@ -1,0 +1,8 @@
+{
+  "udpPort": 5050,
+  "strategy": "flank",
+  "udpHost": null,
+  "name": "4FFAHare",
+  "apiUrl": "https://knights-fight.ru/api",
+  "secret": ""
+}

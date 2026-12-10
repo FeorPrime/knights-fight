@@ -22,6 +22,7 @@ export function RatingHistoryWidget({ challengerId, initialLadder = 'ranked' }: 
                 </select>
                 <select aria-label="Rating history period" className="rounded border border-slate-300 px-3 py-2 text-sm"
                     value={days} onChange={event => setDays(Number(event.target.value))}>
+                    <option value={1}>Last day</option>
                     <option value={7}>7 days</option><option value={30}>30 days</option>
                     <option value={90}>90 days</option><option value={365}>1 year</option>
                 </select>
@@ -71,13 +72,13 @@ export function DailyRatingChart({ points }: { points: DailyRating[] }) {
                     <title>{point.date}: {point.rating} Elo, {point.games} games</title>
                 </rect>)}
                 <text x="60" y="250" fontSize="12" fill="#64748b">{points[0]!.date}</text>
-                <text x="770" y="250" textAnchor="end" fontSize="12" fill="#64748b">{points[points.length - 1]!.date}</text>
+                {points.length > 1 && <text x="770" y="250" textAnchor="end" fontSize="12" fill="#64748b">{points[points.length - 1]!.date}</text>}
             </svg>
             <p aria-live="polite" className="text-sm tabular-nums text-slate-600">
                 {selected.date} UTC · <strong>{selected.rating} Elo</strong> · {selected.change > 0 ? '+' : ''}{selected.change} · {selected.games} rated games
             </p>
-            <input type="range" min="0" max={points.length - 1} value={activeIndex} aria-label="Select rating date"
-                className="mt-3 w-full accent-indigo-600" onChange={event => setSelectedDate(points[Number(event.target.value)]!.date)} />
+            {points.length > 1 && <input type="range" min="0" max={points.length - 1} value={activeIndex} aria-label="Select rating date"
+                className="mt-3 w-full accent-indigo-600" onChange={event => setSelectedDate(points[Number(event.target.value)]!.date)} />}
         </div>
     );
 }

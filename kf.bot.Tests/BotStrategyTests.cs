@@ -9,7 +9,7 @@ public class BotStrategyTests
     [InlineData(MainWeapon.Sword, 6, Command.HitMain)]
     [InlineData(MainWeapon.Spear, 7, Command.HitMain)]
     [InlineData(MainWeapon.Bow, 8, Command.HitMain)]
-    [InlineData(MainWeapon.Bow, 10, Command.HitMain)]
+    [InlineData(MainWeapon.Bow, 9, Command.HitMain)]
     [InlineData(MainWeapon.Sword, 8, Command.Move)]
     public void DuelAttacksOrApproaches(MainWeapon weapon, int enemyX, Command expected)
     {

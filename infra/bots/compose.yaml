@@ -37,11 +37,12 @@ services:
   dragon:
     <<: *bot
     profiles: [dragon]
-    command: ["duel", "open", "/config/bot.json"]
-    restart: "no"
+    command: ["dragon", "/config/bot.json", "--adopt"]
     volumes:
+      - dragon-state:/config
       - <<: *config
         source: ../../bots/dragon.json
 
 volumes:
   evolution-weights:
+  dragon-state:

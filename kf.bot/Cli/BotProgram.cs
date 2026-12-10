@@ -16,6 +16,16 @@ public static class BotProgram
         {
             if (args.FirstOrDefault() == "duel")
                 return await RunDuelAsync(args, stop.Token);
+            if (args.FirstOrDefault() == "dragon")
+            {
+                if (args is not (["dragon", _] or ["dragon", _, "--train-only" or "--adopt"]))
+                    throw new ArgumentException("Usage: kf.bot dragon <config.json> [--train-only|--adopt]");
+                var config = await new BotConfigFile().LoadAsync(args[1], stop.Token);
+                await new DragonDuelRunner(TimeProvider.System).RunAsync(config, args[1],
+                    trainOnly: args.ElementAtOrDefault(2) == "--train-only",
+                    adopt: args.ElementAtOrDefault(2) == "--adopt", ct: stop.Token);
+                return 0;
+            }
 
             var arguments = BotArguments.Parse(args);
             if (arguments is null)
@@ -114,7 +124,7 @@ public static class BotProgram
         return 0;
     }
 
-    private static async Task<Kf.Sdk.Client> OpenOrAdoptAsync(BotConfig config, CancellationToken cancellationToken)
+    internal static async Task<Kf.Sdk.Client> OpenOrAdoptAsync(BotConfig config, CancellationToken cancellationToken)
     {
         var connection = BotConnection.FromConfig(config);
         var client = connection.Open();

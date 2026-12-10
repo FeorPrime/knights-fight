@@ -11,7 +11,7 @@ public enum BonusType
     Heart = 0,
 
     /// <summary>
-    /// Move action advances 2 squares instead of 1.
+    /// Move jumps 2 squares, or 3 if a living fighter occupies the second square.
     /// </summary>
     Horse = 1,
 
@@ -36,7 +36,7 @@ public enum BonusType
     Bolt = 5,
 
     /// <summary>
-    /// Immediately deal 1 damage to both fighters upon collection.
+    /// Deals 1 damage to each living fighter on pickup and again five turns later.
     /// </summary>
     Storm = 6
 }

@@ -125,17 +125,9 @@ jobs:
           push: true
           tags: ${{ steps.existing.outputs.bot_ref }}
 
-      - name: Publish bot latest tag
-        shell: bash
+      - name: Publish image aliases and record digests
         env:
-          BOT_DIGEST: ${{ steps.bot.outputs.digest || steps.existing.outputs.bot_digest }}
-        run: |
-          set -euo pipefail
-          [[ "$BOT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          docker buildx imagetools create --prefer-index=false --tag "$IMAGE_ROOT/bot:latest" "$IMAGE_ROOT/bot@$BOT_DIGEST"
-
-      - name: Record release image digests
-        env:
+          IMAGE_TAG: ${{ github.ref_type == 'tag' && 'latest' || 'latest-stage' }}
           API_DIGEST: ${{ steps.api.outputs.digest || steps.existing.outputs.api_digest }}
           WEB_DIGEST: ${{ steps.web.outputs.digest || steps.existing.outputs.web_digest }}
           BOT_DIGEST: ${{ steps.bot.outputs.digest || steps.existing.outputs.bot_digest }}
@@ -144,6 +136,15 @@ jobs:
           [[ "$API_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           [[ "$WEB_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           [[ "$BOT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          publish_alias() {
+            local image=$1 digest=$2
+            docker buildx imagetools create --prefer-index=false \
+              --tag "$IMAGE_ROOT/$image:$IMAGE_TAG" "$IMAGE_ROOT/$image@$digest"
+          }
+          publish_alias api "$API_DIGEST"
+          publish_alias web "$WEB_DIGEST"
+          publish_alias bot "$BOT_DIGEST"
+
           printf 'APP_IMAGE=%s/api@%s\nWEB_IMAGE=%s/web@%s\nBOT_IMAGE=%s/bot@%s\n' \
             "$IMAGE_ROOT" "$API_DIGEST" "$IMAGE_ROOT" "$WEB_DIGEST" "$IMAGE_ROOT" "$BOT_DIGEST" > published-images.txt
           cat published-images.txt >> "$GITHUB_STEP_SUMMARY"

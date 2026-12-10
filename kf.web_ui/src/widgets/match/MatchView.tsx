@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { getBonusEffects } from './getBonusEffects';
 import { Link } from 'react-router-dom';
 import { matchApi, matchFighters, matchWinner, type MatchEventFrame, type MatchState } from '@/entities/match';
 import { API_ORIGIN } from '@/shared/api/client';
@@ -23,10 +24,15 @@ type MatchViewProps = {
 };
 
 export function MatchView(props: MatchViewProps) {
-    return <MatchViewer key={props.matchId} {...props} />;
+    const [fullscreen, setFullscreen] = useState(false);
+    const onToggleFullscreen = useCallback(() => setFullscreen(current => !current), []);
+    return <MatchViewer key={props.matchId} {...props} fullscreen={fullscreen} onToggleFullscreen={onToggleFullscreen} />;
 }
 
-function MatchViewer({ matchId, embedded = false, onMatchEnded }: MatchViewProps) {
+function MatchViewer({ matchId, embedded = false, onMatchEnded, fullscreen, onToggleFullscreen }: MatchViewProps & {
+    fullscreen: boolean;
+    onToggleFullscreen: () => void;
+}) {
     const [cursor, setCursor] = useState<number>();
     const [playing, setPlaying] = useState(false);
     const [sequential, setSequential] = useState(false);
@@ -68,7 +74,6 @@ function MatchViewer({ matchId, embedded = false, onMatchEnded }: MatchViewProps
         mode: typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent) ? '2d' : '3d',
         failed: false,
     }));
-    const [fullscreen, setFullscreen] = useState(false);
     const viewMode = viewer.matchId === matchId ? viewer.mode : '3d';
     const rendererFailed = viewer.matchId === matchId && viewer.failed;
     const setViewMode = (mode: '3d' | '2d') => setViewer({ matchId, mode, failed: false });
@@ -119,7 +124,6 @@ function MatchViewer({ matchId, embedded = false, onMatchEnded }: MatchViewProps
         ? live.previous.state
         : frame && data && frame.turnNumber === data.turnNumber + 1 ? data : undefined;
     const onRendererError = useCallback(() => setViewer((previous) => ({ ...previous, matchId, failed: true, mode: '2d' })), [matchId]);
-    const onToggleFullscreen = useCallback(() => setFullscreen((current) => !current), []);
     const finished = latestState?.status === 'Finished';
     const archived = finished || latestState?.status === 'Interrupted';
     const showResultSplash = cursor === undefined && finished && observedProgress.matchId === matchId && observedProgress.wasInProgress;
@@ -188,6 +192,15 @@ function MatchViewer({ matchId, embedded = false, onMatchEnded }: MatchViewProps
             ? [{ ...event.position, attackerId: event.subjectId }]
             : [],
     );
+    const bonusEffects = state && boardFrame ? getBonusEffects(state, boardFrame.events, previousState) : [];
+
+    if (!state && fullscreen) {
+        return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950 text-white">
+            <p role="status">{isLoading ? 'Loading the match…' : 'This match could not be loaded.'}</p>
+            <button type="button" className="absolute right-4 top-4 rounded bg-slate-800 px-3 py-2"
+                onClick={onToggleFullscreen}>Exit fullscreen</button>
+        </div>;
+    }
 
     if (isLoading && !state) {
         return <p className="text-sm text-slate-500">Loading the match…</p>;
@@ -245,6 +258,7 @@ function MatchViewer({ matchId, embedded = false, onMatchEnded }: MatchViewProps
                                     previousState={previousState}
                                     attackedSquares={attackedSquares ?? []}
                                     events={boardFrame?.events ?? []}
+                                    bonusEffects={bonusEffects}
                                     reducedMotion={reducedMotion}
                                     onRendererError={onRendererError}
                                     fullscreen={fullscreen}
@@ -253,9 +267,12 @@ function MatchViewer({ matchId, embedded = false, onMatchEnded }: MatchViewProps
                             </Suspense>
                         ) : (
                             <>
+                                {fullscreen && <button type="button"
+                                    className="absolute right-4 top-4 z-10 rounded bg-slate-800 px-3 py-2 text-white"
+                                    onClick={onToggleFullscreen}>Exit fullscreen</button>}
                                 {rendererFailed && <p className="mb-2 text-xs text-slate-500">3D rendering is unavailable on this device. The 2D board is shown.</p>}
                                 <div className={fullscreen ? 'aspect-square h-[min(90vh,90vw)] w-[min(90vh,90vw)]' : 'w-full'}>
-                                    <Board state={state} attackedSquares={attackedSquares} />
+                                    <Board state={state} attackedSquares={attackedSquares} bonusEffects={bonusEffects} />
                                 </div>
                             </>
                         )}

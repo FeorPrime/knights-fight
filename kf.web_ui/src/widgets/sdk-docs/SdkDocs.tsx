@@ -9,6 +9,7 @@ import remarkGfm from 'remark-gfm';
 const sdkDocuments = [
     ['README.md', 'Documentation index', 'Оглавление'],
     ['getting-started.md', 'Getting started', 'Начало работы'],
+    ['rules.md', 'Game rules', 'Правила игры'],
     ['build-from-source.md', 'Build from source', 'Сборка из исходников'],
     ['client.md', 'Client facade', 'Клиент SDK'],
     ['configuration.md', 'Configuration', 'Конфигурация'],
@@ -60,7 +61,7 @@ function DocumentReader({ file, open }: { file: DocumentFile; open: (file: Docum
                 components={{
                     a: ({ href, children }) => {
                         const [path, fragment] = (href ?? '').split('#', 2);
-                        if (path === 'kf-sdk-usage-guide.pptx' || path === 'kf-sdk-usage-guide.ru.pptx') {
+                        if (path && /^kf-(?:sdk-usage-guide|game-rules)(?:\.ru)?\.pptx$/.test(path)) {
                             return <a href={'/sdk/docs/' + path} download>{children}</a>;
                         }
                         const target = sdkDocuments.find(([name]) => name === path?.replace(/\.ru\.md$/, '.md'));

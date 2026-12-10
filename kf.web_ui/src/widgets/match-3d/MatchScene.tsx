@@ -1,13 +1,17 @@
+import battlefieldUrl from './models/battlefield.glb?url';
 import { useEffect, useRef, useState } from 'react';
 import type { AttackedSquare, MatchEvent, MatchState, Position } from '@/entities/match';
 import { BOARD_SIZE, matchFighters } from '@/entities/match';
 import { boardToWorld, facingRotation, isBonusVisible } from './coordinates';
+import { BonusEffects } from '../match/BonusEffects';
+import type { BonusEffect } from '../match/getBonusEffects';
 
 const THREE_MODULE = import('three');
 
 type MatchSceneProps = {
     state: MatchState;
     events: readonly MatchEvent[];
+    bonusEffects?: readonly BonusEffect[];
     previousState?: MatchState;
     attackedSquares: readonly AttackedSquare[];
     reducedMotion: boolean;
@@ -18,11 +22,31 @@ type MatchSceneProps = {
 
 type Highlight = { fighterId: string; until: number; kind: 'attack' | 'hit' | 'shield' | 'death' };
 
-const COLORS = { floor: 0x243044, light: 0x35455d, dark: 0x1c2839, boundary: 0xf2b84b };
+const RESOLUTIONS = ['50%', '75%', '100%', '150%'] as const;
+type Resolution = typeof RESOLUTIONS[number];
+const RESOLUTION_KEY = 'knightfight:3d-resolution';
 
-export function MatchScene({ state, events, previousState, attackedSquares, reducedMotion, onRendererError, fullscreen, onToggleFullscreen }: MatchSceneProps) {
-    const containerRef = useRef<HTMLDivElement>(null);
+function savedResolution(): Resolution {
+    try {
+        return RESOLUTIONS.find(value => value === localStorage.getItem(RESOLUTION_KEY)) ?? '100%';
+    } catch {
+        return '100%';
+    }
+}
+
+export function MatchScene({ state, events, bonusEffects = [], previousState, attackedSquares, reducedMotion, onRendererError, fullscreen, onToggleFullscreen }: MatchSceneProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    const effectsRef = useRef<HTMLDivElement>(null);
+    const [resolution, setResolution] = useState(savedResolution);
+    const resolutionScale = useRef(parseInt(resolution, 10) / 100);
+    useEffect(() => {
+        resolutionScale.current = parseInt(resolution, 10) / 100;
+        try {
+            localStorage.setItem(RESOLUTION_KEY, resolution);
+        } catch {
+            // The setting still applies for the current view.
+        }
+    }, [resolution]);
     const [failed, setFailed] = useState(false);
     const [highlight, setHighlight] = useState<Highlight | null>(null);
     const transition = useRef<{ turnNumber: number; startedAt: number; previousState?: MatchState }>({
@@ -44,11 +68,25 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
 
         const start = async () => {
             try {
-                const THREE = await THREE_MODULE;
+                const [THREE, { GLTFLoader }] = await Promise.all([
+                    THREE_MODULE,
+                    import('three/addons/loaders/GLTFLoader.js'),
+                ]);
                 if (!active || !canvasRef.current) return;
 
                 const canvas = canvasRef.current;
+                const { scene: models } = await new GLTFLoader().loadAsync(battlefieldUrl);
+                if (!active) {
+                    disposeMeshes(THREE, models);
+                    return;
+                }
                 const scene = new THREE.Scene();
+                cleanupRef.current = () => disposeMeshes(THREE, models, scene);
+                const model = (name: string) => {
+                    const source = models.children.find(child => child.name === name);
+                    if (!source) throw new Error(`Missing battlefield model: ${name}`);
+                    return source.clone(true);
+                };
                 scene.background = new THREE.Color(0x101827);
                 const camera = new THREE.PerspectiveCamera(37, 1, 0.1, 100);
                 const cameraState = { azimuth: Math.PI / 4, elevation: 0.68, distance: 34 };
@@ -63,7 +101,8 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                 updateCamera();
 
                 renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+                const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 1.5) * resolutionScale.current;
+                renderer.setPixelRatio(pixelRatio());
                 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
                 scene.add(new THREE.HemisphereLight(0xdce9ff, 0x182130, 2.1));
@@ -73,38 +112,37 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
 
                 const ground = new THREE.Mesh(
                     new THREE.PlaneGeometry(24, 24),
-                    new THREE.MeshStandardMaterial({ color: COLORS.floor, roughness: 0.95 }),
+                    new THREE.MeshStandardMaterial({ color: 0x243044, roughness: 0.95 }),
                 );
                 ground.rotation.x = -Math.PI / 2;
                 ground.position.y = -0.13;
                 scene.add(ground);
 
-                const tiles = new THREE.Group();
-                const tileGeometry = new THREE.BoxGeometry(0.96, 0.08, 0.96);
-                for (let y = 0; y < BOARD_SIZE; y++) {
-                    for (let x = 0; x < BOARD_SIZE; x++) {
-                        const tile = new THREE.Mesh(tileGeometry, new THREE.MeshStandardMaterial({
-                            color: (x + y) % 2 === 0 ? COLORS.light : COLORS.dark,
-                            roughness: 0.88,
-                        }));
-                        tile.position.set(x - 9.5, -0.05, y - 9.5);
-                        tiles.add(tile);
+                const tileModel = model('Tile');
+                tileModel.updateMatrixWorld(true);
+                const tileTransform = new THREE.Matrix4();
+                tileModel.traverse(object => {
+                    if (!(object instanceof THREE.Mesh)) return;
+                    const tiles = new THREE.InstancedMesh(object.geometry, object.material, BOARD_SIZE * BOARD_SIZE);
+                    for (let y = 0; y < BOARD_SIZE; y++) {
+                        for (let x = 0; x < BOARD_SIZE; x++) {
+                            const index = y * BOARD_SIZE + x;
+                            tileTransform.makeTranslation(...boardToWorld({ x, y })).multiply(object.matrixWorld);
+                            tiles.setMatrixAt(index, tileTransform);
+                            tiles.setColorAt(index, new THREE.Color((x + y) % 2 === 0 ? 0xffffff : 0x718397));
+                        }
                     }
-                }
-                scene.add(tiles);
+                    scene.add(tiles);
+                });
 
                 const boundary = new THREE.Group();
-                const boundaryMaterial = new THREE.MeshStandardMaterial({ color: COLORS.boundary, emissive: 0x6e4312, roughness: 0.45 });
-                const boundaryGeometry = new THREE.BoxGeometry(1, 0.18, 0.12);
-                for (let index = 0; index < 4; index++) {
-                    const rail = new THREE.Mesh(boundaryGeometry, boundaryMaterial);
-                    boundary.add(rail);
-                }
+                for (let index = 0; index < 4; index++) boundary.add(model('Boundary'));
                 scene.add(boundary);
 
                 const bonusGroup = new THREE.Group();
-                const bonusGeometry = new THREE.OctahedronGeometry(0.25, 0);
-                const bonusMaterials = new Map<string, import('three').MeshStandardMaterial>();
+                const bonusModels = new Map(['Heart', 'Horse', 'Ring', 'Reverse', 'Tp', 'Bolt', 'Storm']
+                    .map(name => [name, model(name)]));
+                let displayedBonuses: MatchState['bonuses'] | undefined;
                 scene.add(bonusGroup);
 
                 const attackGroup = new THREE.Group();
@@ -122,16 +160,46 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                 const current = latest.current;
                 const knightSpecs = matchFighters(current.state).map((fighter, slot) => ({ fighter,
                     color: [0xe45161, 0x4a9fe3, 0x31a86f, 0xd9953e][slot],
-                    accent: [0xffc7a7, 0xc0efff, 0xb8f5d2, 0xffe1a5][slot],
                 }));
                 const attackMaterials = new Map(knightSpecs.map(({ fighter, color }) =>
                     [fighter.id, createAttackMaterial(color)] as const));
                 const fallbackAttackMaterial = createAttackMaterial(0xf04444);
-                for (const spec of knightSpecs) {
-                    const knight = buildKnight(THREE, spec.fighter, spec.color, spec.accent);
-                    knights.set(spec.fighter.id, knight);
+                const mainWeapons = new Set(['Sword', 'Spear', 'Bow']);
+                const offhandItems = new Set(['Shield', 'Hammer', 'GrapplingHook']);
+                const fighterColors = new Map(knightSpecs.map(({ fighter, color }) => [fighter.id, color]));
+                const equipment = new Map<string, string>();
+                const syncKnight = (fighter: MatchState['fighter1']) => {
+                    const key = JSON.stringify([fighter.mainWeapon, fighter.offhandItem]);
+                    if (equipment.get(fighter.id) === key) return;
+                    const knight = new THREE.Group();
+                    knight.add(
+                        model('Knight'),
+                        model(mainWeapons.has(fighter.mainWeapon) ? fighter.mainWeapon : 'Sword'),
+                        model(offhandItems.has(fighter.offhandItem) ? fighter.offhandItem : 'Shield'),
+                    );
+                    knight.traverse(object => {
+                        if (!(object instanceof THREE.Mesh)) return;
+                        const tint = (material: import('three').MeshStandardMaterial) => {
+                            const clone = material.clone();
+                            if (clone.name === 'Team') clone.color.setHex(fighterColors.get(fighter.id) ?? 0xe45161);
+                            return clone;
+                        };
+                        object.material = Array.isArray(object.material) ? object.material.map(tint) : tint(object.material);
+                    });
+                    const old = knights.get(fighter.id);
+                    if (old) {
+                        old.removeFromParent();
+                        old.traverse(object => {
+                            if (!(object instanceof THREE.Mesh)) return;
+                            const materials = Array.isArray(object.material) ? object.material : [object.material];
+                            materials.forEach(material => material.dispose());
+                        });
+                    }
+                    knights.set(fighter.id, knight);
+                    equipment.set(fighter.id, key);
                     scene.add(knight);
-                }
+                };
+                matchFighters(current.state).forEach(syncKnight);
 
                 const resize = () => {
                     if (!renderer || !canvas.parentElement) return;
@@ -142,8 +210,9 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                     camera.aspect = safeWidth / safeHeight;
                     camera.updateProjectionMatrix();
                 };
-                window.addEventListener('resize', resize);
-                removeResize = () => window.removeEventListener('resize', resize);
+                const observer = new ResizeObserver(resize);
+                observer.observe(canvas.parentElement!);
+                removeResize = () => observer.disconnect();
                 resize();
 
                 let dragging = false;
@@ -176,6 +245,7 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                 canvas.addEventListener('wheel', wheel, { passive: false });
 
                 const startedAt = performance.now();
+                const effectPoint = new THREE.Vector3();
                 transition.current = { turnNumber: latest.current.state.turnNumber, startedAt };
                 const animate = (now: number) => {
                     if (!active || !renderer) return;
@@ -192,10 +262,17 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                     const transitionPrevious = transition.current.previousState;
                     const currentFighters = matchFighters(currentState);
                     const previousFighters = transitionPrevious ? matchFighters(transitionPrevious) : [];
-                    for (const fighter of currentFighters)
+                    for (const fighter of currentFighters) {
+                        syncKnight(fighter);
                         placeKnight(knights.get(fighter.id), fighter, previousFighters.find(other => other.id === fighter.id)?.position, progress);
+                    }
+                    const ratio = pixelRatio();
+                    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
                     placeBoundary(boundary, currentState, transitionPrevious, progress);
-                    updateBonuses(THREE, bonusGroup, bonusGeometry, bonusMaterials, currentState);
+                    if (displayedBonuses !== currentState.bonuses) {
+                        updateBonuses(bonusGroup, bonusModels, currentState);
+                        displayedBonuses = currentState.bonuses;
+                    }
                     updateAttacks(THREE, attackGroup, attackGeometry, attackMaterials, fallbackAttackMaterial, current.attackedSquares);
                     const currentHighlight = current.highlight && current.highlight.until > now ? current.highlight : null;
                     for (const [id, knight] of knights) {
@@ -205,6 +282,12 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                         setKnightMaterialColor(THREE, knight, currentHighlight?.fighterId === id && ['hit', 'shield'].includes(currentHighlight.kind));
                     }
                     renderer.render(scene, camera);
+                    effectsRef.current?.querySelectorAll<HTMLElement>('[data-bonus-effect]').forEach(marker => {
+                        const [x, , z] = boardToWorld({ x: Number(marker.dataset.x), y: Number(marker.dataset.y) });
+                        effectPoint.set(x, 0.65, z).project(camera);
+                        marker.style.left = `${(effectPoint.x + 1) * 50}%`;
+                        marker.style.top = `${(1 - effectPoint.y) * 50}%`;
+                    });
                     animationFrame = window.requestAnimationFrame(animate);
                 };
                 animationFrame = window.requestAnimationFrame(animate);
@@ -230,21 +313,10 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                     cancelAnimationFrame(animationFrame);
                     cleanupContext();
                     removeResize();
-                    renderer?.dispose();
-                    tileGeometry.dispose();
-                    bonusGeometry.dispose();
                     attackGeometry.dispose();
-                    attackMaterials.forEach((material) => material.dispose());
+                    attackMaterials.forEach(material => material.dispose());
                     fallbackAttackMaterial.dispose();
-                    bonusMaterials.forEach((material) => material.dispose());
-                    scene.traverse((object) => {
-                        if (object instanceof THREE.Mesh) {
-                            object.geometry.dispose();
-                            const material = object.material;
-                            if (Array.isArray(material)) material.forEach((item) => item.dispose());
-                            else material.dispose();
-                        }
-                    });
+                    disposeMeshes(THREE, models, scene);
                 };
                 cleanupRef.current = cleanupOnUnmount;
             } catch {
@@ -282,7 +354,7 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
     }, [eventTurn, previousState, reducedMotion]);
 
     return (
-        <div ref={containerRef} className={`relative overflow-hidden rounded-lg border border-slate-700 bg-slate-950 ${fullscreen ? 'aspect-square h-[min(90vh,90vw)] w-[min(90vh,90vw)]' : 'aspect-square w-full'}`} data-testid="match-3d-scene">
+        <div className={`relative overflow-hidden rounded-lg border border-slate-700 bg-slate-950 ${fullscreen ? 'aspect-square h-[min(90vh,90vw)] w-[min(90vh,90vw)]' : 'aspect-square w-full'}`} data-testid="match-3d-scene">
             <canvas
                 ref={canvasRef}
                 aria-label={`3D battlefield, turn ${state.turnNumber}. ${matchFighters(state).map(fighter => fighter.name).join(' versus ')}.`}
@@ -290,8 +362,16 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
                 data-testid="match-3d-canvas"
                 className="block h-full w-full touch-none cursor-grab active:cursor-grabbing"
             />
+            <div ref={effectsRef} className="pointer-events-none absolute inset-0">
+                <BonusEffects key={state.turnNumber} effects={bonusEffects} />
+            </div>
             <div className="absolute right-2 top-2 flex gap-1">
                 <span className="rounded bg-slate-950/75 px-2 py-1 text-[11px] text-white">Drag to rotate · scroll to zoom</span>
+                <select aria-label="3D render resolution" value={resolution}
+                    onChange={event => setResolution(RESOLUTIONS.find(value => value === event.target.value) ?? '100%')}
+                    className="rounded bg-slate-950/80 px-2 py-1 text-xs text-white">
+                    {RESOLUTIONS.map(value => <option key={value} value={value}>{value}</option>)}
+                </select>
                 <button type="button" onClick={onToggleFullscreen} aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} className="rounded bg-slate-950/80 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-800">
                     {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
                 </button>
@@ -302,68 +382,21 @@ export function MatchScene({ state, events, previousState, attackedSquares, redu
     );
 }
 
-function buildKnight(THREE: typeof import('three'), fighter: MatchState['fighter1'], color: number, accent: number): import('three').Group {
-    const group = new THREE.Group();
-    const armor = new THREE.MeshStandardMaterial({ color, roughness: 0.52, metalness: 0.18 });
-    const bright = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.45, metalness: 0.28 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x263040, roughness: 0.7 });
-    addMesh(THREE, group, new THREE.CylinderGeometry(0.25, 0.32, 0.62, 7), armor, [0, 0.46, 0]);
-    addMesh(THREE, group, new THREE.SphereGeometry(0.25, 8, 6), bright, [0, 0.95, 0]);
-    addMesh(THREE, group, new THREE.ConeGeometry(0.12, 0.45, 5), armor, [0, 1.29, 0]);
-    addMesh(THREE, group, new THREE.BoxGeometry(0.32, 0.38, 0.12), bright, [-0.3, 0.47, 0.06]);
-    buildMainWeapon(THREE, group, fighter.mainWeapon, bright, dark);
-    buildOffhand(THREE, group, fighter.offhandItem, bright, dark);
-    addMesh(THREE, group, new THREE.CylinderGeometry(0.25, 0.34, 0.08, 7), dark, [0, 0.08, 0]);
-    return group;
-}
-
-function buildMainWeapon(THREE: typeof import('three'), group: import('three').Group, weapon: string, metal: import('three').Material, grip: import('three').Material) {
-    if (weapon === 'Bow') {
-        addMesh(THREE, group, new THREE.TorusGeometry(0.34, 0.045, 5, 8, Math.PI), metal, [0.38, 0.69, 0]);
-        addMesh(THREE, group, new THREE.CylinderGeometry(0.012, 0.012, 0.62, 4), grip, [0.38, 0.69, 0]);
-        addMesh(THREE, group, new THREE.CylinderGeometry(0.012, 0.012, 0.56, 4), metal, [0.38, 0.69, 0.08]);
-        return;
+function disposeMeshes(THREE: typeof import('three'), ...roots: import('three').Object3D[]) {
+    const geometries = new Set<import('three').BufferGeometry>();
+    const materials = new Set<import('three').Material>();
+    for (const root of roots) {
+        root.traverse(object => {
+            if (!(object instanceof THREE.Mesh)) return;
+            if (object instanceof THREE.InstancedMesh) object.dispose();
+            geometries.add(object.geometry);
+            for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+                materials.add(material);
+            }
+        });
     }
-    addMesh(THREE, group, new THREE.BoxGeometry(0.06, 0.42, 0.08), grip, [0.36, 0.56, 0]);
-    if (weapon === 'Spear') {
-        // The spear is a long, unmistakable forward-pointing shaft. It sits
-        // above the fighter and extends past the helmet, unlike the compact sword.
-        addMesh(THREE, group, new THREE.CylinderGeometry(0.035, 0.035, 1.55, 5), grip, [0.36, 1.42, 0]);
-        addMesh(THREE, group, new THREE.ConeGeometry(0.14, 0.48, 5), metal, [0.36, 2.42, 0]);
-        return;
-    }
-    // Give the sword a broad, tapered double-edged blade, crossguard, grip,
-    // and pommel. Its silhouette stays short beside the long spear shaft.
-    const blade = new THREE.BufferGeometry();
-    blade.setAttribute('position', new THREE.Float32BufferAttribute([
-        -0.13, 0.88, -0.035,  0.13, 0.88, -0.035,  0, 1.43, -0.012,
-        -0.13, 0.88,  0.035,  0, 1.43,  0.012,  0.13, 0.88,  0.035,
-        -0.13, 0.88, -0.035,  0, 1.43, -0.012,  0, 1.43, 0.012,
-         0.13, 0.88, -0.035,  0.13, 0.88,  0.035,  0, 1.43, 0.012,
-    ], 3));
-    blade.computeVertexNormals();
-    const bladeMaterial = metal.clone();
-    if ('side' in bladeMaterial) bladeMaterial.side = THREE.DoubleSide;
-    addMesh(THREE, group, blade, bladeMaterial, [0.36, 0, 0]);
-    addMesh(THREE, group, new THREE.BoxGeometry(0.07, 0.34, 0.08), grip, [0.36, 0.69, 0]);
-    addMesh(THREE, group, new THREE.BoxGeometry(0.42, 0.09, 0.13), metal, [0.36, 0.88, 0]);
-    addMesh(THREE, group, new THREE.SphereGeometry(0.08, 6, 5), metal, [0.36, 0.49, 0]);
-}
-
-function buildOffhand(THREE: typeof import('three'), group: import('three').Group, item: string, metal: import('three').Material, grip: import('three').Material) {
-    if (item === 'Hammer') {
-        addMesh(THREE, group, new THREE.CylinderGeometry(0.035, 0.035, 0.72, 5), grip, [-0.35, 0.74, 0]);
-        addMesh(THREE, group, new THREE.BoxGeometry(0.38, 0.23, 0.25), metal, [-0.35, 1.2, 0]);
-        return;
-    }
-    if (item === 'GrapplingHook') {
-        addMesh(THREE, group, new THREE.CylinderGeometry(0.027, 0.027, 0.76, 5), grip, [-0.35, 0.76, 0]);
-        addMesh(THREE, group, new THREE.TorusGeometry(0.15, 0.035, 5, 8, Math.PI * 1.5), metal, [-0.35, 1.22, 0]);
-        addMesh(THREE, group, new THREE.ConeGeometry(0.09, 0.22, 4), metal, [-0.48, 1.34, 0]);
-        return;
-    }
-    addMesh(THREE, group, new THREE.CylinderGeometry(0.25, 0.3, 0.12, 6), metal, [-0.34, 0.55, 0.08]);
-    addMesh(THREE, group, new THREE.BoxGeometry(0.07, 0.42, 0.08), grip, [-0.34, 0.58, 0]);
+    geometries.forEach(geometry => geometry.dispose());
+    materials.forEach(material => material.dispose());
 }
 
 function setKnightMaterialColor(THREE: typeof import('three'), knight: import('three').Group, active: boolean) {
@@ -376,18 +409,6 @@ function setKnightMaterialColor(THREE: typeof import('three'), knight: import('t
             standard.emissiveIntensity = active ? 0.48 : 0;
         }
     });
-}
-
-function addMesh(
-    THREE: typeof import('three'),
-    group: import('three').Group,
-    geometry: import('three').BufferGeometry,
-    material: import('three').Material,
-    position: [number, number, number],
-) {
-    const part = new THREE.Mesh(geometry, material);
-    part.position.set(...position);
-    group.add(part);
 }
 
 function placeKnight(
@@ -416,7 +437,7 @@ function placeBoundary(
     const minZ = (startMinY + (state.boundsMin.y - startMinY) * progress) - 9.5;
     const maxX = (startMaxX + (state.boundsMax.x - startMaxX) * progress) - 9.5;
     const maxZ = (startMaxY + (state.boundsMax.y - startMaxY) * progress) - 9.5;
-    const rails = group.children as import('three').Mesh[];
+    const rails = group.children;
     rails[0].position.set((minX + maxX) / 2, 0.11, minZ - 0.48);
     rails[0].scale.set(maxX - minX + 1.08, 1, 1);
     rails[1].position.set((minX + maxX) / 2, 0.11, maxZ + 0.48);
@@ -430,27 +451,18 @@ function placeBoundary(
 }
 
 function updateBonuses(
-    THREE: typeof import('three'),
     group: import('three').Group,
-    geometry: import('three').BufferGeometry,
-    materials: Map<string, import('three').MeshStandardMaterial>,
+    models: ReadonlyMap<string, import('three').Object3D>,
     state: MatchState,
 ) {
-    for (const mesh of [...group.children]) {
-        group.remove(mesh);
-    }
-    const colors: Record<string, number> = {
-        Heart: 0xf05469, Horse: 0xd8aa65, Ring: 0xf0cf54, Reverse: 0xa881f2,
-        Tp: 0x55d6be, Bolt: 0xffa23f, Storm: 0x91a4c5,
-    };
+    group.clear();
     for (const bonus of state.bonuses) {
         if (!isBonusVisible(bonus.isCollected, bonus.isDestroyed)) continue;
-        const material = materials.get(bonus.type) ?? new THREE.MeshStandardMaterial({ color: colors[bonus.type] ?? 0xffffff, emissive: colors[bonus.type] ?? 0xffffff, emissiveIntensity: 0.16 });
-        materials.set(bonus.type, material);
-        const gem = new THREE.Mesh(geometry, material);
+        const token = (models.get(bonus.type) ?? models.get('Tp'))?.clone(true);
+        if (!token) continue;
         const [x, , z] = boardToWorld(bonus.position);
-        gem.position.set(x, 0.34, z);
-        group.add(gem);
+        token.position.set(x, 0.28, z);
+        group.add(token);
     }
 }
 
