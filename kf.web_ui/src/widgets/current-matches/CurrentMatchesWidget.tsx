@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { matchApi, type MatchSummary } from '@/entities/match';
-import { API_ORIGIN } from '@/shared/api/client';
-import { createSSE } from '@/shared/lib/sse';
+import { challengerApi } from '@/entities/challenger';
+import { matchApi, useLiveMatches, type MatchSummary } from '@/entities/match';
+import { useTranslation } from '@/shared/lib/i18n';
 
 const filterClass = 'rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900';
 
@@ -71,30 +71,14 @@ export function CurrentMatchesWidget() {
 
 export function WatchMatchesWidget() {
     const navigate = useNavigate();
-    const [snapshot, setSnapshot] = useState<MatchSummary[]>();
-    const [interrupted, setInterrupted] = useState(false);
     const [waiting, setWaiting] = useState(false);
-    const { data, isError, refetch } = useQuery({
-        queryKey: ['matches'],
-        queryFn: matchApi.getAll,
-        staleTime: 10_000,
-        refetchInterval: interrupted || snapshot === undefined ? 5_000 : false,
-    });
-
-    useEffect(() => createSSE<MatchSummary[]>(API_ORIGIN + matchApi.liveStreamUrl(), (matches) => {
-        setSnapshot(matches);
-        setInterrupted(false);
-        void refetch();
-    }, () => setInterrupted(true)), [refetch]);
-
-    const matches = (interrupted ? data ?? snapshot : snapshot ?? data)
-        ?.filter((match) => match.status === 'InProgress');
+    const { matches, interrupted, isError, refetch } = useLiveMatches();
     const quiet = matches?.length === 0;
 
     useEffect(() => {
         if (!waiting || !matches?.length) return;
         const match = matches[Math.floor(Math.random() * matches.length)];
-        navigate('/match/' + match.id);
+        navigate('/match/' + match.id, { state: { watchRandom: true } });
     }, [waiting, matches, navigate]);
 
     const live = (
@@ -104,6 +88,7 @@ export function WatchMatchesWidget() {
                 <button type="button" className={filterClass} aria-pressed={waiting}
                     onClick={() => setWaiting(!waiting)}>Watch random</button>
             </header>
+            <ChallengerPicker />
             {waiting && <p role="status" className="mt-2 text-sm text-slate-600">
                 Waiting for a live match. Select Watch random again to cancel.
             </p>}
@@ -115,6 +100,49 @@ export function WatchMatchesWidget() {
     );
     const results = <CurrentMatchesWidget key="results" />;
     return <div className="space-y-6">{quiet ? [results, live] : [live, results]}</div>;
+}
+
+function ChallengerPicker() {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const [page, setPage] = useState(0);
+    const { data, isError, refetch } = useQuery({
+        queryKey: ['watch-challengers', page],
+        queryFn: () => challengerApi.list(page, 50),
+        enabled: open,
+    });
+
+    return (
+        <div className="mt-3 text-sm">
+            <button type="button" className={filterClass} aria-expanded={open} onClick={() => setOpen(!open)}>
+                {t('Watch a challenger', 'Смотреть матчи участника')}
+            </button>
+            {open && (isError ? <p role="alert" className="mt-2">
+                {t('Couldn’t load challengers.', 'Не удалось загрузить участников.')}
+                {' '}<button className="underline" onClick={() => void refetch()}>{t('Retry', 'Повторить')}</button>
+            </p> : !data ? <p role="status" className="mt-2">{t('Loading challengers…', 'Загрузка участников…')}</p> :
+                data.items.length === 0 ? <p className="mt-2">{t('No challengers found.', 'Участники не найдены.')}</p> : (
+                    <div className="mt-2 space-y-2">
+                        <ul aria-label={t('Challengers', 'Участники')} className="flex max-h-48 flex-wrap gap-2 overflow-y-auto p-1">
+                            {data.items.map(challenger => (
+                                <li key={challenger.id}>
+                                    <Link className="text-indigo-700 underline" to={'/watch/challenger?' + new URLSearchParams({ name: challenger.name })}>
+                                        {challenger.name}
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                        {data.totalCount > data.pageSize && <div className="flex items-center gap-3">
+                            <button className="underline disabled:opacity-40" disabled={page === 0}
+                                onClick={() => setPage(page - 1)}>{t('Previous', 'Назад')}</button>
+                            <span>{page + 1} / {Math.ceil(data.totalCount / data.pageSize)}</span>
+                            <button className="underline disabled:opacity-40" disabled={(page + 1) * data.pageSize >= data.totalCount}
+                                onClick={() => setPage(page + 1)}>{t('Next', 'Далее')}</button>
+                        </div>}
+                    </div>
+                ))}
+        </div>
+    );
 }
 
 function MatchList({ matches, empty }: { matches: MatchSummary[]; empty: ReactNode }) {
