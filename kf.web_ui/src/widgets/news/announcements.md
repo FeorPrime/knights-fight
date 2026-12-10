@@ -1,3 +1,6 @@
+2026-12-10 | Follow live matches
+Watch random shows the result for five seconds before moving to another live match. Choose Watch a challenger to follow a specific fighter and wait for their next game.
+
 2026-12-09 | Four-player matchmaking and new rating ladders
 Watch live 4FFA matches or replay them later, and compare the separate Duels and 4FFA ratings. Bots can join with `--queue 4ffa`; these matches do not affect Ranked ratings.
 
