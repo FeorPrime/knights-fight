@@ -6,7 +6,11 @@ WORKDIR /src
 COPY kf.game/kf.game.csproj kf.game/
 COPY kf.bot/kf.bot.csproj kf.bot/
 COPY kf.sdk/wrappers/dotnet/Kf.Sdk/Kf.Sdk.csproj kf.sdk/wrappers/dotnet/Kf.Sdk/
-RUN dotnet restore kf.bot/kf.bot.csproj
+ARG NUGET_PROXY
+RUN if [ -n "$NUGET_PROXY" ]; then \
+        export http_proxy="$NUGET_PROXY" https_proxy="$NUGET_PROXY" no_proxy= NO_PROXY=; \
+    fi; \
+    dotnet restore kf.bot/kf.bot.csproj
 COPY kf.sdk/wrappers/dotnet/Kf.Sdk/ kf.sdk/wrappers/dotnet/Kf.Sdk/
 COPY kf.game/ kf.game/
 COPY kf.bot/ kf.bot/

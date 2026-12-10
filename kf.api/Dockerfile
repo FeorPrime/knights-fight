@@ -14,14 +14,19 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["kf.api/kf.api.csproj", "kf.api/"]
-RUN dotnet restore "kf.api/kf.api.csproj"
+COPY ["kf.game/kf.game.csproj", "kf.game/"]
+ARG NUGET_PROXY
+RUN if [ -n "$NUGET_PROXY" ]; then \
+        export http_proxy="$NUGET_PROXY" https_proxy="$NUGET_PROXY" no_proxy= NO_PROXY=; \
+    fi; \
+    dotnet restore "kf.api/kf.api.csproj"
 COPY . .
 WORKDIR "/src/kf.api"
-RUN dotnet build "./kf.api.csproj" -c $BUILD_CONFIGURATION -o /app/build
+RUN dotnet build "./kf.api.csproj" -c $BUILD_CONFIGURATION --no-restore -o /app/build
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "./kf.api.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "./kf.api.csproj" -c $BUILD_CONFIGURATION --no-restore -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
 WORKDIR /app

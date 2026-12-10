@@ -242,7 +242,19 @@ smoke_dir=$(mktemp -d)
 
 The Go command uses one public module proxy and keeps checksum validation enabled. On the proxy server, follow live connections with `sudo tail -f /var/log/squid/access.log`. Successful CONNECT entries typically appear as `TCP_TUNNEL/200` after connections close. Package clients can reuse their own local caches, so a restore may succeed without new log entries.
 
-This setup covers package clients using the tunnel in their own network namespace. Docker build containers and hosted runners have their own networking. Image pulls, OS packages, Bun installation, CMake downloads, Git-backed dependencies and private registries may use other hosts. For a build with those requirements, add the specific HTTPS destinations to `package_hosts` or scope the proxy variables to package commands. To use the tunnel from a container, arrange access from the container to its host's tunnel first. Inside a default Docker network, `127.0.0.1:13128` refers to the container itself.
+### Restore NuGet packages inside Buildx
+
+The **Build KnightFight images** and **Publish KnightFight images** workflows configure Buildx on the `knightfight-build` runner to reach the persistent SSH tunnel on port `13128`. Keep the tunnel running on the Linux Docker host. The API and bot Dockerfiles apply `NUGET_PROXY` only during `dotnet restore`. If you previously added this tunnel to Docker's `proxies.default` settings, remove that proxy entry so Docker does not pass it to OS installs and other build steps.
+
+To test from a fresh Buildx builder on the Linux build host, run from the repository root:
+
+```bash
+docker buildx create --name kf-nuget --driver docker-container --driver-opt network=host --buildkitd-flags '--allow-insecure-entitlement network.host' --bootstrap
+docker buildx build --builder kf-nuget --network=host --allow network.host --build-arg NUGET_PROXY=http://127.0.0.1:13128 --progress=plain --target build -f kf.api/Dockerfile .
+docker buildx build --builder kf-nuget --network=host --allow network.host --build-arg NUGET_PROXY=http://127.0.0.1:13128 --progress=plain --target managed-build -f kf.bot/Dockerfile .
+```
+
+Create the builder once and reuse it for later commands. On the proxy server, check `sudo tail -f /var/log/squid/access.log` for `TCP_TUNNEL/200` entries to `api.nuget.org:443`. If Buildx shows the restore step as cached, add `--no-cache` to the test build. For full local images, replace the target flag with `--load -t knightfight-api:local` or `--load -t knightfight-bot:local` respectively.
 
 ## 6. Update, troubleshoot, or roll back
 
