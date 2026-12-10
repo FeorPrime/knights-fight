@@ -88,7 +88,14 @@ jobs:
           file: kf.api/Dockerfile
           network: host
           allow: network.host
-          build-args: NUGET_PROXY=http://127.0.0.1:13128
+          build-args: |
+            HTTP_PROXY=
+            HTTPS_PROXY=
+            ALL_PROXY=
+            http_proxy=
+            https_proxy=
+            all_proxy=
+            NUGET_PROXY=http://127.0.0.1:13128
           platforms: ${{ env.IMAGE_PLATFORM }}
           push: true
           tags: ${{ steps.existing.outputs.api_ref }}
@@ -100,6 +107,13 @@ jobs:
         with:
           context: .
           file: kf.web_ui/Dockerfile
+          build-args: |
+            HTTP_PROXY=
+            HTTPS_PROXY=
+            ALL_PROXY=
+            http_proxy=
+            https_proxy=
+            all_proxy=
           platforms: ${{ env.IMAGE_PLATFORM }}
           push: true
           tags: ${{ steps.existing.outputs.web_ref }}
@@ -113,7 +127,14 @@ jobs:
           file: kf.bot/Dockerfile
           network: host
           allow: network.host
-          build-args: NUGET_PROXY=http://127.0.0.1:13128
+          build-args: |
+            HTTP_PROXY=
+            HTTPS_PROXY=
+            ALL_PROXY=
+            http_proxy=
+            https_proxy=
+            all_proxy=
+            NUGET_PROXY=http://127.0.0.1:13128
           platforms: ${{ env.IMAGE_PLATFORM }}
           push: true
           tags: ${{ steps.existing.outputs.bot_ref }}

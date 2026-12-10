@@ -244,7 +244,9 @@ The Go command uses one public module proxy and keeps checksum validation enable
 
 ### Restore NuGet packages inside Buildx
 
-The **Build KnightFight images** and **Publish KnightFight images** workflows configure Buildx on the `knightfight-build` runner to reach the persistent SSH tunnel on port `13128`. Keep the tunnel running on the Linux Docker host. The API and bot Dockerfiles apply `NUGET_PROXY` only during `dotnet restore`. If you previously added this tunnel to Docker's `proxies.default` settings, remove that proxy entry so Docker does not pass it to OS installs and other build steps.
+The **Build KnightFight images** and **Publish KnightFight images** workflows configure Buildx on the `knightfight-build` runner to reach the persistent SSH tunnel on port `13128`. Keep the tunnel running on the Linux Docker host. Both workflows explicitly empty Docker's automatic HTTP, HTTPS and fallback proxy build arguments, in uppercase and lowercase. The API and bot Dockerfiles use the separate `NUGET_PROXY` argument during `dotnet restore`.
+
+For manual builds, remove the tunnel URLs from the Docker CLI configuration for the account invoking Buildx (`${DOCKER_CONFIG:-$HOME/.docker}/config.json`, under `proxies`). Preserve registry credentials and any other settings. An APT error containing `ERR_ACCESS_DENIED` from Squid at `127.0.0.1:13128` indicates the tunnel is being applied to OS package downloads.
 
 To test from a fresh Buildx builder on the Linux build host, run from the repository root:
 

@@ -269,7 +269,7 @@ The encrypted POST flows (`POST /api/challenger`, `POST /api/auth/login`) need a
 ## News Feed
 
 - The News Feed reads its announcements from `kf.web_ui/src/widgets/news/announcements.md`. Keep the feed file-based and independent of Git history and repository access.
-- For every project change, add or update a dated announcement in the same change. Use `YYYY-MM-DD | Title` on the first line, followed by a short description of what changed for players or bot authors. Separate entries with a blank line.
+- Publish dated announcements only for gameplay changes, SDK updates, or new features for players or bot authors. Skip infrastructure, builds, deployments, and other internal technical changes. Use `YYYY-MM-DD | Title` on the first line, followed by a short description of what changed for players or bot authors. Separate entries with a blank line.
 
 ## Code style
 

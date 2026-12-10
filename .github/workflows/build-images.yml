@@ -26,6 +26,12 @@ jobs:
             --network=host --allow network.host \
             --build-arg NUGET_PROXY=http://127.0.0.1:13128 \
             --platform linux/amd64 \
+            --build-arg HTTP_PROXY= \
+            --build-arg HTTPS_PROXY= \
+            --build-arg ALL_PROXY= \
+            --build-arg http_proxy= \
+            --build-arg https_proxy= \
+            --build-arg all_proxy= \
             --file kf.api/Dockerfile \
             --tag knightfight-api:smoke \
             --load .
@@ -34,6 +40,12 @@ jobs:
         run: |
           docker buildx build \
             --platform linux/amd64 \
+            --build-arg HTTP_PROXY= \
+            --build-arg HTTPS_PROXY= \
+            --build-arg ALL_PROXY= \
+            --build-arg http_proxy= \
+            --build-arg https_proxy= \
+            --build-arg all_proxy= \
             --file kf.web_ui/Dockerfile \
             --tag knightfight-web:smoke \
             --load .
@@ -44,6 +56,12 @@ jobs:
             --network=host --allow network.host \
             --build-arg NUGET_PROXY=http://127.0.0.1:13128 \
             --platform linux/amd64 \
+            --build-arg HTTP_PROXY= \
+            --build-arg HTTPS_PROXY= \
+            --build-arg ALL_PROXY= \
+            --build-arg http_proxy= \
+            --build-arg https_proxy= \
+            --build-arg all_proxy= \
             --file kf.bot/Dockerfile \
             --tag knightfight-bot:smoke \
             --load .
