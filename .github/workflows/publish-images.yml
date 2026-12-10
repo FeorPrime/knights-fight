@@ -4,20 +4,6 @@ on:
   push:
     branches: [master]
     tags: ['v*']
-    paths:
-      - .github/workflows/publish-images.yml
-      - .dockerignore
-      - 'kf.api/**'
-      - 'kf.game/**'
-      - 'kf.bot/**'
-      - 'kf.web_ui/**'
-      - kf.sdk/CMakeLists.txt
-      - 'kf.sdk/cmake/**'
-      - 'kf.sdk/include/**'
-      - 'kf.sdk/src/**'
-      - 'kf.sdk/tests/**'
-      - 'kf.sdk/docs/**'
-      - 'kf.sdk/wrappers/dotnet/Kf.Sdk/**'
 
 permissions:
   contents: read
