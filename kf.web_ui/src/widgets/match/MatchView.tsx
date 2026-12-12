@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { getBonusEffects } from './getBonusEffects';
 import { WatchBackLink } from '@/shared/ui/WatchLink';
-import { matchApi, matchFighters, matchWinner, type MatchEventFrame, type MatchState } from '@/entities/match';
+import { BOARD_SIZE, matchApi, matchFighters, matchWinner, type MatchEventFrame, type MatchState, type Position } from '@/entities/match';
 import { API_ORIGIN } from '@/shared/api/client';
 import { createSSE } from '@/shared/lib/sse';
 import { movementTraces } from './movementTraces';
@@ -175,10 +175,20 @@ function MatchViewer({ matchId, embedded = false, autoPlayReplay = false, onMatc
     const visibleIndex = Math.min(cursor ?? finalIndex, finalIndex);
     const replayFrame = cursor === undefined ? undefined : history.data?.[visibleIndex];
     const state: MatchState | undefined = replayFrame?.state ?? latestState;
-    const traces = useMemo(() => {
+    const { traces, bloodstains } = useMemo(() => {
         const frames = new Map(liveTurns.map(frame => [frame.turnNumber, frame]));
         for (const turn of history.data ?? []) frames.set(turn.turnNumber, turn);
-        return movementTraces([...frames.values()].sort((a, b) => a.turnNumber - b.turnNumber), state?.turnNumber ?? 0);
+        const turns = [...frames.values()].filter(frame => frame.turnNumber <= (state?.turnNumber ?? 0))
+            .sort((a, b) => a.turnNumber - b.turnNumber);
+        const hits = new Map<number, Position>();
+        for (const turn of turns) {
+            for (const { eventType, position } of turn.events) {
+                if (eventType !== 'FighterDamaged' || !position) continue;
+                const { x, y } = position;
+                if (x >= 0 && y >= 0 && x < BOARD_SIZE && y < BOARD_SIZE) hits.set(y * BOARD_SIZE + x, position);
+            }
+        }
+        return { traces: movementTraces(turns, state?.turnNumber ?? 0), bloodstains: [...hits.values()] };
     }, [history.data, liveTurns, state?.turnNumber]);
     const previousState = replayFrame
         ? sequential && visibleIndex > 0 && history.data?.[visibleIndex - 1]?.turnNumber === replayFrame.turnNumber - 1
@@ -283,6 +293,7 @@ function MatchViewer({ matchId, embedded = false, autoPlayReplay = false, onMatc
                                     previousState={previousState}
                                     attackedSquares={attackedSquares ?? []}
                                     traces={traces}
+                                    bloodstains={bloodstains}
                                     events={boardFrame?.events ?? []}
                                     bonusEffects={bonusEffects}
                                     reducedMotion={reducedMotion}
@@ -298,7 +309,7 @@ function MatchViewer({ matchId, embedded = false, autoPlayReplay = false, onMatc
                                     onClick={onToggleFullscreen}>Exit fullscreen</button>}
                                 {rendererFailed && <p className="mb-2 text-xs text-slate-500">3D rendering is unavailable on this device. The 2D board is shown.</p>}
                                 <div className={fullscreen ? 'aspect-square h-[min(90vh,90vw)] w-[min(90vh,90vw)]' : 'w-full'}>
-                                    <Board state={state} traces={traces} attackedSquares={attackedSquares} bonusEffects={bonusEffects} />
+                                    <Board state={state} traces={traces} bloodstains={bloodstains} attackedSquares={attackedSquares} bonusEffects={bonusEffects} />
                                 </div>
                             </>
                         )}

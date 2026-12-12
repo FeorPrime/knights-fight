@@ -7,6 +7,7 @@ import type { MovementTrace } from '../match/movementTraces';
 import { BonusEffects } from '../match/BonusEffects';
 import type { BonusEffect } from '../match/getBonusEffects';
 
+const EMPTY_BLOODSTAINS: readonly Position[] = [];
 const EMPTY_TRACES: readonly MovementTrace[] = [];
 const THREE_MODULE = import('three');
 
@@ -15,6 +16,7 @@ type MatchSceneProps = {
     events: readonly MatchEvent[];
     bonusEffects?: readonly BonusEffect[];
     previousState?: MatchState;
+    bloodstains?: readonly Position[];
     traces?: readonly MovementTrace[];
     attackedSquares: readonly AttackedSquare[];
     reducedMotion: boolean;
@@ -37,7 +39,7 @@ function savedResolution(): Resolution {
     }
 }
 
-export function MatchScene({ state, events, bonusEffects = [], previousState, attackedSquares, traces = EMPTY_TRACES, reducedMotion, onRendererError, fullscreen, onToggleFullscreen }: MatchSceneProps) {
+export function MatchScene({ state, events, bonusEffects = [], previousState, attackedSquares, traces = EMPTY_TRACES, bloodstains = EMPTY_BLOODSTAINS, reducedMotion, onRendererError, fullscreen, onToggleFullscreen }: MatchSceneProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const effectsRef = useRef<HTMLDivElement>(null);
     const [resolution, setResolution] = useState(savedResolution);
@@ -57,10 +59,10 @@ export function MatchScene({ state, events, bonusEffects = [], previousState, at
         startedAt: 0,
         previousState,
     });
-    const latest = useRef({ state, previousState, attackedSquares, traces, reducedMotion, highlight, onRendererError });
+    const latest = useRef({ state, previousState, attackedSquares, traces, bloodstains, reducedMotion, highlight, onRendererError });
     useEffect(() => {
-        latest.current = { state, previousState, attackedSquares, traces, reducedMotion, highlight, onRendererError };
-    }, [state, previousState, attackedSquares, traces, reducedMotion, highlight, onRendererError]);
+        latest.current = { state, previousState, attackedSquares, traces, bloodstains, reducedMotion, highlight, onRendererError };
+    }, [state, previousState, attackedSquares, traces, bloodstains, reducedMotion, highlight, onRendererError]);
 
     useEffect(() => {
         if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return;
@@ -177,6 +179,13 @@ export function MatchScene({ state, events, bonusEffects = [], previousState, at
                     [fighter.id, new THREE.MeshBasicMaterial({ color })] as const));
                 let displayedTraces: readonly MovementTrace[] | undefined;
                 scene.add(traceGroup);
+
+                const bloodGroup = new THREE.Group();
+                const bloodGeometry = new THREE.CircleGeometry(0.32, 11);
+                bloodGeometry.rotateX(-Math.PI / 2);
+                const bloodMaterial = new THREE.MeshBasicMaterial({ color: 0x660f17, transparent: true, opacity: 0.82, depthWrite: false });
+                let displayedBloodstains: readonly Position[] | undefined;
+                scene.add(bloodGroup);
                 const equipment = new Map<string, string>();
                 const syncKnight = (fighter: MatchState['fighter1']) => {
                     const key = JSON.stringify([fighter.mainWeapon, fighter.offhandItem]);
@@ -300,6 +309,18 @@ export function MatchScene({ state, events, bonusEffects = [], previousState, at
                         }
                         displayedTraces = current.traces;
                     }
+                    if (displayedBloodstains !== current.bloodstains) {
+                        bloodGroup.clear();
+                        for (const position of current.bloodstains) {
+                            const [x, , z] = boardToWorld(position);
+                            const stain = new THREE.Mesh(bloodGeometry, bloodMaterial);
+                            stain.position.set(x, 0.025, z);
+                            stain.scale.z = 0.68;
+                            stain.rotation.y = (position.x * 3 + position.y) % Math.PI;
+                            bloodGroup.add(stain);
+                        }
+                        displayedBloodstains = current.bloodstains;
+                    }
                     const currentHighlight = current.highlight && current.highlight.until > now ? current.highlight : null;
                     for (const [id, knight] of knights) {
                         knight.scale.setScalar(currentHighlight?.fighterId === id && ['hit', 'attack'].includes(currentHighlight.kind) ? 1.16 : 1);
@@ -338,6 +359,8 @@ export function MatchScene({ state, events, bonusEffects = [], previousState, at
                     cancelAnimationFrame(animationFrame);
                     cleanupContext();
                     removeResize();
+                    bloodGeometry.dispose();
+                    bloodMaterial.dispose();
                     traceGeometry.dispose();
                     traceMaterials.forEach(material => material.dispose());
                     attackGeometry.dispose();

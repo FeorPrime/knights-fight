@@ -7,7 +7,7 @@ import { QueueFilter } from '@/widgets/current-matches';
 import { MatchView } from '@/widgets/match';
 import { useBroadcastDelay } from './useBroadcastDelay';
 
-const filterClass = 'rounded-md border border-slate-300 bg-white px-3 py-2';
+const filterClass = 'w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2';
 
 export function RandomWatchPage() {
     const { t } = useTranslation();
@@ -23,13 +23,13 @@ export function RandomWatchPage() {
         setSearch(next, { replace: true, state: location.state });
     };
 
-    return <main>
-        <header className="mx-auto max-w-7xl space-y-3 px-4 py-4">
+    return <main className="mx-auto max-w-[1600px] space-y-4 px-3 py-4 sm:px-6 sm:py-8">
+        <header className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h1 className="text-xl font-semibold">{t('Watch random', 'Случайный матч')}</h1>
                 <WatchBackLink className="text-sm text-indigo-700 underline" />
             </div>
-            <div className="flex flex-wrap items-end gap-3 text-sm">
+            <div className="grid items-end gap-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
                 <label className="grid gap-1 font-medium">
                     {t('Match kind', 'Вид матча')}
                     <select className={filterClass} value={kind} onChange={event => filter('kind', event.currentTarget.value)}>
@@ -73,7 +73,7 @@ function RandomBroadcast({ replay, player, queue }: { replay: boolean; player: s
     }, [source, replay, queue, player, matchId, ready]);
 
     return <>
-        {(!matchId || endedMatchId === matchId) && <div className="mx-auto max-w-7xl px-4 text-sm">
+        {(!matchId || endedMatchId === matchId) && <div className="text-sm text-slate-600">
             {isError && !source ? <p role="alert">{t('Couldn’t load matches.', 'Не удалось загрузить матчи.')}
                 {' '}<button className="underline" onClick={() => void refetch()}>{t('Retry', 'Повторить')}</button>
             </p> : <p role="status">{replay
@@ -81,7 +81,7 @@ function RandomBroadcast({ replay, player, queue }: { replay: boolean; player: s
                 : t('Waiting for a matching live match…', 'Ожидание подходящего матча…')}</p>}
         </div>}
         {matchId && <>
-            <div className="mx-auto max-w-7xl px-4">
+            <div className="flex justify-end">
                 <button type="button" className="text-sm text-indigo-700 underline" onClick={() => { setEndedMatchId(matchId); skipDelay(matchId); }}>
                     {t('Next random match', 'Следующий случайный матч')}
                 </button>
