@@ -1,6 +1,7 @@
+import { WatchLink } from '@/shared/ui/WatchLink';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { challengerApi } from '@/entities/challenger';
 import { matchApi, matchQueue, useLiveMatches, type MatchSummary } from '@/entities/match';
 import { QueueFilter } from './QueueFilter';
@@ -9,10 +10,26 @@ import { useTranslation } from '@/shared/lib/i18n';
 const filterClass = 'rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900';
 
 export function CurrentMatchesWidget() {
-    const [page, setPage] = useState(0);
-    const [fighter, setFighter] = useState('');
-    const [result, setResult] = useState('');
-    const [queue, setQueue] = useState('');
+    const [params, setParams] = useSearchParams();
+    const page = Math.max(0, Math.floor(Number(params.get('page')) || 0));
+    const fighter = params.get('fighter') ?? '';
+    const result = params.get('result') ?? '';
+    const queue = params.get('queue') ?? '';
+
+    function setFilter(key: string, value: string) {
+        const next = new URLSearchParams(params);
+        next.delete('page');
+        if (value) next.set(key, value);
+        else next.delete(key);
+        setParams(next, { replace: true });
+    }
+
+    function setPage(nextPage: number) {
+        const next = new URLSearchParams(params);
+        if (nextPage) next.set('page', String(nextPage));
+        else next.delete('page');
+        setParams(next, { replace: true });
+    }
     const { data: matches, isLoading, isError, refetch } = useQuery({
         queryKey: ['matches'],
         queryFn: matchApi.getAll,
@@ -35,32 +52,18 @@ export function CurrentMatchesWidget() {
             <div className="mt-4 flex flex-wrap items-end gap-3 text-left text-sm">
                 <label className="grid gap-1 font-medium">
                     Fighter name
-                    <input type="search" className={filterClass} value={fighter} onChange={(event) => {
-                        setFighter(event.target.value);
-                        setPage(0);
-                    }} />
+                    <input type="search" className={filterClass} value={fighter} onChange={event => setFilter('fighter', event.target.value)} />
                 </label>
                 <label className="grid gap-1 font-medium">
                     Result
-                    <select className={filterClass} value={result} onChange={(event) => {
-                        setResult(event.target.value);
-                        setPage(0);
-                    }}>
+                    <select className={filterClass} value={result} onChange={event => setFilter('result', event.target.value)}>
                         <option value="">All results</option>
                         <option value="win">Winner decided</option>
                         <option value="draw">Draw</option>
                     </select>
                 </label>
-                <QueueFilter className={filterClass} value={queue} onChange={value => {
-                    setQueue(value);
-                    setPage(0);
-                }} />
-                <button type="button" className={`${filterClass} disabled:opacity-40`} disabled={!fighter && !result && !queue} onClick={() => {
-                    setFighter('');
-                    setResult('');
-                    setQueue('');
-                    setPage(0);
-                }}>Clear filters</button>
+                <QueueFilter className={filterClass} value={queue} onChange={value => setFilter('queue', value)} />
+                <button type="button" className={`${filterClass} disabled:opacity-40`} disabled={!fighter && !result && !queue} onClick={() => setParams({}, { replace: true })}>Clear filters</button>
             </div>
             {isLoading ? <p>Loading matches…</p> : isError ? <p role="alert">Couldn’t load recent results. <button className="underline" onClick={() => void refetch()}>Retry</button></p> : (
                 <MatchList matches={filtered.slice(currentPage * 10, (currentPage + 1) * 10)}
@@ -121,9 +124,9 @@ function ChallengerPicker() {
                         <ul aria-label={t('Challengers', 'Участники')} className="flex max-h-48 flex-wrap gap-2 overflow-y-auto p-1">
                             {data.items.map(challenger => (
                                 <li key={challenger.id}>
-                                    <Link className="text-indigo-700 underline" to={'/watch/challenger?' + new URLSearchParams({ name: challenger.name })}>
+                                    <WatchLink className="text-indigo-700 underline" to={'/watch/challenger?' + new URLSearchParams({ name: challenger.name })}>
                                         {challenger.name}
-                                    </Link>
+                                    </WatchLink>
                                 </li>
                             ))}
                         </ul>
@@ -144,7 +147,7 @@ function MatchList({ matches, empty }: { matches: MatchSummary[]; empty: ReactNo
     return matches.length > 0 ? (
                 <div className="mt-4 grid gap-3">
                     {matches.map((m) => (
-                        <Link
+                        <WatchLink
                             key={m.id}
                             to={`/match/${m.id}`}
                             className="p-4 border border-slate-100 rounded-lg flex flex-wrap gap-3 justify-between items-center hover:border-slate-300 transition-colors"
@@ -169,7 +172,7 @@ function MatchList({ matches, empty }: { matches: MatchSummary[]; empty: ReactNo
                                 </span>
                                 <span className="font-semibold text-indigo-700 underline">{m.status === 'InProgress' ? 'Watch match' : 'Watch replay'}</span>
                             </span>
-                        </Link>
+                        </WatchLink>
                     ))}
                 </div>
             ) : (

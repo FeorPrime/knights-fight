@@ -1,5 +1,6 @@
+import { WatchBackLink } from '@/shared/ui/WatchLink';
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { matchQueue, useLiveMatches } from '@/entities/match';
 import { useTranslation } from '@/shared/lib/i18n';
 import { QueueFilter } from '@/widgets/current-matches';
@@ -9,6 +10,7 @@ const filterClass = 'rounded-md border border-slate-300 bg-white px-3 py-2';
 
 export function RandomWatchPage() {
     const { t } = useTranslation();
+    const location = useLocation();
     const [search, setSearch] = useSearchParams();
     const kind = search.get('kind') === 'replay' ? 'replay' : 'live';
     const player = search.get('player') ?? '';
@@ -17,12 +19,15 @@ export function RandomWatchPage() {
         const next = new URLSearchParams(search);
         if (value) next.set(key, value);
         else next.delete(key);
-        setSearch(next, { replace: true });
+        setSearch(next, { replace: true, state: location.state });
     };
 
     return <main>
         <header className="mx-auto max-w-7xl space-y-3 px-4 py-4">
-            <h1 className="text-xl font-semibold">{t('Watch random', 'Случайный матч')}</h1>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <h1 className="text-xl font-semibold">{t('Watch random', 'Случайный матч')}</h1>
+                <WatchBackLink className="text-sm text-indigo-700 underline" />
+            </div>
             <div className="flex flex-wrap items-end gap-3 text-sm">
                 <label className="grid gap-1 font-medium">
                     {t('Match kind', 'Вид матча')}
@@ -86,7 +91,7 @@ function RandomBroadcast({ replay, player, queue }: { replay: boolean; player: s
                     {t('Next random match', 'Следующий случайный матч')}
                 </button>
             </div>
-            <MatchView matchId={matchId} autoPlayReplay={replay} onMatchEnded={setEndedMatchId} />
+            <MatchView matchId={matchId} embedded autoPlayReplay={replay} onMatchEnded={setEndedMatchId} />
         </>}
     </>;
 }

@@ -1,3 +1,4 @@
+import { WatchBackLink } from '@/shared/ui/WatchLink';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveMatches } from '@/entities/match';
@@ -32,7 +33,7 @@ function ChallengerBroadcast({ name }: { name: string }) {
     return <main>
         <header className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3">
             <h1 className="text-lg font-semibold">{t('Watching', 'Смотрим матчи')} {name}</h1>
-            <Link to="/" className="text-indigo-700 underline">{t('Stop watching', 'Перестать смотреть')}</Link>
+            <WatchBackLink className="text-indigo-700 underline" />
             {waiting && (isError && !matches ? <p role="alert" className="w-full">
                 {t('Couldn’t load live matches.', 'Не удалось загрузить матчи.')}
                 {' '}<button className="underline" onClick={() => void refetch()}>{t('Retry', 'Повторить')}</button>
@@ -40,6 +41,6 @@ function ChallengerBroadcast({ name }: { name: string }) {
                 {t('Waiting for their next live match…', 'Ожидание следующего матча участника…')}
             </p>)}
         </header>
-        {matchId && <MatchView matchId={matchId} onMatchEnded={setEndedMatchId} />}
+        {matchId && <MatchView matchId={matchId} embedded onMatchEnded={setEndedMatchId} />}
     </main>;
 }

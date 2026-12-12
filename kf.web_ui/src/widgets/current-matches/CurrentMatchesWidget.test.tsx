@@ -1,10 +1,11 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CurrentMatchesWidget } from './CurrentMatchesWidget';
 import { ChallengerWatchPage } from '@/pages/match/MatchPage';
+import { WatchBackLink } from '@/shared/ui/WatchLink';
 import { RandomWatchPage } from '@/pages/match/RandomWatchPage';
 
 vi.mock('@/widgets/match', () => ({
@@ -33,6 +34,32 @@ describe('match views', () => {
         expect(container.querySelectorAll('a')).toHaveLength(1);
         expect(container.textContent).toContain('Fighter 10');
         expect(container.textContent).not.toContain('Live fighter');
+        await act(async () => root.unmount());
+        client.clear();
+    });
+
+    it('returns from a replay to the filtered page of recent results', async () => {
+        globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+        const client = new QueryClient();
+        client.setQueryData(['matches'], matches);
+        const container = document.createElement('div');
+        const root = createRoot(container);
+        await act(async () => root.render(<QueryClientProvider client={client}>
+            <MemoryRouter initialEntries={['/?queue=ranked&page=1']}>
+                <Routes>
+                    <Route path="/" element={<CurrentMatchesWidget />} />
+                    <Route path="/match/:matchId" element={<WatchBackLink />} />
+                </Routes>
+            </MemoryRouter>
+        </QueryClientProvider>));
+
+        await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/match/10"]')?.click());
+        const back = container.querySelector('a')!;
+        expect(back.getAttribute('href')).toBe('/?queue=ranked&page=1');
+        await act(async () => back.click());
+        expect(container.textContent).toContain('Page 2 of 2');
+        expect(container.querySelectorAll('select')[1].value).toBe('ranked');
+
         await act(async () => root.unmount());
         client.clear();
     });

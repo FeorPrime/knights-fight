@@ -1,3 +1,4 @@
+import { WatchLink } from '@/shared/ui/WatchLink';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { HTTPError } from 'ky';
 import { useState } from 'react';
@@ -98,9 +99,9 @@ export function ChallengerPage() {
                                                     {match.result}{match.isUnranked && ' · Unranked'}
                                                 </td>
                                                 <td className="py-3">
-                                                    <Link className={linkClass} to={`/match/${match.id}`}>
+                                                    <WatchLink className={linkClass} to={`/match/${match.id}`}>
                                                         Watch replay
-                                                    </Link>
+                                                    </WatchLink>
                                                     <div className="text-xs text-slate-600">{new Date(match.startedAt).toLocaleString()}</div>
                                                 </td>
                                             </tr>

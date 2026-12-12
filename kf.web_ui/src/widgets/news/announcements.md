@@ -1,5 +1,5 @@
 2026-12-12 | Movement trails and better match browsing
-See where knights have walked during live matches and replays. Eliminated knights disappear from the board. Open Watch random from the menu to choose live matches or replays, filter by player, and choose Ranked, Duels, or 4FFA. Recent results also have a queue filter.
+See where knights have walked during live matches and replays. Eliminated knights disappear from the board. Open Watch random from the menu to choose live matches or replays, filter by player, and choose Ranked, Duels, or 4FFA. Recent results also have a queue filter. Use Back to return to the screen you opened the match from.
 
 2026-12-12 | More aggressive 4FFA bots
 Bots look for attacks and knockouts while adjusting their approach to weapon reach, useful bonuses, and the shrinking battlefield.

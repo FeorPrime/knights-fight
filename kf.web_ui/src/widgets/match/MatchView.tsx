@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { getBonusEffects } from './getBonusEffects';
-import { Link } from 'react-router-dom';
+import { WatchBackLink } from '@/shared/ui/WatchLink';
 import { matchApi, matchFighters, matchWinner, type MatchEventFrame, type MatchState } from '@/entities/match';
 import { API_ORIGIN } from '@/shared/api/client';
 import { createSSE } from '@/shared/lib/sse';
@@ -236,9 +236,7 @@ function MatchViewer({ matchId, embedded = false, autoPlayReplay = false, onMatc
         return (
             <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-8">
                 <p className="text-sm text-rose-600">This match could not be loaded.</p>
-                {!embedded && <Link to="/" className="text-sm text-blue-700 underline">
-                    Back to Watch
-                </Link>}
+                {!embedded && <WatchBackLink className="text-sm text-blue-700 underline" />}
             </section>
         );
     }
@@ -254,9 +252,7 @@ function MatchViewer({ matchId, embedded = false, autoPlayReplay = false, onMatc
                         Turn {state.turnNumber} · {state.status === 'InProgress' ? 'Live' : state.status}
                     </p>
                 </div>
-                {!embedded && <Link to="/" className="shrink-0 text-sm text-blue-700 underline">
-                    ← Back to Watch
-                </Link>}
+                {!embedded && <WatchBackLink className="shrink-0 text-sm text-blue-700 underline" />}
             </header>
 
             {finished && latestState && <p className="mb-3 font-semibold text-slate-800">
@@ -392,7 +388,7 @@ function MatchResultSplash({ state, embedded }: { state: MatchState; embedded: b
                 ) : (
                     <h2 className="mt-2 text-2xl font-black sm:mt-4 sm:text-4xl">Match finished</h2>
                 )}
-                {!embedded && <Link to="/" className="mt-3 inline-block sm:mt-6 text-sm text-amber-200 underline">Back to Watch</Link>}
+                {!embedded && <WatchBackLink className="mt-3 inline-block sm:mt-6 text-sm text-amber-200 underline" />}
             </section>
         </div>
     );
