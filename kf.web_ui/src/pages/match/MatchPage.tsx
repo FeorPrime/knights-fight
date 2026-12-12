@@ -1,46 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveMatches } from '@/entities/match';
 import { useTranslation } from '@/shared/lib/i18n';
 import { MatchView } from '@/widgets/match';
 
 export function MatchPage() {
     const { matchId } = useParams<{ matchId: string }>();
-    const { state } = useLocation();
-    if (matchId && state?.watchRandom === true) {
-        return <RandomMatch matchId={matchId} />;
-    }
     return <main><MatchView matchId={matchId} /></main>;
-}
-
-function RandomMatch({ matchId }: { matchId: string }) {
-    const navigate = useNavigate();
-    const { t } = useTranslation();
-    const { matches } = useLiveMatches();
-    const [endedMatchId, setEndedMatchId] = useState<string>();
-    const [readyMatchId, setReadyMatchId] = useState<string>();
-    const ready = readyMatchId === matchId;
-
-    useEffect(() => {
-        if (endedMatchId !== matchId) return;
-        const timer = window.setTimeout(() => setReadyMatchId(matchId), 5_000);
-        return () => window.clearTimeout(timer);
-    }, [endedMatchId, matchId]);
-
-    useEffect(() => {
-        if (!ready) return;
-        const candidates = matches?.filter(match => match.id !== matchId);
-        if (!candidates?.length) return;
-        const next = candidates[Math.floor(Math.random() * candidates.length)];
-        void navigate('/match/' + next.id, { replace: true, state: { watchRandom: true } });
-    }, [ready, matches, matchId, navigate]);
-
-    return <main>
-        {ready && <p role="status" className="mx-auto max-w-7xl px-4 pt-3">
-            {t('Waiting for another live match…', 'Ожидание следующего матча…')}
-        </p>}
-        <MatchView matchId={matchId} onMatchEnded={setEndedMatchId} />
-    </main>;
 }
 
 export function ChallengerWatchPage() {

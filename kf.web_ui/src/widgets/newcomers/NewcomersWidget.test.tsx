@@ -54,7 +54,8 @@ function namesOf(container: HTMLElement): string[] {
 
 const cleanups: (() => void)[] = [];
 
-async function renderWidget() {
+async function renderWidget(open = true) {
+    useViewStore.setState({ newcomersOpen: open });
     const container = document.createElement('div');
     document.body.appendChild(container);
 
@@ -75,27 +76,6 @@ async function renderWidget() {
     return { container, root, queryClient };
 }
 
-/**
- * jsdom has no matchMedia. Installing a mobile-matching one flips the widget
- * into its phone layout; deleting it restores the default (desktop) behavior.
- */
-function installMobileMatchMedia() {
-    window.matchMedia = ((query: string) => ({
-        matches: query === '(max-width: 767px)',
-        media: query,
-        onchange: null,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-        dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia;
-}
-
-function uninstallMatchMedia() {
-    delete (window as unknown as { matchMedia?: unknown }).matchMedia;
-}
-
 describe('recentOnlinePlayers', () => {
     it('sorts by latest activity and caps the online list at 15', () => {
         const players = Array.from({ length: 20 }, (_, i) => makeChallenger(i, 20 - i));
@@ -110,8 +90,6 @@ describe('NewcomersWidget', () => {
     beforeEach(() => {
         globalThis.IS_REACT_ACT_ENVIRONMENT = true;
         vi.useFakeTimers();
-        // The store is module-global — a previous test may have hidden the panel.
-        useViewStore.setState({ newcomersOpen: true });
         list.mockReset();
 
     });
@@ -119,7 +97,6 @@ describe('NewcomersWidget', () => {
     afterEach(() => {
         act(() => { cleanups.splice(0).forEach((cleanup) => cleanup()); });
         vi.useRealTimers();
-        uninstallMatchMedia();
         document.body.innerHTML = '';
     });
 
@@ -183,63 +160,25 @@ describe('NewcomersWidget', () => {
         expect(namesOf(container)).toEqual([]);
     });
 
-    it('hides the panel when the hide button is clicked and pops it back from the chip', async () => {
-        list.mockResolvedValue(makePage([]));
-        const { container } = await renderWidget();
-
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(0);
-        });
-
-        const panel = container.querySelector('aside[aria-label="Online players"]');
-        expect(panel).not.toBeNull();
-        expect(panel?.className).toContain('translate-x-0');
-
-        await act(async () => {
-            container.querySelector<HTMLButtonElement>('[aria-label="Hide online players"]')?.click();
-        });
-
-        expect(panel?.className).toContain('translate-x-full');
-        expect(panel?.getAttribute('aria-hidden')).toBe('true');
-        const chip = container.querySelector('[aria-label="Show online players"]');
-        expect(chip).not.toBeNull();
-
-        await act(async () => {
-            (chip as HTMLButtonElement)?.click();
-        });
-
-        expect(panel?.className).toContain('translate-x-0');
-        expect(container.querySelector('[aria-label="Show online players"]')).toBeNull();
-    });
-
-    it('starts collapsed on mobile and opens a slide-over from the floating button', async () => {
-        installMobileMatchMedia();
+    it('starts collapsed and fetches players when the floating button opens', async () => {
         list.mockResolvedValue(makePage([makeChallenger(1, 1)]));
-        const { container } = await renderWidget();
+        const { container } = await renderWidget(false);
+        const panel = container.querySelector('aside')!;
+        const button = container.querySelector('button')!;
+        expect(panel.hidden).toBe(true);
+        expect(button.getAttribute('aria-expanded')).toBe('false');
+        expect(list).not.toHaveBeenCalled();
+
+        await act(async () => { button.click(); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(panel.hidden).toBe(false);
+        expect(button.getAttribute('aria-expanded')).toBe('true');
+        expect(namesOf(container)).toEqual(['Knight_1']);
 
         await act(async () => {
-            await vi.advanceTimersByTimeAsync(0);
+            button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         });
-
-        // Nothing covers the page: no dialog and no permanent panel — only the FAB.
-        expect(container.querySelector('[role="dialog"]')).toBeNull();
-        expect(container.querySelector('aside')).toBeNull();
-        const fab = container.querySelector('[aria-label="Show online players"]');
-        expect(fab).not.toBeNull();
-
-        await act(async () => {
-            (fab as HTMLButtonElement)?.click();
-        });
-
-        const dialog = container.querySelector('[role="dialog"]');
-        expect(dialog).not.toBeNull();
-        expect(namesOf(container)).toContain('Knight_1');
-
-        // The backdrop (the aside's previous sibling) closes the slide-over again.
-        await act(async () => {
-            (dialog?.previousElementSibling as HTMLElement)?.click();
-        });
-        expect(container.querySelector('[role="dialog"]')).toBeNull();
-        expect(container.querySelector('[aria-label="Show online players"]')).not.toBeNull();
+        expect(panel.hidden).toBe(true);
+        expect(document.activeElement).toBe(button);
     });
 });

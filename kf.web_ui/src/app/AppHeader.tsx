@@ -5,6 +5,7 @@ import { Link, NavLink } from 'react-router-dom';
 
 const primary = [
     { to: '/', label: viewLabels.watch },
+    { to: '/watch/random', label: ['Watch random', 'Случайный матч'] },
     { to: '/leaderboard', label: viewLabels.leaderboard },
     { to: '/lobby', label: viewLabels.lobby },
 ];

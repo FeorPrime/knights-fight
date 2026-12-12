@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { MatchState } from '@/entities/match';
 import { Board } from './Board';
+import { movementTraces, type MovementTrace } from './movementTraces';
 
 declare global {
     // eslint-disable-next-line no-var
@@ -11,7 +12,7 @@ declare global {
 
 const roots: ReturnType<typeof createRoot>[] = [];
 
-async function renderBoard(state: MatchState) {
+async function renderBoard(state: MatchState, traces?: MovementTrace[]) {
     const container = document.createElement('div');
     document.body.appendChild(container);
 
@@ -19,7 +20,7 @@ async function renderBoard(state: MatchState) {
     roots.push(root);
 
     await act(async () => {
-        root.render(<Board state={state} />);
+        root.render(<Board state={state} traces={traces} />);
     });
 
     return container;
@@ -85,6 +86,23 @@ describe('Board', () => {
 
         expect(alice?.textContent).toContain('A');
         expect(bob?.textContent).toContain('B');
+    });
+
+    it('retains movement traces through elimination and respects the replay turn', async () => {
+        const initial = state({ turnNumber: 0 });
+        const defeated = state({ fighter1: { ...fighter('Alice', 3, 1), isAlive: false } });
+        const frames = [
+            { matchId: 'match-1', kind: 'state' as const, turnNumber: 0, state: initial, events: [] },
+            { matchId: 'match-1', kind: 'turn' as const, turnNumber: 1, state: defeated, events: [
+                { eventType: 'Moved', description: 'Alice moved', subjectId: 'Alice', position: { x: 3, y: 1 }, value: 2 },
+            ] },
+        ];
+        expect(movementTraces(frames, 0)).toEqual([]);
+        const container = await renderBoard(defeated, movementTraces(frames, 1));
+        expect(container.querySelector('[data-token="Alice"]')).toBeNull();
+        expect(container.querySelector('[data-token="Bob"]')).not.toBeNull();
+        expect(container.querySelector('[data-cell="2,1"] [data-trace="Alice"]')).not.toBeNull();
+        expect(container.querySelector('[data-cell="3,1"] [data-trace="Alice"]')).not.toBeNull();
     });
 
     it('dims the squares outside the current bounds', async () => {

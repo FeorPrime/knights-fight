@@ -1,8 +1,12 @@
 using Kf.Sdk;
 using KnightFight.Game.Common;
 using KnightFight.Game.Engine;
+using KnightFight.Game.Weapons;
+using BoardPosition = KnightFight.Game.Common.Position;
 using Position = Kf.Sdk.Position;
 using Direction = Kf.Sdk.Direction;
+using MainWeapon = Kf.Sdk.MainWeapon;
+using OffhandItem = Kf.Sdk.OffhandItem;
 using EngineAction = KnightFight.Game.Actions.GameAction;
 using EngineBonus = KnightFight.Game.Bonuses.BonusType;
 using EngineFighter = KnightFight.Game.Entities.Fighter;
@@ -38,40 +42,95 @@ internal static class TurnSimulator
             return Command.HitMain;
         }
 
-        return FreeForAllActions.Select(action => (Action: action, Score: FreeForAllActions.Min(response =>
+        return FreeForAllActions.MaxBy(action =>
+        {
+            var scores = new List<double>();
+            for (var response = 0; response < FreeForAllActions.Length; response++)
+            {
+                scores.Add(Evaluate(action, response, mixed: false));
+                if (opponents.Length > 1) scores.Add(Evaluate(action, response, mixed: true));
+            }
+            return scores.Average() * 0.75 + scores.Min() * 0.25;
+        });
+
+        double Evaluate(Command? action, int response, bool mixed)
         {
             var game = new KnightFight.Game.Engine.Game(roster.Select(fighter => new FighterEntry(fighter.Id, fighter.Name)).ToArray(),
                 config: new GameConfig { InitialBounds = bounds, TurnsPerShrink = int.MaxValue },
                 restoredBonuses: RestoreBonuses(state));
             for (var slot = 0; slot < roster.Count; slot++) CopyFighter(roster[slot], game.Fighters[slot]);
             game.EnqueueAction(self.Id, Action(action));
-            foreach (var opponent in opponents) game.EnqueueAction(opponent.Id, Action(response));
+            for (var index = 0; index < opponents.Length; index++)
+            {
+                var command = FreeForAllActions[(response + (mixed ? index * 2 : 0)) % FreeForAllActions.Length];
+                game.EnqueueAction(opponents[index].Id, Action(command));
+            }
             var snapshot = game.CalculateTurn().StateAfterTurn;
             var mine = snapshot.Fighters.Single(fighter => fighter.Id == self.Id);
-            if (!mine.IsAlive) return -1000.0;
-            var outsidePenalty = nextBounds.Contains(mine.Position) ? 0 : mine.HitPoints == 1 ? 1000 : 60;
-            var inflicted = opponents.Sum(opponent => opponent.HitPoints - snapshot.Fighters.Single(fighter => fighter.Id == opponent.Id).HitPoints);
-            var centerDistance = Math.Abs(mine.Position.X - (bounds.MinX + bounds.MaxX) / 2.0) +
-                Math.Abs(mine.Position.Y - (bounds.MinY + bounds.MaxY) / 2.0);
-            var threatDistance = snapshot.Fighters.Where(fighter => fighter.Id != self.Id && fighter.IsAlive)
-                .Select(fighter => mine.Position.ChebyshevDistance(fighter.Position)).DefaultIfEmpty(0).Min();
-            var headingDistance = ProjectedCenterDistance(mine.Position, mine.Direction, Command.Move, nextBounds);
-            var score = mine.HitPoints * 20 + inflicted * 15 - outsidePenalty - centerDistance - threatDistance * 0.1
-                - headingDistance * 0.25;
-            return score + (strategy switch
+            if (!mine.IsAlive) return -250;
+            // The engine cannot shrink the simulated board below its four-player spawn size.
+            var outsidePenalty = nextBounds.Contains(mine.Position) ? 0 : mine.HitPoints == 1 ? 150 : 32;
+            var rivals = snapshot.Fighters.Where(fighter => fighter.Id != self.Id && fighter.IsAlive).ToArray();
+            var inflicted = opponents.Sum(opponent =>
             {
-                Strategy.Duel => inflicted * 10 - threatDistance * 3,
-                Strategy.Center => -centerDistance * 4,
-                Strategy.Flank => threatDistance * 2 + mine.HitPoints * 5,
-                Strategy.BonusThenCenter => state.Bonuses
-                    .Where(bonus => !bonus.IsCollected && !bonus.IsDestroyed &&
-                        nextBounds.Contains(new(bonus.Position.X, bonus.Position.Y)))
-                    .Select(bonus => 16 - 2.0 * mine.Position.ChebyshevDistance(new(bonus.Position.X, bonus.Position.Y)))
-                    .Append(0).Max() - centerDistance,
-                _ => 0
+                var after = snapshot.Fighters.Single(fighter => fighter.Id == opponent.Id);
+                return Math.Max(0, opponent.HitPoints - after.HitPoints) + (after.IsAlive ? 0 : 2);
             });
-        }))).OrderByDescending(choice => choice.Score).First().Action;
+            var centerDistance = Math.Abs(mine.Position.X - (nextBounds.MinX + nextBounds.MaxX) / 2.0) +
+                Math.Abs(mine.Position.Y - (nextBounds.MinY + nextBounds.MaxY) / 2.0);
+            var movement = mine.ActiveBonuses.Contains(EngineBonus.Reverse) ? mine.Direction.Opposite() : mine.Direction;
+            var projected = mine.Position.Move(movement, mine.ActiveBonuses.Contains(EngineBonus.Horse) ? 2 : 1);
+            var attackDistance = AttackDistance(mine, mine.Position, rivals);
+            var approach = nextBounds.Contains(projected)
+                ? Math.Min(attackDistance, AttackDistance(mine, projected, rivals) + 1)
+                : attackDistance;
+            var pursuit = -approach * (strategy == Strategy.Duel ? 6 : 4);
+            var pickup = snapshot.Bonuses
+                .Where(bonus => !bonus.IsCollected && !bonus.IsDestroyed && nextBounds.Contains(bonus.Position))
+                .Select(bonus => BonusValue(bonus.Type, mine, rivals.Length) - 2.0 *
+                    Math.Min(mine.Position.ChebyshevDistance(bonus.Position), projected.ChebyshevDistance(bonus.Position) + 1))
+                .Append(0).Max();
+            var collected = mine.ActiveBonuses.Except(self.ActiveBonuses
+                .Select(bonus => Enum.TryParse<EngineBonus>(bonus, true, out var parsed) ? parsed : (EngineBonus)(-1)))
+                .Sum(bonus => BonusValue(bonus, mine, rivals.Length));
+            var edgePressure = rivals.Count(rival => !nextBounds.Contains(rival.Position)) * 12;
+            var recovery = nextBounds.Contains(mine.Position) ? 0 :
+                ProjectedCenterDistance(mine.Position, movement, null, nextBounds) * 8;
+            return mine.HitPoints * 18 + inflicted * 26 + pursuit + edgePressure - outsidePenalty - recovery
+                - centerDistance * (strategy == Strategy.Center ? 5 : 1.3)
+                + (pickup + collected) * (strategy is Strategy.BonusThenCenter or Strategy.BonusThenDuel ? 1.7 : 1)
+                + (strategy == Strategy.Flank ? mine.HitPoints * 6 - attackDistance : 0)
+                + (action is Command.HitMain ? 0.2 : 0);
+        }
     }
+
+    private static int AttackDistance(FighterSnapshot fighter, BoardPosition origin, FighterSnapshot[] rivals)
+    {
+        if (rivals.Length == 0) return 0;
+        var direction = fighter.Direction;
+        if (fighter.MainWeapon == EngineWeapon.Bow)
+        {
+            var target = rivals.MinBy(rival => origin.ChebyshevDistance(rival.Position))!.Position;
+            var dx = target.X - origin.X;
+            var dy = target.Y - origin.Y;
+            direction = Math.Abs(dx) >= Math.Abs(dy)
+                ? (dx >= 0 ? EngineDirection.East : EngineDirection.West)
+                : (dy >= 0 ? EngineDirection.South : EngineDirection.North);
+        }
+        return fighter.MainWeapon.GetTargetPositions(origin, direction)
+            .Min(square => rivals.Min(rival => square.ChebyshevDistance(rival.Position)));
+    }
+
+    private static int BonusValue(EngineBonus bonus, FighterSnapshot fighter, int opponents) => bonus switch
+    {
+        EngineBonus.Heart => 12,
+        EngineBonus.Horse => 8,
+        EngineBonus.Ring => fighter.MainWeapon == EngineWeapon.Sword ? 4 : 11,
+        EngineBonus.Bolt => 9,
+        EngineBonus.Storm => fighter.HitPoints > 2 ? opponents * 3 : -8,
+        EngineBonus.Tp => 2,
+        _ => -4,
+    };
 
     private static double ProjectedCenterDistance(KnightFight.Game.Common.Position position,
         EngineDirection direction, Command? action, KnightFight.Game.Common.BoardBounds bounds)

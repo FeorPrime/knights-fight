@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { HTTPError } from 'ky';
 import { useState } from 'react';
-import { MiniTrend } from '@/shared/ui/MiniTrend';
+import { ResultHistoryChart } from '@/widgets/result-history';
 import { parsePeriod } from '@/shared/lib/statsPeriod';
 import { StatsPeriod } from '@/shared/ui/StatsPeriod';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -30,7 +30,6 @@ export function ChallengerPage() {
     });
 
     const notFound = error instanceof HTTPError && error.response.status === 404;
-    const trend = data?.trend;
     const { data: rating } = useQuery({
         queryKey: ['rating-history', challengerId, 30],
         queryFn: ({ signal }) => challengerApi.rating(challengerId, 30, signal),
@@ -64,10 +63,19 @@ export function ChallengerPage() {
                         </div>
                     </header>
                     <section className={panelClass}>
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <h2 className="text-lg font-semibold">Recent matches</h2>
+                        <header className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h2 className="text-lg font-semibold">Ranked results over time</h2>
+                                <p className="text-sm text-slate-500">
+                                    {period === 'all' ? 'Monthly' : period === '90d' ? 'Weekly' : 'Daily'} counts by UTC match start date.
+                                </p>
+                            </div>
                             <StatsPeriod value={period} onChange={(next) => setParams({ period: next })} />
-                        </div>
+                        </header>
+                        <ResultHistoryChart key={challengerId + period} points={data.trend ?? []} />
+                    </section>
+                    <section className={panelClass}>
+                        <h2 className="text-lg font-semibold">Recent matches</h2>
                         {data.matches.length === 0 ? (
                             <p className="mt-3 text-sm text-slate-500">No recorded matches yet.</p>
                         ) : (
@@ -112,12 +120,6 @@ export function ChallengerPage() {
                             </nav>
                         )}
                     </section>
-                    {trend && <div className="flex flex-wrap gap-4">
-                        {(['wins', 'losses', 'draws'] as const).map((metric) => (
-                            <MiniTrend key={metric} label={metric} points={trend.map(point =>
-                                ({ date: point.date, value: point[metric] }))} />
-                        ))}
-                    </div>}
                     <RatingHistoryWidget key={challengerId} challengerId={challengerId} />
                     <div className="grid gap-4 sm:grid-cols-2">
                         <OpponentCard title="Best Opponent" opponent={data.bestOpponent} empty="No recorded wins yet." />

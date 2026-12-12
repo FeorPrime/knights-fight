@@ -5,6 +5,8 @@ import { AppHeader } from './AppHeader';
 import { MainPage } from '@/pages/main/MainPage';
 import { ChallengerPage } from '@/pages/challenger/ChallengerPage';
 import { ChallengerWatchPage, MatchPage } from '@/pages/match/MatchPage';
+import { NewcomersWidget } from '@/widgets/newcomers';
+import { RandomWatchPage } from '@/pages/match/RandomWatchPage';
 
 export function AppRoutes() {
     useDocumentLanguage();
@@ -19,6 +21,7 @@ export function AppRoutes() {
             <Route path="/news" element={<MainPage view="news" />} />
             <Route path="/challenger/:challengerId" element={<ChallengerPage />} />
             <Route path="/match/:matchId" element={<MatchPage />} />
+            <Route path="/watch/random" element={<RandomWatchPage />} />
             <Route path="/watch/challenger" element={<ChallengerWatchPage />} />
             <Route path="*" element={<main className="mx-auto max-w-7xl p-6">
                 <h1 className="text-2xl font-bold">{t('Page not found', 'Страница не найдена')}</h1>
@@ -35,6 +38,7 @@ export default function App() {
                 <div className="min-h-screen bg-slate-50 text-slate-900">
                     <AppHeader />
                     <AppRoutes />
+                    <NewcomersWidget />
                 </div>
             </BrowserRouter>
         </Providers>

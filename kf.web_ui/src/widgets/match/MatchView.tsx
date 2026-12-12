@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { getBonusEffects } from './getBonusEffects';
 import { Link } from 'react-router-dom';
 import { matchApi, matchFighters, matchWinner, type MatchEventFrame, type MatchState } from '@/entities/match';
 import { API_ORIGIN } from '@/shared/api/client';
 import { createSSE } from '@/shared/lib/sse';
+import { movementTraces } from './movementTraces';
 import { Board } from './Board';
 import { EventFeed, type MatchFeedEntry } from './EventFeed';
 import { MatchHud } from './MatchHud';
@@ -20,6 +21,7 @@ const MATCH_FEED_LIMIT = 100;
 type MatchViewProps = {
     matchId: string | undefined;
     embedded?: boolean;
+    autoPlayReplay?: boolean;
     onMatchEnded?: (matchId: string) => void;
 };
 
@@ -29,7 +31,7 @@ export function MatchView(props: MatchViewProps) {
     return <MatchViewer key={props.matchId} {...props} fullscreen={fullscreen} onToggleFullscreen={onToggleFullscreen} />;
 }
 
-function MatchViewer({ matchId, embedded = false, onMatchEnded, fullscreen, onToggleFullscreen }: MatchViewProps & {
+function MatchViewer({ matchId, embedded = false, autoPlayReplay = false, onMatchEnded, fullscreen, onToggleFullscreen }: MatchViewProps & {
     fullscreen: boolean;
     onToggleFullscreen: () => void;
 }) {
@@ -61,6 +63,7 @@ function MatchViewer({ matchId, embedded = false, onMatchEnded, fullscreen, onTo
     });
     // The feed keeps the events of every turn, newest first. A turn resolves every
     // 500 ms, so a feed that only held the latest turn would be unreadable.
+    const [liveTurns, setLiveTurns] = useState<MatchEventFrame[]>([]);
     const [feed, setFeed] = useState<{ matchId: string; entries: MatchFeedEntry[] }>({
         matchId: '',
         entries: [],
@@ -96,6 +99,9 @@ function MatchViewer({ matchId, embedded = false, onMatchEnded, fullscreen, onTo
                     previous: current.matchId === matchId && next.kind === 'turn' &&
                         current.frame?.turnNumber === next.turnNumber - 1 ? current.frame : null,
                 }));
+                setLiveTurns(current => current.at(-1)?.turnNumber === next.turnNumber
+                    ? (next.kind === 'turn' ? [...current.slice(0, -1), next] : current)
+                    : [...current, next]);
                 setFeed((previous) => ({
                     matchId,
                     entries: [
@@ -129,31 +135,48 @@ function MatchViewer({ matchId, embedded = false, onMatchEnded, fullscreen, onTo
     const showResultSplash = cursor === undefined && finished && observedProgress.matchId === matchId && observedProgress.wasInProgress;
 
     useEffect(() => {
-        if (archived && matchId) onMatchEnded?.(matchId);
-    }, [archived, matchId, onMatchEnded]);
+        if (archived && matchId && !autoPlayReplay) onMatchEnded?.(matchId);
+    }, [archived, matchId, autoPlayReplay, onMatchEnded]);
 
-    useEffect(() => {
-        if (matchId && latestState?.status === 'InProgress') {
-            setObservedProgress((previous) => previous.matchId === matchId && previous.wasInProgress
-                ? previous
-                : { matchId, wasInProgress: true });
-        }
-    }, [matchId, latestState]);
+    if (matchId && latestState?.status === 'InProgress' && !observedProgress.wasInProgress) {
+        setObservedProgress({ matchId, wasInProgress: true });
+    }
 
     const history = useQuery({
         queryKey: ['match', matchId, 'history'],
         queryFn: () => matchApi.getHistory(matchId ?? ''),
-        enabled: Boolean(matchId) && archived,
+        enabled: Boolean(matchId) && Boolean(latestState),
         retry: false,
         // The final SSE frame may arrive before its database write completes.
         refetchInterval: (query) => query.state.status !== 'error' &&
-            finished && (query.state.data?.at(-1)?.turnNumber ?? 0) < (latestState?.turnNumber ?? 0) ? 2_000 : false,
+            (finished || (!archived && (frame?.turnNumber ?? 0) < (latestState?.turnNumber ?? 0))) &&
+            (query.state.data?.at(-1)?.turnNumber ?? 0) < (latestState?.turnNumber ?? 0) ? 2_000 : false,
     });
 
-    const finalIndex = (history.data?.length ?? 0) - 1;
+    const finalIndex = archived ? (history.data?.length ?? 0) - 1 : -1;
+    const [autoStarted, setAutoStarted] = useState(false);
+    useEffect(() => {
+        if (!autoPlayReplay || !archived || autoStarted || !matchId || (!history.isSuccess && !history.isError)) return;
+        const timer = window.setTimeout(() => {
+            setAutoStarted(true);
+            if (finalIndex > 0) {
+                setCursor(0);
+                setPlaying(true);
+            } else {
+                onMatchEnded?.(matchId);
+            }
+        }, 0);
+        return () => window.clearTimeout(timer);
+    }, [autoPlayReplay, archived, autoStarted, history.isSuccess, history.isError, finalIndex, matchId, onMatchEnded]);
+
     const visibleIndex = Math.min(cursor ?? finalIndex, finalIndex);
     const replayFrame = cursor === undefined ? undefined : history.data?.[visibleIndex];
     const state: MatchState | undefined = replayFrame?.state ?? latestState;
+    const traces = useMemo(() => {
+        const frames = new Map(liveTurns.map(frame => [frame.turnNumber, frame]));
+        for (const turn of history.data ?? []) frames.set(turn.turnNumber, turn);
+        return movementTraces([...frames.values()].sort((a, b) => a.turnNumber - b.turnNumber), state?.turnNumber ?? 0);
+    }, [history.data, liveTurns, state?.turnNumber]);
     const previousState = replayFrame
         ? sequential && visibleIndex > 0 && history.data?.[visibleIndex - 1]?.turnNumber === replayFrame.turnNumber - 1
             ? history.data[visibleIndex - 1]?.state : undefined
@@ -164,10 +187,13 @@ function MatchViewer({ matchId, embedded = false, onMatchEnded, fullscreen, onTo
         const timer = window.setTimeout(() => {
             setSequential(true);
             setCursor(cursor + 1);
-            if (cursor + 1 === finalIndex) setPlaying(false);
+            if (cursor + 1 === finalIndex) {
+                setPlaying(false);
+                if (autoPlayReplay && matchId) onMatchEnded?.(matchId);
+            }
         }, 500 / speed);
         return () => window.clearTimeout(timer);
-    }, [cursor, finalIndex, playing, speed]);
+    }, [cursor, finalIndex, playing, speed, autoPlayReplay, matchId, onMatchEnded]);
 
     const seek = (index: number) => {
         setPlaying(false);
@@ -257,6 +283,7 @@ function MatchViewer({ matchId, embedded = false, onMatchEnded, fullscreen, onTo
                                     state={state}
                                     previousState={previousState}
                                     attackedSquares={attackedSquares ?? []}
+                                    traces={traces}
                                     events={boardFrame?.events ?? []}
                                     bonusEffects={bonusEffects}
                                     reducedMotion={reducedMotion}
@@ -272,7 +299,7 @@ function MatchViewer({ matchId, embedded = false, onMatchEnded, fullscreen, onTo
                                     onClick={onToggleFullscreen}>Exit fullscreen</button>}
                                 {rendererFailed && <p className="mb-2 text-xs text-slate-500">3D rendering is unavailable on this device. The 2D board is shown.</p>}
                                 <div className={fullscreen ? 'aspect-square h-[min(90vh,90vw)] w-[min(90vh,90vw)]' : 'w-full'}>
-                                    <Board state={state} attackedSquares={attackedSquares} bonusEffects={bonusEffects} />
+                                    <Board state={state} traces={traces} attackedSquares={attackedSquares} bonusEffects={bonusEffects} />
                                 </div>
                             </>
                         )}
