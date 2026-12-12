@@ -15,6 +15,7 @@ SDK предоставляет операции протокола, из кот�
 |---|---|
 | [Быстрый старт](getting-started.ru.md) | Сборка и подключение библиотеки, порты, запуск тестов |
 | [Сборка из исходного кода](build-from-source.ru.md) | Сборка SDK из ZIP-архива под macOS, Windows и Linux |
+| [Сборка из исходников](build-from-source.ru.md) | Сборка и установка SDK на macOS, Windows и Linux |
 | [Фасад клиента](client.ru.md) | **\x60kf::Client\x60**: вход, лобби, матч и команды |
 | [Конфигурация](configuration.ru.md) | \x60kf::Config\x60: базовый URL API и адреса конечных точек |
 | [Ошибки](errors.ru.md) | \x60kf::Error\x60, \x60kf::Result<T>\x60 и коды ошибок |

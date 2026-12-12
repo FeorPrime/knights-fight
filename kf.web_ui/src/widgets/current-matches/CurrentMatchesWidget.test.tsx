@@ -4,13 +4,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CurrentMatchesWidget } from './CurrentMatchesWidget';
-import { ChallengerWatchPage } from '@/pages/match/MatchPage';
+import { ChallengerWatchPage, MatchPage } from '@/pages/match/MatchPage';
 import { WatchBackLink } from '@/shared/ui/WatchLink';
 import { RandomWatchPage } from '@/pages/match/RandomWatchPage';
 
 vi.mock('@/widgets/match', () => ({
-    MatchView: ({ matchId, onMatchEnded }: { matchId: string; onMatchEnded?: (id: string) => void }) => (
-        <button onClick={() => onMatchEnded?.(matchId)}>Viewing {matchId}</button>
+    MatchView: ({ matchId, onMatchEnded, onLiveMatchEnded }: {
+        matchId: string;
+        onMatchEnded?: (id: string) => void;
+        onLiveMatchEnded?: (id: string) => void;
+    }) => (
+        <button onClick={() => (onMatchEnded ?? onLiveMatchEnded)?.(matchId)}>Viewing {matchId}</button>
     ),
 }));
 
@@ -134,7 +138,34 @@ describe('match views', () => {
         client.clear();
     });
 
-    it('waits for the chosen challenger and follows their next match', async () => {
+    it('advances a directly opened live match after five seconds and keeps the return location', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('EventSource', class { close() {} });
+        const client = new QueryClient();
+        client.setQueryData(['matches'], liveMatches);
+        const container = document.createElement('div');
+        const root = createRoot(container);
+        await act(async () => root.render(<QueryClientProvider client={client}>
+            <MemoryRouter initialEntries={['/lobby', { pathname: '/match/0', state: { watchFrom: '/lobby' } }]}>
+                <Routes>
+                    <Route path="/lobby" element={<p>Lobby screen</p>} />
+                    <Route path="/match/:matchId" element={<><WatchBackLink /><MatchPage /></>} />
+                </Routes>
+            </MemoryRouter>
+        </QueryClientProvider>));
+        await act(async () => container.querySelector('button')?.click());
+        await act(async () => vi.advanceTimersByTime(4_999));
+        expect(container.textContent).toContain('Viewing 0');
+        await act(async () => vi.advanceTimersByTime(1));
+        expect(container.textContent).toContain('Viewing 1');
+        await act(async () => container.querySelector('a')?.click());
+        expect(container.textContent).toContain('Lobby screen');
+        await act(async () => root.unmount());
+        client.clear();
+    });
+
+    it('waits five seconds before following the challenger into their next match', async () => {
+        vi.useFakeTimers();
         let deliver: ((matches: unknown) => void) | undefined;
         vi.stubGlobal('EventSource', class {
             onmessage: ((event: { data: string }) => void) | null = null;
@@ -163,6 +194,9 @@ describe('match views', () => {
         await act(async () => deliver?.([liveMatches[1], {
             ...liveMatches[0], id: '4ffa', challenger1: 'Other', fighters: [{ name: 'Fighter 0' }],
         }]));
+        await act(async () => vi.advanceTimersByTime(4_999));
+        expect(container.textContent).toContain('Viewing 0');
+        await act(async () => vi.advanceTimersByTime(1));
         expect(container.textContent).toContain('Viewing 4ffa');
         await act(async () => root.unmount());
         client.clear();

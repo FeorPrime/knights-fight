@@ -63,7 +63,7 @@ jobs:
           check_image bot .dockerignore kf.bot kf.game kf.sdk/CMakeLists.txt kf.sdk/cmake \
             kf.sdk/include kf.sdk/src kf.sdk/wrappers/dotnet/Kf.Sdk
           check_image web kf.web_ui kf.sdk/CMakeLists.txt kf.sdk/cmake kf.sdk/include \
-            kf.sdk/src kf.sdk/tests kf.sdk/docs
+            kf.sdk/src kf.sdk/tests kf.sdk/docs kf.sdk/wrappers
 
       - name: Publish API image
         id: api
