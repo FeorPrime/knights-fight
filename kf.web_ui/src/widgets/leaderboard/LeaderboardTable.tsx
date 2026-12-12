@@ -1,3 +1,4 @@
+import { WatchLink } from '@/shared/ui/WatchLink';
 import type { RankedChallenger } from '@/entities/ranked-challenger';
 import { cn } from '@/shared/lib/cn';
 
@@ -55,17 +56,17 @@ export function LeaderboardTable({ items, onSelect }: { items: RankedChallenger[
                     <div className="w-full flex flex-wrap items-center justify-between gap-3 sm:pl-12">
                         <div className="flex flex-wrap gap-1" aria-label={`Last 10 rated results for ${c.name}, oldest first`}>
                             {c.recentResults.length === 0 && <span className="text-xs text-slate-400">No rated results</span>}
-                            {c.recentResults.map(result => <a key={result.matchId} href={`/match/${result.matchId}`}
+                            {c.recentResults.map(result => <WatchLink key={result.matchId} to={`/match/${result.matchId}`}
                                 title={`${result.result} · ${new Date(result.startedAt).toLocaleString()}`}
                                 aria-label={`${result.result} on ${new Date(result.startedAt).toLocaleString()}`}
                                 className={cn('rounded px-1.5 py-0.5 text-xs font-semibold',
                                     result.result === 'Win' ? 'bg-emerald-100 text-emerald-800'
                                         : result.result === 'Loss' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700')}>
                                 {result.result[0]}
-                            </a>)}
+                            </WatchLink>)}
                         </div>
                         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                            {c.status === 'fighting' && c.matchId ? <a className="font-medium text-indigo-700 underline" href={`/match/${c.matchId}`}>Fighting · Watch</a>
+                            {c.status === 'fighting' && c.matchId ? <WatchLink className="font-medium text-indigo-700 underline" to={`/match/${c.matchId}`}>Fighting · Watch</WatchLink>
                                 : <span>{c.status === 'queued' ? 'Queued' : c.status === 'connected' ? 'Connected' : 'Not in lobby'}</span>}
                             {c.lastActive && <span>Seen {new Date(c.lastActive).toLocaleString()}</span>}
                             {c.lastPlayedAt && <span>Last rated match {new Date(c.lastPlayedAt).toLocaleString()}</span>}

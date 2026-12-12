@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { API_ORIGIN } from '@/shared/api/client';
 import { createSSE } from '@/shared/lib/sse';
 import { matchApi } from './api';
@@ -21,7 +21,7 @@ export function useLiveMatches() {
         void refetch();
     }, () => setInterrupted(true)), [refetch]);
 
-    const matches = (interrupted ? data ?? snapshot : snapshot ?? data)
-        ?.filter(match => match.status === 'InProgress');
-    return { matches, interrupted, isError, refetch };
+    const liveSource = interrupted ? data ?? snapshot : snapshot ?? data;
+    const matches = useMemo(() => liveSource?.filter(match => match.status === 'InProgress'), [liveSource]);
+    return { matches, allMatches: data, interrupted, isError, refetch };
 }

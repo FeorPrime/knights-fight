@@ -12,7 +12,7 @@ type ViewStore = {
 export const useViewStore = create<ViewStore>((set) => ({
     activeView: 'leaderboard',
     setActiveView: (view) => set({ activeView: view }),
-    newcomersOpen: true,
+    newcomersOpen: false,
     setNewcomersOpen: (open) => set({ newcomersOpen: open }),
 }));
 

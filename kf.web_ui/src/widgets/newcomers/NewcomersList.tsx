@@ -6,7 +6,7 @@ export function NewcomersList({ items }: { items: LobbyPlayer[] }) {
     }
 
     return (
-        <ul className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
+        <ul className="divide-y divide-slate-100">
             {items.map((c) => (
                 <li
                     key={c.name}

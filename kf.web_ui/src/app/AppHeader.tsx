@@ -1,3 +1,4 @@
+import { WatchLink } from '@/shared/ui/WatchLink';
 import { setLanguage, useTranslation, viewLabels } from '@/shared/lib/i18n';
 import { ApiStatus } from '@/widgets/api-status';
 import { ThemeSelect } from '@/shared/ui/ThemeSelect';
@@ -43,6 +44,9 @@ export function AppHeader() {
                             {t(label[0], label[1])}
                         </NavLink>
                     ))}
+                    <WatchLink to="/watch/random" className="rounded-md px-3 py-2 text-sm font-semibold hover:bg-slate-100">
+                        {t('Watch random', 'Случайный матч')}
+                    </WatchLink>
                 </nav>
                 <nav aria-label={t('Resources', 'Ресурсы')} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
                     {secondary.map(({ to, label }) => (

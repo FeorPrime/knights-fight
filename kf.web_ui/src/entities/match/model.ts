@@ -85,3 +85,8 @@ export type MatchEventFrame = {
     events: MatchEvent[];
     state: MatchState;
 };
+
+export function matchQueue(match: MatchSummary) {
+    if ((match.fighters?.length ?? 0) === 4) return '4ffa';
+    return match.isUnranked ? 'duels' : 'ranked';
+}

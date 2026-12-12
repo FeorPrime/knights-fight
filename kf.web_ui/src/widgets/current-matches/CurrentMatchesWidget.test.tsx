@@ -3,8 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CurrentMatchesWidget, WatchMatchesWidget } from './CurrentMatchesWidget';
-import { ChallengerWatchPage, MatchPage } from '@/pages/match/MatchPage';
+import { CurrentMatchesWidget } from './CurrentMatchesWidget';
+import { ChallengerWatchPage } from '@/pages/match/MatchPage';
+import { WatchBackLink } from '@/shared/ui/WatchLink';
+import { RandomWatchPage } from '@/pages/match/RandomWatchPage';
 
 vi.mock('@/widgets/match', () => ({
     MatchView: ({ matchId, onMatchEnded }: { matchId: string; onMatchEnded?: (id: string) => void }) => (
@@ -36,51 +38,56 @@ describe('match views', () => {
         client.clear();
     });
 
-    it.each([false, true])('opens a live match after selecting Watch random (wait first: %s)', async (waitFirst) => {
-        let deliver: ((matches: unknown) => void) | undefined;
-        const close = vi.fn();
-        vi.stubGlobal('EventSource', class {
-            onmessage: ((event: { data: string }) => void) | null = null;
-            close = close;
-            constructor() {
-                deliver = (snapshot) => this.onmessage?.({ data: JSON.stringify(snapshot) });
-            }
-        });
+    it('returns from a replay to the filtered page of recent results', async () => {
         globalThis.IS_REACT_ACT_ENVIRONMENT = true;
         const client = new QueryClient();
         client.setQueryData(['matches'], matches);
         const container = document.createElement('div');
         const root = createRoot(container);
-        await act(async () => root.render(
-            <QueryClientProvider client={client}>
-                <MemoryRouter>
-                    <Routes>
-                        <Route path="/" element={<WatchMatchesWidget />} />
-                        <Route path="/match/:matchId" element={<MatchPage />} />
-                    </Routes>
-                </MemoryRouter>
-            </QueryClientProvider>,
-        ));
-        await act(async () => deliver?.([]));
-        expect(container.querySelector('h2')?.textContent).toBe('Recent results');
-        expect(container.querySelector('a[href="/match/0"]')?.textContent).toContain('Watch replay');
-        const random = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Watch random');
-        expect(random).toBeDefined();
-        if (waitFirst) {
-            await act(async () => random?.click());
-            expect(container.textContent).toContain('Waiting for a live match');
-            await act(async () => random?.click());
-            expect(container.textContent).not.toContain('Waiting for a live match');
-            await act(async () => random?.click());
-            await act(async () => deliver?.(liveMatches));
-        } else {
-            await act(async () => deliver?.(liveMatches));
-            expect(container.querySelector('h2')?.textContent).toBe('Live matches');
-            expect(container.querySelector('a[href="/match/0"]')?.textContent).toContain('Watch match');
-            await act(async () => random?.click());
-        }
-        expect(container.textContent).toMatch(/Viewing [01]/);
-        expect(close).toHaveBeenCalled();
+        await act(async () => root.render(<QueryClientProvider client={client}>
+            <MemoryRouter initialEntries={['/?queue=ranked&page=1']}>
+                <Routes>
+                    <Route path="/" element={<CurrentMatchesWidget />} />
+                    <Route path="/match/:matchId" element={<WatchBackLink />} />
+                </Routes>
+            </MemoryRouter>
+        </QueryClientProvider>));
+
+        await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/match/10"]')?.click());
+        const back = container.querySelector('a')!;
+        expect(back.getAttribute('href')).toBe('/?queue=ranked&page=1');
+        await act(async () => back.click());
+        expect(container.textContent).toContain('Page 2 of 2');
+        expect(container.querySelectorAll('select')[1].value).toBe('ranked');
+
+        await act(async () => root.unmount());
+        client.clear();
+    });
+
+    it('filters random broadcasts by player, queue and live or replay', async () => {
+        vi.stubGlobal('EventSource', class { close() {} });
+        globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+        const client = new QueryClient();
+        const roster = ['Alice', 'Bob', 'Carol', 'Drew'].map(name => ({ id: name, name }));
+        client.setQueryData(['matches'], [
+            liveMatches[0],
+            { ...liveMatches[1], id: 'live-ffa', fighters: roster, isUnranked: true },
+            { ...matches[0], id: 'replay-ffa', fighters: roster, isUnranked: true },
+        ]);
+        const container = document.createElement('div');
+        const root = createRoot(container);
+        await act(async () => root.render(<QueryClientProvider client={client}>
+            <MemoryRouter initialEntries={['/watch/random?player=Drew&queue=4ffa&kind=replay']}>
+                <RandomWatchPage />
+            </MemoryRouter>
+        </QueryClientProvider>));
+        await vi.waitFor(() => expect(container.textContent).toContain('Viewing replay-ffa'));
+        await act(async () => {
+            const kind = container.querySelector('select')!;
+            kind.value = 'live';
+            kind.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await vi.waitFor(() => expect(container.textContent).toContain('Viewing live-ffa'));
         await act(async () => root.unmount());
         client.clear();
     });
@@ -97,30 +104,31 @@ describe('match views', () => {
         });
         globalThis.IS_REACT_ACT_ENVIRONMENT = true;
         const client = new QueryClient();
-        client.setQueryData(['matches'], liveMatches);
+        client.setQueryData(['matches'], [liveMatches[0]]);
         const container = document.createElement('div');
         const root = createRoot(container);
         await act(async () => root.render(
             <QueryClientProvider client={client}>
-                <MemoryRouter initialEntries={[{ pathname: '/match/0', state: { watchRandom: true } }]}>
-                    <Routes><Route path="/match/:matchId" element={<MatchPage />} /></Routes>
+                <MemoryRouter initialEntries={['/watch/random']}>
+                    <RandomWatchPage />
                 </MemoryRouter>
             </QueryClientProvider>,
         ));
-        await act(async () => vi.advanceTimersByTime(10_000));
+        await act(async () => vi.advanceTimersByTime(1));
         expect(container.textContent).toContain('Viewing 0');
-        await act(async () => container.querySelector('button')?.click());
+        await act(async () => deliver?.(liveMatches));
+        await act(async () => Array.from(container.querySelectorAll('button')).find(button => button.textContent?.startsWith('Viewing'))?.click());
         await act(async () => vi.advanceTimersByTime(4_999));
         expect(container.textContent).toContain('Viewing 0');
-        const viewer = container.querySelector('button');
+        await act(async () => vi.advanceTimersByTime(1));
         await act(async () => vi.advanceTimersByTime(1));
         expect(container.textContent).toContain('Viewing 1');
-        expect(container.querySelector('button')).toBe(viewer);
         await act(async () => deliver?.([liveMatches[1]]));
-        await act(async () => container.querySelector('button')?.click());
+        await act(async () => Array.from(container.querySelectorAll('button')).find(button => button.textContent?.startsWith('Viewing'))?.click());
         await act(async () => vi.advanceTimersByTime(5_000));
         expect(container.textContent).toContain('Viewing 1');
         await act(async () => deliver?.(liveMatches));
+        await act(async () => vi.advanceTimersByTime(1));
         expect(container.textContent).toContain('Viewing 0');
         await act(async () => root.unmount());
         client.clear();
@@ -150,7 +158,7 @@ describe('match views', () => {
         expect(container.textContent).toContain('Waiting for their next live match');
         await act(async () => deliver?.(liveMatches));
         expect(container.textContent).toContain('Viewing 0');
-        await act(async () => container.querySelector('button')?.click());
+        await act(async () => Array.from(container.querySelectorAll('button')).find(button => button.textContent?.startsWith('Viewing'))?.click());
         expect(container.textContent).toContain('Waiting for their next live match');
         await act(async () => deliver?.([liveMatches[1], {
             ...liveMatches[0], id: '4ffa', challenger1: 'Other', fighters: [{ name: 'Fighter 0' }],

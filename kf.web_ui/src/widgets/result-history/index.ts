@@ -1,0 +1,1 @@
+export { ResultHistoryChart } from './ResultHistoryChart';

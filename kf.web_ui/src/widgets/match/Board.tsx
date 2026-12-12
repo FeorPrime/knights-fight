@@ -1,10 +1,12 @@
 import { BOARD_SIZE, matchFighters, type AttackedSquare, type BonusState, type MatchState } from '@/entities/match';
 import { cn } from '@/shared/lib/cn';
+import type { MovementTrace } from './movementTraces';
 import { BonusEffects } from './BonusEffects';
 import type { BonusEffect } from './getBonusEffects';
 
 type BoardProps = {
     state: MatchState;
+    traces?: readonly MovementTrace[];
     attackedSquares?: readonly AttackedSquare[];
     bonusEffects?: readonly BonusEffect[];
 };
@@ -13,7 +15,7 @@ type BoardProps = {
  * The battlefield: a 20x20 grid. The squares outside the current bounds stay
  * visible but dimmed - the shrinking field is the point of the game.
  */
-export function Board({ state, attackedSquares = [], bonusEffects = [] }: BoardProps) {
+export function Board({ state, attackedSquares = [], bonusEffects = [], traces = [] }: BoardProps) {
     const { boundsMin, boundsMax } = state;
 
     const isInside = (x: number, y: number) =>
@@ -21,6 +23,8 @@ export function Board({ state, attackedSquares = [], bonusEffects = [] }: BoardP
 
     const tones = ['bg-rose-600', 'bg-sky-600', 'bg-emerald-600', 'bg-amber-600'];
     const fighters = matchFighters(state).map((fighter, slot) => ({ fighter, label: 'ABCD'[slot], tone: tones[slot] }));
+
+    const traceBySquare = new Map(traces.map(trace => [trace.y * BOARD_SIZE + trace.x, trace.fighterId]));
 
     // Every bonus is drawn. A collected or destroyed one stays visible but
     // dimmed - the history of the field is part of the picture.
@@ -31,7 +35,7 @@ export function Board({ state, attackedSquares = [], bonusEffects = [] }: BoardP
                 className="@container relative grid gap-px"
                 style={{ gridTemplateColumns: `repeat(${BOARD_SIZE}, minmax(0, 1fr))` }}
                 role="img"
-                aria-label={`Battlefield: ${BOARD_SIZE} by ${BOARD_SIZE} squares, the two fighters and the bonuses`}
+                aria-label={`Battlefield: ${BOARD_SIZE} by ${BOARD_SIZE} squares with fighters, movement traces and bonuses`}
             >
                 {Array.from({ length: BOARD_SIZE * BOARD_SIZE }, (_, index) => {
                     const x = index % BOARD_SIZE;
@@ -43,8 +47,9 @@ export function Board({ state, attackedSquares = [], bonusEffects = [] }: BoardP
                         ? 'bg-[linear-gradient(135deg,var(--color-rose-600)_50%,var(--color-sky-600)_50%)]'
                         : attackers[0]?.tone ?? (attacks.length ? 'bg-red-400' : undefined);
 
-                    const occupants = fighters.filter(({ fighter }) => fighter.position.x === x && fighter.position.y === y);
-                    const fighter = occupants.find(({ fighter }) => fighter.isAlive) ?? occupants[0];
+                    const fighter = fighters.find(({ fighter }) => fighter.isAlive && fighter.position.x === x && fighter.position.y === y);
+                    const trace = traceBySquare.get(index);
+                    const traceTone = fighters.find(({ fighter }) => fighter.id === trace)?.tone;
                     const bonus = state.bonuses.find((entry) => entry.position.x === x && entry.position.y === y);
                     const dimmed = bonus !== undefined && (bonus.isCollected || bonus.isDestroyed);
 
@@ -54,11 +59,13 @@ export function Board({ state, attackedSquares = [], bonusEffects = [] }: BoardP
                             data-cell={`${x},${y}`}
                             data-outside={inside ? 'false' : 'true'}
                             className={cn(
-                                'aspect-square flex items-center justify-center text-[min(10px,3cqw)] leading-none font-bold',
+                                'relative aspect-square flex items-center justify-center text-[min(10px,3cqw)] leading-none font-bold',
                                 inside ? 'text-slate-700' : 'text-slate-300',
                                 attackTone ?? (inside ? 'bg-slate-100' : 'bg-slate-50/60'),
                             )}
                         >
+                            {traceTone && <span aria-hidden="true" data-trace={trace}
+                                className={cn('pointer-events-none absolute bottom-[8%] left-[8%] size-[27%] rounded-full opacity-65', traceTone)} />}
                             {fighter ? (
                                 // A bonus under the fighter stays on the board: the glyph
                                 // is drawn on top of the token, so stepping onto it does

@@ -1,4 +1,3 @@
-import { NewcomersWidget } from '@/widgets/newcomers';
 import { LeaderboardWidget } from '@/widgets/leaderboard';
 import { WatchMatchesWidget } from '@/widgets/current-matches';
 import { LobbyWidget } from '@/widgets/lobby';
@@ -17,7 +16,7 @@ export function MainPage({ view }: { view: keyof typeof viewLabels }) {
         <main className="mx-auto max-w-7xl space-y-6 px-3 py-5 sm:px-6 sm:py-8">
             <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t(viewLabels[view][0], viewLabels[view][1])}</h1>
             {view === 'watch' && <WatchMatchesWidget />}
-            {view === 'leaderboard' && <><LeaderboardWidget /><NewcomersWidget inline /></>}
+            {view === 'leaderboard' && <LeaderboardWidget />}
             {view === 'stats' && <EquipmentStatsWidget />}
             {view === 'lobby' && <div className="grid gap-4"><OpenDuelsWidget /><LobbyWidget /></div>}
             {view === 'news' && <NewsWidget />}

@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { AttackedSquare, MatchEvent, MatchState, Position } from '@/entities/match';
 import { BOARD_SIZE, matchFighters } from '@/entities/match';
 import { boardToWorld, facingRotation, isBonusVisible } from './coordinates';
+import type { MovementTrace } from '../match/movementTraces';
 import { BonusEffects } from '../match/BonusEffects';
 import type { BonusEffect } from '../match/getBonusEffects';
 
+const EMPTY_TRACES: readonly MovementTrace[] = [];
 const THREE_MODULE = import('three');
 
 type MatchSceneProps = {
@@ -13,6 +15,7 @@ type MatchSceneProps = {
     events: readonly MatchEvent[];
     bonusEffects?: readonly BonusEffect[];
     previousState?: MatchState;
+    traces?: readonly MovementTrace[];
     attackedSquares: readonly AttackedSquare[];
     reducedMotion: boolean;
     onRendererError: () => void;
@@ -20,7 +23,7 @@ type MatchSceneProps = {
     onToggleFullscreen: () => void;
 };
 
-type Highlight = { fighterId: string; until: number; kind: 'attack' | 'hit' | 'shield' | 'death' };
+type Highlight = { fighterId: string; until: number; kind: 'attack' | 'hit' | 'shield' };
 
 const RESOLUTIONS = ['50%', '75%', '100%', '150%'] as const;
 type Resolution = typeof RESOLUTIONS[number];
@@ -34,7 +37,7 @@ function savedResolution(): Resolution {
     }
 }
 
-export function MatchScene({ state, events, bonusEffects = [], previousState, attackedSquares, reducedMotion, onRendererError, fullscreen, onToggleFullscreen }: MatchSceneProps) {
+export function MatchScene({ state, events, bonusEffects = [], previousState, attackedSquares, traces = EMPTY_TRACES, reducedMotion, onRendererError, fullscreen, onToggleFullscreen }: MatchSceneProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const effectsRef = useRef<HTMLDivElement>(null);
     const [resolution, setResolution] = useState(savedResolution);
@@ -54,10 +57,10 @@ export function MatchScene({ state, events, bonusEffects = [], previousState, at
         startedAt: 0,
         previousState,
     });
-    const latest = useRef({ state, previousState, attackedSquares, reducedMotion, highlight, onRendererError });
+    const latest = useRef({ state, previousState, attackedSquares, traces, reducedMotion, highlight, onRendererError });
     useEffect(() => {
-        latest.current = { state, previousState, attackedSquares, reducedMotion, highlight, onRendererError };
-    }, [state, previousState, attackedSquares, reducedMotion, highlight, onRendererError]);
+        latest.current = { state, previousState, attackedSquares, traces, reducedMotion, highlight, onRendererError };
+    }, [state, previousState, attackedSquares, traces, reducedMotion, highlight, onRendererError]);
 
     useEffect(() => {
         if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return;
@@ -167,6 +170,13 @@ export function MatchScene({ state, events, bonusEffects = [], previousState, at
                 const mainWeapons = new Set(['Sword', 'Spear', 'Bow']);
                 const offhandItems = new Set(['Shield', 'Hammer', 'GrapplingHook']);
                 const fighterColors = new Map(knightSpecs.map(({ fighter, color }) => [fighter.id, color]));
+                const traceGroup = new THREE.Group();
+                const traceGeometry = new THREE.CircleGeometry(0.17, 12);
+                traceGeometry.rotateX(-Math.PI / 2);
+                const traceMaterials = new Map(knightSpecs.map(({ fighter, color }) =>
+                    [fighter.id, new THREE.MeshBasicMaterial({ color })] as const));
+                let displayedTraces: readonly MovementTrace[] | undefined;
+                scene.add(traceGroup);
                 const equipment = new Map<string, string>();
                 const syncKnight = (fighter: MatchState['fighter1']) => {
                     const key = JSON.stringify([fighter.mainWeapon, fighter.offhandItem]);
@@ -262,9 +272,13 @@ export function MatchScene({ state, events, bonusEffects = [], previousState, at
                     const transitionPrevious = transition.current.previousState;
                     const currentFighters = matchFighters(currentState);
                     const previousFighters = transitionPrevious ? matchFighters(transitionPrevious) : [];
+                    for (const knight of knights.values()) knight.visible = false;
                     for (const fighter of currentFighters) {
+                        if (!fighter.isAlive) continue;
                         syncKnight(fighter);
-                        placeKnight(knights.get(fighter.id), fighter, previousFighters.find(other => other.id === fighter.id)?.position, progress);
+                        const knight = knights.get(fighter.id);
+                        if (knight) knight.visible = true;
+                        placeKnight(knight, fighter, previousFighters.find(other => other.id === fighter.id)?.position, progress);
                     }
                     const ratio = pixelRatio();
                     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
@@ -274,11 +288,22 @@ export function MatchScene({ state, events, bonusEffects = [], previousState, at
                         displayedBonuses = currentState.bonuses;
                     }
                     updateAttacks(THREE, attackGroup, attackGeometry, attackMaterials, fallbackAttackMaterial, current.attackedSquares);
+                    if (displayedTraces !== current.traces) {
+                        traceGroup.clear();
+                        for (const trace of current.traces) {
+                            const material = traceMaterials.get(trace.fighterId);
+                            if (!material) continue;
+                            const marker = new THREE.Mesh(traceGeometry, material);
+                            const [x, , z] = boardToWorld(trace);
+                            marker.position.set(x - 0.23, 0.03, z + 0.23);
+                            traceGroup.add(marker);
+                        }
+                        displayedTraces = current.traces;
+                    }
                     const currentHighlight = current.highlight && current.highlight.until > now ? current.highlight : null;
                     for (const [id, knight] of knights) {
                         knight.scale.setScalar(currentHighlight?.fighterId === id && ['hit', 'attack'].includes(currentHighlight.kind) ? 1.16 : 1);
                         knight.rotation.y = facingRotation(currentFighters.find(fighter => fighter.id === id)?.direction ?? 'North');
-                        knight.rotation.z = currentHighlight?.fighterId === id && currentHighlight.kind === 'death' ? Math.PI / 2 : 0;
                         setKnightMaterialColor(THREE, knight, currentHighlight?.fighterId === id && ['hit', 'shield'].includes(currentHighlight.kind));
                     }
                     renderer.render(scene, camera);
@@ -313,6 +338,8 @@ export function MatchScene({ state, events, bonusEffects = [], previousState, at
                     cancelAnimationFrame(animationFrame);
                     cleanupContext();
                     removeResize();
+                    traceGeometry.dispose();
+                    traceMaterials.forEach(material => material.dispose());
                     attackGeometry.dispose();
                     attackMaterials.forEach(material => material.dispose());
                     fallbackAttackMaterial.dispose();
@@ -343,11 +370,11 @@ export function MatchScene({ state, events, bonusEffects = [], previousState, at
     useEffect(() => {
         if (eventTurn < 0 || !previousState || reducedMotion) return;
         const event = [...events].reverse().find((item) => [
-            'MainWeaponAttacked', 'FighterDamaged', 'AttackBlocked', 'ShieldRaised', 'GameEnded',
+            'MainWeaponAttacked', 'FighterDamaged', 'AttackBlocked', 'ShieldRaised',
         ].includes(item.eventType));
         if (!event?.subjectId) return;
         const kind = event.eventType === 'FighterDamaged' ? 'hit' : event.eventType === 'AttackBlocked' || event.eventType === 'ShieldRaised'
-            ? 'shield' : event.eventType === 'GameEnded' ? 'death' : 'attack';
+            ? 'shield' : 'attack';
         setHighlight({ fighterId: event.subjectId, kind, until: performance.now() + 360 });
     // The event frame is keyed by its turn number, which is unique per match stream.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -377,7 +404,7 @@ export function MatchScene({ state, events, bonusEffects = [], previousState, at
                 </button>
             </div>
             {failed && <p className="absolute inset-0 grid place-items-center bg-slate-950 text-sm text-white">3D renderer unavailable. Showing the 2D battlefield.</p>}
-            <span className="sr-only">{matchFighters(state).map(fighter => `${fighter.name} at ${fighter.position.x}, ${fighter.position.y}.`).join(' ')}</span>
+            <span className="sr-only">{matchFighters(state).filter(fighter => fighter.isAlive).map(fighter => `${fighter.name} at ${fighter.position.x}, ${fighter.position.y}.`).join(' ')}</span>
         </div>
     );
 }
