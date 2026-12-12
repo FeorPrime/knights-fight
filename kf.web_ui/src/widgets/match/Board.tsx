@@ -1,4 +1,4 @@
-import { BOARD_SIZE, matchFighters, type AttackedSquare, type BonusState, type MatchState } from '@/entities/match';
+import { BOARD_SIZE, matchFighters, type AttackedSquare, type BonusState, type MatchState, type Position } from '@/entities/match';
 import { cn } from '@/shared/lib/cn';
 import type { MovementTrace } from './movementTraces';
 import { BonusEffects } from './BonusEffects';
@@ -6,6 +6,7 @@ import type { BonusEffect } from './getBonusEffects';
 
 type BoardProps = {
     state: MatchState;
+    bloodstains?: readonly Position[];
     traces?: readonly MovementTrace[];
     attackedSquares?: readonly AttackedSquare[];
     bonusEffects?: readonly BonusEffect[];
@@ -15,7 +16,7 @@ type BoardProps = {
  * The battlefield: a 20x20 grid. The squares outside the current bounds stay
  * visible but dimmed - the shrinking field is the point of the game.
  */
-export function Board({ state, attackedSquares = [], bonusEffects = [], traces = [] }: BoardProps) {
+export function Board({ state, attackedSquares = [], bonusEffects = [], traces = [], bloodstains = [] }: BoardProps) {
     const { boundsMin, boundsMax } = state;
 
     const isInside = (x: number, y: number) =>
@@ -24,6 +25,7 @@ export function Board({ state, attackedSquares = [], bonusEffects = [], traces =
     const tones = ['bg-rose-600', 'bg-sky-600', 'bg-emerald-600', 'bg-amber-600'];
     const fighters = matchFighters(state).map((fighter, slot) => ({ fighter, label: 'ABCD'[slot], tone: tones[slot] }));
 
+    const stainedSquares = new Set(bloodstains.map(({ x, y }) => y * BOARD_SIZE + x));
     const traceBySquare = new Map(traces.map(trace => [trace.y * BOARD_SIZE + trace.x, trace.fighterId]));
 
     // Every bonus is drawn. A collected or destroyed one stays visible but
@@ -64,6 +66,8 @@ export function Board({ state, attackedSquares = [], bonusEffects = [], traces =
                                 attackTone ?? (inside ? 'bg-slate-100' : 'bg-slate-50/60'),
                             )}
                         >
+                            {stainedSquares.has(index) && <span aria-hidden="true" data-bloodstain
+                                className="pointer-events-none absolute inset-[13%] rounded-[58%_42%_67%_33%] bg-red-950/75" />}
                             {traceTone && <span aria-hidden="true" data-trace={trace}
                                 className={cn('pointer-events-none absolute bottom-[8%] left-[8%] size-[27%] rounded-full opacity-65', traceTone)} />}
                             {fighter ? (
@@ -104,7 +108,7 @@ export function Board({ state, attackedSquares = [], bonusEffects = [], traces =
                                     title={bonus.type}
                                     data-bonus={bonus.type}
                                     data-dimmed={dimmed ? 'true' : 'false'}
-                                    className={cn(dimmed && 'opacity-40')}
+                                    className={cn('relative', dimmed && 'opacity-40')}
                                 >
                                     {bonusGlyph(bonus)}
                                 </span>
