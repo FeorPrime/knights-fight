@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { duelApi } from '@/entities/duel';
+import { lobbyApi } from '@/entities/lobby';
 
 export function OpenDuelsWidget() {
     const { data, isPending, isError } = useQuery({
@@ -7,6 +9,14 @@ export function OpenDuelsWidget() {
         queryFn: duelApi.list,
         refetchInterval: 3_000,
     });
+
+    const { data: lobby } = useQuery({
+        queryKey: ['lobby'],
+        queryFn: lobbyApi.getStatus,
+        enabled: Boolean(data?.length),
+        staleTime: 2_000,
+    });
+    const avatars = new Map(lobby?.players.map(player => [player.name, player.avatarUrl]));
 
     return (
         <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="open-duels-heading">
@@ -18,8 +28,11 @@ export function OpenDuelsWidget() {
             {!!data?.length && (
                 <ul className="mt-4 divide-y divide-slate-100">
                     {data.map((duel) => (
-                        <li key={duel.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3 text-sm">
-                            <strong className="text-slate-900">{duel.challenger}</strong>
+                        <li key={duel.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm">
+                            <span className="flex items-center gap-2">
+                                <DuelistAvatar name={duel.challenger} url={avatars.get(duel.challenger)} />
+                                <strong className="text-slate-900">{duel.challenger}</strong>
+                            </span>
                             <code className="break-all text-slate-700">{duel.id}</code>
                             <time className="text-slate-600" dateTime={duel.openedAt}>
                                 Opened {new Date(duel.openedAt).toLocaleTimeString()}
@@ -30,4 +43,13 @@ export function OpenDuelsWidget() {
             )}
         </section>
     );
+}
+
+function DuelistAvatar({ name, url }: { name: string; url?: string | null }) {
+    const [failedUrl, setFailedUrl] = useState<string>();
+    return url && url !== failedUrl
+        ? <img src={url} alt="" className="size-8 shrink-0 rounded-full object-cover" onError={() => setFailedUrl(url)} />
+        : <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-slate-100 font-semibold text-slate-600">
+            {name.charAt(0).toUpperCase()}
+        </span>;
 }
