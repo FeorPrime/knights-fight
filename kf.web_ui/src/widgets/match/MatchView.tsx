@@ -22,6 +22,7 @@ type MatchViewProps = {
     matchId: string | undefined;
     embedded?: boolean;
     autoPlayReplay?: boolean;
+    onLiveMatchEnded?: (matchId: string) => void;
     onMatchEnded?: (matchId: string) => void;
 };
 
@@ -31,7 +32,7 @@ export function MatchView(props: MatchViewProps) {
     return <MatchViewer key={props.matchId} {...props} fullscreen={fullscreen} onToggleFullscreen={onToggleFullscreen} />;
 }
 
-function MatchViewer({ matchId, embedded = false, autoPlayReplay = false, onMatchEnded, fullscreen, onToggleFullscreen }: MatchViewProps & {
+function MatchViewer({ matchId, embedded = false, autoPlayReplay = false, onMatchEnded, onLiveMatchEnded, fullscreen, onToggleFullscreen }: MatchViewProps & {
     fullscreen: boolean;
     onToggleFullscreen: () => void;
 }) {
@@ -135,8 +136,10 @@ function MatchViewer({ matchId, embedded = false, autoPlayReplay = false, onMatc
     const showResultSplash = cursor === undefined && finished && observedProgress.matchId === matchId && observedProgress.wasInProgress;
 
     useEffect(() => {
-        if (archived && matchId && !autoPlayReplay) onMatchEnded?.(matchId);
-    }, [archived, matchId, autoPlayReplay, onMatchEnded]);
+        if (!archived || !matchId) return;
+        if (!autoPlayReplay) onMatchEnded?.(matchId);
+        if (observedProgress.wasInProgress) onLiveMatchEnded?.(matchId);
+    }, [archived, matchId, autoPlayReplay, observedProgress.wasInProgress, onMatchEnded, onLiveMatchEnded]);
 
     if (matchId && latestState?.status === 'InProgress' && !observedProgress.wasInProgress) {
         setObservedProgress({ matchId, wasInProgress: true });
@@ -418,7 +421,7 @@ function newerState(live: MatchState | undefined, polled: MatchState | undefined
     }
 
     return polled.turnNumber > live.turnNumber ||
-        (polled.turnNumber === live.turnNumber && polled.status === 'Finished') ? polled : live;
+        (polled.turnNumber === live.turnNumber && ['Finished', 'Interrupted'].includes(polled.status)) ? polled : live;
 }
 
 function usePrefersReducedMotion(): boolean {

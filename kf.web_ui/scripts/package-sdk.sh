@@ -30,7 +30,8 @@ cp "$wrappers/go/examples/basic_bot/main.go" "$prefix/source/wrappers/go/example
 cp "$wrappers/rust/examples/basic_bot.rs" "$prefix/source/wrappers/rust/examples/"
 
 mkdir -p "$scratch/downloads/docs"
-cp "$sdk_dir"/docs/*.md "$sdk_dir"/docs/*.pptx "$scratch/downloads/docs/"
+cp "$sdk_dir"/docs/*.md "$sdk_dir"/docs/kf-sdk-usage-guide*.pptx \
+    "$sdk_dir"/docs/kf-game-rules*.pptx "$scratch/downloads/docs/"
 cp -R "$scratch/downloads/docs" "$prefix/"
 cat > "$prefix/INSTALL.txt" <<INSTALL
 KnightFight SDK for $platform

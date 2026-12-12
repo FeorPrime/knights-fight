@@ -15,6 +15,7 @@ with it.
 | Page | What it covers |
 |---|---|
 | [getting-started.md](getting-started.md) | Building the library, linking it, the ports, running the tests |
+| [Build from source](build-from-source.md) | Build and install the SDK on macOS, Windows and Linux |
 | [client.md](client.md) | **`kf::Client`** — the facade a bot uses: login, lobby, match, commands |
 | [configuration.md](configuration.md) | `kf::Config` — the API URL and the endpoints derived from it |
 | [errors.md](errors.md) | `kf::Error`, `kf::Result<T>` and the error codes |

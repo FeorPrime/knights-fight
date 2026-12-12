@@ -11,5 +11,10 @@ kf.web_ui/public/sdk
 !kf.sdk/include/**
 !kf.sdk/src/**
 !kf.sdk/tests/**
+!kf.sdk/wrappers/**
+kf.sdk/wrappers/**/bin
+kf.sdk/wrappers/**/obj
+kf.sdk/wrappers/**/target
 !kf.sdk/docs/*.md
 !kf.sdk/docs/kf-sdk-usage-guide*.pptx
+!kf.sdk/docs/kf-game-rules*.pptx

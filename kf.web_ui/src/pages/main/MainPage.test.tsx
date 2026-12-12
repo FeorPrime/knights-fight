@@ -42,6 +42,7 @@ describe('API documentation view', () => {
             .toEqual(expect.arrayContaining([
                 '/api/swagger', '/api/scalar', '/sdk/kf-sdk.zip',
                 '/sdk/docs/kf-sdk-usage-guide.pptx', '/sdk/docs/kf-sdk-usage-guide.ru.pptx',
+                '/sdk/docs/kf-game-rules.pptx', '/sdk/docs/kf-game-rules.ru.pptx',
                 '/sdk/docs/build-from-source.md', '/sdk/docs/README.md', '/sdk/docs/getting-started.md',
             ]));
         await act(async () => { root.unmount(); });

@@ -5,6 +5,7 @@ import { matchQueue, useLiveMatches } from '@/entities/match';
 import { useTranslation } from '@/shared/lib/i18n';
 import { QueueFilter } from '@/widgets/current-matches';
 import { MatchView } from '@/widgets/match';
+import { useBroadcastDelay } from './useBroadcastDelay';
 
 const filterClass = 'rounded-md border border-slate-300 bg-white px-3 py-2';
 
@@ -55,16 +56,10 @@ function RandomBroadcast({ replay, player, queue }: { replay: boolean; player: s
     const [matchId, setMatchId] = useState<string>();
     const [endedMatchId, setEndedMatchId] = useState<string>();
     const source = replay ? allMatches : matches;
-    const [readyId, setReadyId] = useState<string>();
+    const { ready, skipDelay } = useBroadcastDelay(matchId, endedMatchId);
 
     useEffect(() => {
-        if (!matchId || endedMatchId !== matchId) return;
-        const timer = window.setTimeout(() => setReadyId(matchId), 5_000);
-        return () => window.clearTimeout(timer);
-    }, [matchId, endedMatchId]);
-
-    useEffect(() => {
-        if (matchId && readyId !== matchId) return;
+        if (matchId && !ready) return;
         const candidates = source?.filter(match =>
             (!replay || match.status === 'Finished') && match.id !== matchId &&
             (!queue || matchQueue(match) === queue) &&
@@ -75,7 +70,7 @@ function RandomBroadcast({ replay, player, queue }: { replay: boolean; player: s
             setMatchId(candidates[Math.floor(Math.random() * candidates.length)].id);
         }, 0);
         return () => window.clearTimeout(timer);
-    }, [source, replay, queue, player, matchId, readyId]);
+    }, [source, replay, queue, player, matchId, ready]);
 
     return <>
         {(!matchId || endedMatchId === matchId) && <div className="mx-auto max-w-7xl px-4 text-sm">
@@ -87,7 +82,7 @@ function RandomBroadcast({ replay, player, queue }: { replay: boolean; player: s
         </div>}
         {matchId && <>
             <div className="mx-auto max-w-7xl px-4">
-                <button type="button" className="text-sm text-indigo-700 underline" onClick={() => { setEndedMatchId(matchId); setReadyId(matchId); }}>
+                <button type="button" className="text-sm text-indigo-700 underline" onClick={() => { setEndedMatchId(matchId); skipDelay(matchId); }}>
                     {t('Next random match', 'Следующий случайный матч')}
                 </button>
             </div>

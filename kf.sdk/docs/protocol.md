@@ -1,6 +1,6 @@
 # The protocol: the vocabulary and the models
 
-See the [game rules](../../docs/rules.md) for the behavior behind these models.
+See the [game rules](rules.md) for the behavior behind these models.
 
 Two headers carry the shape of the wire format: `kf/sdk/Enums.hpp` for the names, and
 `kf/sdk/Models.hpp` for the payloads.

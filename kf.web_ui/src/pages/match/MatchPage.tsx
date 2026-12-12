@@ -1,13 +1,42 @@
 import { WatchBackLink } from '@/shared/ui/WatchLink';
-import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveMatches } from '@/entities/match';
 import { useTranslation } from '@/shared/lib/i18n';
 import { MatchView } from '@/widgets/match';
+import { useBroadcastDelay } from './useBroadcastDelay';
 
 export function MatchPage() {
     const { matchId } = useParams<{ matchId: string }>();
-    return <main><MatchView matchId={matchId} /></main>;
+    return <LiveMatch key={matchId} matchId={matchId} />;
+}
+
+function LiveMatch({ matchId }: { matchId?: string }) {
+    const [endedMatchId, setEndedMatchId] = useState<string>();
+    const { ready } = useBroadcastDelay(matchId, endedMatchId);
+
+    return <main>
+        {ready && matchId && <NextLiveMatch matchId={matchId} />}
+        <MatchView matchId={matchId} onLiveMatchEnded={setEndedMatchId} />
+    </main>;
+}
+
+function NextLiveMatch({ matchId }: { matchId: string }) {
+    const { t } = useTranslation();
+    const { matches, isError, refetch } = useLiveMatches();
+    const { state } = useLocation();
+    const navigate = useNavigate();
+    const nextId = matches?.find(match => match.id !== matchId)?.id;
+
+    useEffect(() => {
+        if (nextId) void navigate(`/match/${nextId}`, { replace: true, state });
+    }, [nextId, navigate, state]);
+
+    return <div className="mx-auto max-w-7xl px-4 pt-3 text-sm">
+        {isError && !matches ? <p role="alert">{t('Couldn’t load live matches.', 'Не удалось загрузить матчи.')}
+            {' '}<button className="underline" onClick={() => void refetch()}>{t('Retry', 'Повторить')}</button>
+        </p> : <p role="status">{t('Waiting for another live match…', 'Ожидание следующего матча…')}</p>}
+    </div>;
 }
 
 export function ChallengerWatchPage() {
@@ -21,11 +50,12 @@ function ChallengerBroadcast({ name }: { name: string }) {
     const { matches, isError, refetch } = useLiveMatches();
     const [matchId, setMatchId] = useState<string>();
     const [endedMatchId, setEndedMatchId] = useState<string>();
+    const { ready } = useBroadcastDelay(matchId, endedMatchId);
     const nextMatchId = matches?.find(match => match.id !== endedMatchId &&
         (match.fighters?.some(fighter => fighter.name === name) ??
             (match.challenger1 === name || match.challenger2 === name)))?.id;
 
-    if ((!matchId || matchId === endedMatchId) && nextMatchId) {
+    if ((!matchId || ready) && nextMatchId) {
         setMatchId(nextMatchId);
     }
 

@@ -43,6 +43,8 @@ export function MainPage({ view }: { view: keyof typeof viewLabels }) {
                         <ul className="mt-2 space-y-2">
                             <li><a className={documentLink} href="/sdk/docs/kf-sdk-usage-guide.pptx" download>{t('SDK usage guide (English, PPTX)', 'Руководство по SDK (английский, PPTX)')}</a></li>
                             <li><a className={documentLink} href="/sdk/docs/kf-sdk-usage-guide.ru.pptx" download>{t('SDK usage guide (Russian, PPTX)', 'Руководство по SDK (русский, PPTX)')}</a></li>
+                            <li><a className={documentLink} href="/sdk/docs/kf-game-rules.pptx" download>{t('Game rules (English, PPTX)', 'Правила игры (английский, PPTX)')}</a></li>
+                            <li><a className={documentLink} href="/sdk/docs/kf-game-rules.ru.pptx" download>{t('Game rules (Russian, PPTX)', 'Правила игры (русский, PPTX)')}</a></li>
                         </ul>
                     </div>
                 </section>

@@ -18,7 +18,7 @@ COPY kf.sdk/include kf.sdk/include
 COPY kf.sdk/src kf.sdk/src
 COPY kf.sdk/tests kf.sdk/tests
 COPY kf.sdk/wrappers kf.sdk/wrappers
-COPY kf.sdk/docs/*.md kf.sdk/docs/kf-sdk-usage-guide*.pptx kf.sdk/docs/
+COPY kf.sdk/docs/*.md kf.sdk/docs/kf-sdk-usage-guide*.pptx kf.sdk/docs/kf-game-rules*.pptx kf.sdk/docs/
 COPY kf.web_ui/scripts/package-sdk.sh kf.web_ui/scripts/package-sdk.sh
 RUN sh kf.web_ui/scripts/package-sdk.sh
 
