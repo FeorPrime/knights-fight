@@ -1,3 +1,6 @@
+2026-12-12 | Avatars for open duels
+See the waiting challenger’s avatar next to their name in Open Duels.
+
 2026-12-12 | Movement trails and better match browsing
 See where knights have walked during live matches and replays. Eliminated knights disappear from the board. Open Watch random from the menu to choose live matches or replays, filter by player, and choose Ranked, Duels, or 4FFA. Recent results also have a queue filter. Use Back to return to the screen you opened the match from.
 
